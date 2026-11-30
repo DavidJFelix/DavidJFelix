@@ -86,7 +86,7 @@
     "@sentry/vite-plugin": "11.19.0",
     "@tanstack/devtools-vite": "catalog:",
     "@testing-library/dom": "catalog:",
-    "@testing-library/jest-dom": "7.0.1",
+    "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "catalog:",
     "@types/bun": "catalog:",
     "@types/node": "catalog:",

@@ -34,7 +34,7 @@
       "oxlint-tailwindcss": "1.17.1",
       "oxlint-tsgolint": "7.0.2007",
       "svelte-check": "4.7.8",
-      "vite": "8.3.8",
+      "vite": "8.4.0",
       "vitest": "5.0.5",
       "wrangler": "4.158.0"
     }

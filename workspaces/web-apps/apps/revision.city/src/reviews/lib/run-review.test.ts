@@ -1012,6 +1012,7 @@ const readyAgent = (): ReviewAgent => ({
     status: 'done',
     text: 'ready',
     model: 'vendor/agent-model',
+    toolCalls: 1,
     inputTokens: 12,
     outputTokens: 3,
     reasoningTokens: 0,
@@ -1021,10 +1022,11 @@ const readyAgent = (): ReviewAgent => ({
 })
 
 test('runReview sends one probe to the review agent in a step and logs it with the run fields', async () => {
+  const github = fakeGitHub()
   const {log, named} = recordingLog()
   const {step, names} = recordingStep()
 
-  await runReview(runParams({step, log, reviewAgent: readyAgent()}))
+  await runReview(runParams({step, request: github.request, log, reviewAgent: readyAgent()}))
 
   expect(names.filter((name) => name === 'probe review agent')).toHaveLength(1)
   expect(named('review agent probe')).toEqual([
@@ -1037,9 +1039,12 @@ test('runReview sends one probe to the review agent in a step and logs it with t
       outcome: 'success',
       answer: 'ready',
       agentModel: 'vendor/agent-model',
+      toolCalls: 1,
       costUsd: 0.0002,
     }),
   ])
+  // The tools of the probe and of the chunk reviews read one snapshot of the head.
+  expect(github.sent(TREE)).toHaveLength(1)
   expect(named('review run')).toEqual([expect.objectContaining({outcome: 'success'})])
 })
 

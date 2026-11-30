@@ -1,6 +1,6 @@
 import {expect, test, vi} from 'vitest'
 import {type Chat, type ChatReply, OpenRouterError, type ToolCall} from './openrouter'
-import type {ReviewTools, ToolOutput} from './review-tools'
+import type {ReviewToolCall, ReviewTools, ToolOutput} from './review-tools'
 import {MAX_TOOL_ROUNDS, runToolLoop, SUBMIT_ANSWER_TOOL} from './tool-loop'
 
 const usage = {promptTokens: 10, completionTokens: 5, costUsd: 0.01}
@@ -15,12 +15,12 @@ const readCall = (id: string, path: string): ToolCall => ({
   arguments: JSON.stringify({path}),
 })
 
-const fakeTools = (run: (call: ToolCall) => ToolOutput = readOutput): ReviewTools => ({
+const fakeTools = (run: (call: ReviewToolCall) => ToolOutput = readOutput): ReviewTools => ({
   definitions: [{name: 'read_file', description: 'Reads', parameters: {type: 'object'}}],
   run: vi.fn<ReviewTools['run']>(async (call) => run(call)),
 })
 
-function readOutput(call: ToolCall): ToolOutput {
+function readOutput(call: ReviewToolCall): ToolOutput {
   const {path} = JSON.parse(call.arguments)
   return {content: `text of ${path}`, read: {path, sha: `sha-${path}`}}
 }
@@ -171,7 +171,8 @@ test('runToolLoop does not cut tool output between the halves of a surrogate pai
     .mockResolvedValueOnce(answer('{}'))
   const tools = fakeTools((call) => ({
     ...readOutput(call),
-    content: call.id === '1' ? 'x'.repeat(47_997) : '\u{1f600}\u{1f600}',
+    content:
+      call.arguments === JSON.stringify({path: 'a.ts'}) ? 'x'.repeat(47_997) : '\u{1f600}\u{1f600}',
   }))
 
   await runToolLoop({...params, chat, tools})

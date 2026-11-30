@@ -4,8 +4,8 @@
   "main": "./dist/index.js",
   "license": "(MIT OR Apache-2.0)",
   "devDependencies": {
-    "@types/lodash": "4.17.27",
-    "@types/node": "26.6.6",
+    "@types/lodash": "4.17.28",
+    "@types/node": "26.6.11",
     "prettier": "3.10.1",
     "typescript": "7.0.2"
   },

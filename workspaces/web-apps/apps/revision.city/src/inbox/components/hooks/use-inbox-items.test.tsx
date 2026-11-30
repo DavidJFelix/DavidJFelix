@@ -3,6 +3,7 @@ import {HttpResponse, http} from 'msw'
 import {setupServer} from 'msw/node'
 import {expect, onTestFinished, test} from 'vitest'
 
+import {SEARCH_PAGE_SIZE} from '@/diffs/lib/github-pull-request-search'
 import type {PullRequestGroup, PullRequestSummary} from '@/diffs/lib/github-pull-requests'
 
 import {type InboxItemsState, useInboxItems} from './use-inbox-items'
@@ -81,7 +82,19 @@ test('an item keeps the fields of its pull request and has no assignees yet', as
 
   const {items} = await loadInbox()
 
-  expect(items).toEqual([{...summary, assignees: [], reasons: ['owned']}])
+  expect(items).toEqual([
+    {
+      owner: 'acme',
+      repo: 'web',
+      number: 7,
+      title: 'Add the inbox',
+      authorLogin: 'maintainer',
+      updatedAt: new Date('2026-11-18T10:00:00Z'),
+      draft: true,
+      assigneeLogins: [],
+      reasons: ['owned'],
+    },
+  ])
 })
 
 test('items are in the order of their last update, newest first, and an item with no time last', async () => {
@@ -99,7 +112,16 @@ test('items are in the order of their last update, newest first, and an item wit
 test.each([
   {name: 'every group is complete', fields: {}, truncated: false},
   {name: 'a group is truncated', fields: {truncated: true}, truncated: true},
-  {name: 'GitHub counts more than one search page', fields: {totalCount: 21}, truncated: true},
+  {
+    name: 'GitHub counts more than one search page',
+    fields: {totalCount: SEARCH_PAGE_SIZE + 1},
+    truncated: true,
+  },
+  {
+    name: 'GitHub counts one full search page',
+    fields: {totalCount: SEARCH_PAGE_SIZE},
+    truncated: false,
+  },
   {
     name: 'a group counts a pull request of an earlier group',
     fields: {totalCount: 2},
@@ -110,7 +132,7 @@ test.each([
 
   const inbox = await loadInbox()
 
-  expect(inbox.truncated).toBe(truncated)
+  expect(inbox.isTruncated).toBe(truncated)
 })
 
 test('a rejected sign-in has no items', async () => {
@@ -121,12 +143,12 @@ test('a rejected sign-in has no items', async () => {
 
   const inbox = await loadInbox()
 
-  expect(inbox).toEqual({status: 'sign-in-again', items: [], truncated: false})
+  expect(inbox).toEqual({status: 'sign-in-again', items: [], isTruncated: false})
 })
 
 test('a disabled inbox stays idle', () => {
   const {result} = renderHook(() => useInboxItems(false))
   onTestFinished(cleanup)
 
-  expect(result.current).toEqual({status: 'idle', items: [], truncated: false})
+  expect(result.current).toEqual({status: 'idle', items: [], isTruncated: false})
 })

@@ -12,7 +12,11 @@ const SCRIPT_URL = '/assets/worker-portable-abc.js'
 
 function poolStats(stats: Pick<WorkerStats, 'managerState' | 'workersFailed'>): WorkerStats {
   return {
+    configuredWorkers: 3,
     totalWorkers: 3,
+    readyWorkers: 0,
+    retryingWorkerSlots: 0,
+    failedWorkerSlots: 0,
     busyWorkers: 0,
     queuedTasks: 0,
     activeTasks: 0,

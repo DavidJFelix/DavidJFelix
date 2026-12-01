@@ -1,6 +1,5 @@
 #:schema node_modules/wrangler/config-schema.json
 name = "monicandavid-com"
-main = ".svelte-kit/cloudflare/_worker.js"
 compatibility_date = "2026-06-01"
 compatibility_flags = ["nodejs_compat"]
 
@@ -26,7 +25,6 @@ enabled = true
 destinations = ["2026-aug-16-grafana-cloud-traces"]
 
 [assets]
-directory = ".svelte-kit/cloudflare"
 binding = "ASSETS"
 
 # Secrets (`wrangler secret put <NAME>`; `.dev.vars` locally, see

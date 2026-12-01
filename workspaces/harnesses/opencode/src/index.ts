@@ -45,7 +45,9 @@ const askWithTools = (agent: DurableObjectStub<ReviewAgent>) =>
         ],
         runTool: async (call) => {
           calls.push(call)
-          if (content === undefined) throw new Error('The smoke test callback fails.')
+          if (content === undefined) {
+            throw new Error('The smoke test callback fails.')
+          }
           return {content}
         },
         maxSteps: 4,
@@ -57,7 +59,9 @@ const askWithTools = (agent: DurableObjectStub<ReviewAgent>) =>
 // The Worker has no public host, so only the smoke test reaches this handler.
 export default {
   async fetch(request, env) {
-    if (env.SMOKE_TEST !== 'true') return new Response('Not found', {status: 404})
+    if (env.SMOKE_TEST !== 'true') {
+      return new Response('Not found', {status: 404})
+    }
     const agent = env.REVIEW_AGENT.getByName('smoke')
     switch (new URL(request.url).pathname) {
       case '/smoke':

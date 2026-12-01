@@ -65,7 +65,7 @@ export interface WorkerPoolStoreParams {
   restartTimeLimitMs?: number
 }
 
-// The limit is longer than the 10 s default of the pool's `workerInitializationTimeout`, so that a
+// The limit is longer than the 5 s default `workerInitializationTimeout` of each worker start, so a
 // slow restart that works can finish.
 const RESTART_TIME_LIMIT_MS = 15_000
 

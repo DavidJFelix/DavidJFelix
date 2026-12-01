@@ -10,9 +10,12 @@ export interface ToolOutput {
   read?: FileRead
 }
 
+// The tools do not read the id of a call.
+export type ReviewToolCall = Pick<ToolCall, 'name' | 'arguments'>
+
 export interface ReviewTools {
   definitions: readonly ToolDefinition[]
-  run: (call: ToolCall) => Promise<ToolOutput>
+  run: (call: ReviewToolCall) => Promise<ToolOutput>
 }
 
 const MAX_FILE_BYTES = 1_000_000

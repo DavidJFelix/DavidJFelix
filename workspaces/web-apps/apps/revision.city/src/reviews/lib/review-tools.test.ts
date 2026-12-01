@@ -40,7 +40,7 @@ function createSnapshot(files: Record<string, SnapshotFile>): RepositorySnapshot
 }
 
 const run = (snapshot: RepositorySnapshot, name: string, input: unknown) =>
-  createReviewTools(snapshot).run({id: 'call', name, arguments: JSON.stringify(input)})
+  createReviewTools(snapshot).run({name, arguments: JSON.stringify(input)})
 
 const snapshot = createSnapshot({
   'src/cart.ts': {text: SOURCE},
@@ -309,7 +309,6 @@ test.each([
 
 test('a call with arguments that are not JSON reports invalid arguments', async () => {
   const output = await createReviewTools(snapshot).run({
-    id: 'call',
     name: 'read_file',
     arguments: '{path:',
   })

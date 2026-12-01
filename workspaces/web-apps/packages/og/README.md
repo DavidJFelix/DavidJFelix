@@ -82,10 +82,11 @@ it:
 - `./runtime/vite`: `.wasm` imports become WebAssembly modules uploaded with the Worker (the only
   form Workers accept -- they refuse to compile wasm from bytes at runtime) through the Cloudflare
   Vite plugin's module rule, and `?inline` folds the font files into the bundle as data URLs.
-  SvelteKit's Cloudflare adapter (v9 and later) applies the same module rule to its worker, so
-  monicandavid.com needs no plugin of its own. This runtime does not load in Node. A SvelteKit route
-  imports it on the first request, because the build imports every route module in Node
-  (monicandavid.com). An Astro app that prerenders in Node sets `prerender = false` on its card
+  SvelteKit's Cloudflare adapter (v9 and later) keeps `.wasm` imports in its worker. Its deploy
+  config sets `no_bundle`, so wrangler uploads each `.wasm` file with the worker as a WebAssembly
+  module. So monicandavid.com needs no plugin of its own. This runtime does not load in Node. A
+  SvelteKit route imports it on the first request, because the build imports every route module in
+  Node (monicandavid.com). An Astro app that prerenders in Node sets `prerender = false` on its card
   route (davidjfelix.com).
 - `./runtime/nitro`: unwasm's `?module` suffix and Nitro's `raw:` prefix do the same for Nuxt,
   behind `nitro.experimental.wasm`.

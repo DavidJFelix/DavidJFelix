@@ -106,7 +106,9 @@ export function callerToolsPlugin({
     options: {codemode: false},
     execute: async (input, {sessionID}) => {
       const runTool = requests.get(sessionID)?.runTool
-      if (runTool === undefined) throw new Error(`The caller of session ${sessionID} is gone.`)
+      if (runTool === undefined) {
+        throw new Error(`The caller of session ${sessionID} is gone.`)
+      }
       try {
         return await runTool({name, arguments: JSON.stringify(input)})
       } catch (error) {
@@ -119,8 +121,12 @@ export function callerToolsPlugin({
     id: 'caller-tools',
     setup: async ({tool, agent, session}) => {
       await tool.transform((editor) => {
-        for (const {id} of editor.list()) editor.remove(id)
-        for (const definition of tools) editor.add(callerTool(definition))
+        for (const {id} of editor.list()) {
+          editor.remove(id)
+        }
+        for (const definition of tools) {
+          editor.add(callerTool(definition))
+        }
       })
       if (maxSteps !== undefined) {
         await agent.transform((editor) => {
@@ -134,8 +140,9 @@ export function callerToolsPlugin({
       // nobody reads.
       await session.hook('context', (event) => {
         const request = requests.get(event.sessionID)
-        if (request === undefined)
+        if (request === undefined) {
           throw new Error(`The caller of session ${event.sessionID} is gone.`)
+        }
         event.system = [{type: 'text', text: request.system}]
       })
     },

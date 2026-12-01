@@ -10,7 +10,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
     "@cspell/cspell-junit-reporter": "10.6.0",
-    "@earendil-works/pi-coding-agent": "1.5.2",
+    "@earendil-works/pi-coding-agent": "1.7.0",
     "@sentry/warden": "0.55.0",
     "cspell": "10.6.0",
     "oxfmt": "0.80.0",

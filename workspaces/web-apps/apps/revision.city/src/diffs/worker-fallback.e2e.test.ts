@@ -22,6 +22,9 @@ const PATCH = [
 // three workers, and each worker loads the script once.
 const CORE_COUNT = 8
 const POOL_SIZE = 3
+// @pierre/diffs gives each worker slot that fails to start one more try. So a
+// pool start that fails loads the script two times for each slot.
+const FAILED_POOL_START_LOADS = 2 * POOL_SIZE
 
 // The worker script's name is `worker-portable-` and an eight-character hash. Other chunks also
 // start with `worker-`, for example `worker-pool-context-<hash>.js`.
@@ -68,7 +71,7 @@ test('a diff renders highlighted on the main thread when the worker script fails
   // Fewer loads means the route did not fail the pool. More loads means the
   // viewer started the failed pool again, which hides the diff while the new
   // workers initialize.
-  expect(workerScriptLoads).toBe(POOL_SIZE)
+  expect(workerScriptLoads).toBe(FAILED_POOL_START_LOADS)
 })
 
 test('the pool starts again when the worker script fails to load but its refetch succeeds', async ({
@@ -81,7 +84,9 @@ test('the pool starts again when the worker script fails to load but its refetch
       return route.continue()
     }
     workerScriptLoads += 1
-    return workerScriptLoads <= POOL_SIZE ? route.fulfill(NOT_FOUND) : route.continue()
+    return workerScriptLoads <= FAILED_POOL_START_LOADS
+      ? route.fulfill(NOT_FOUND)
+      : route.continue()
   })
   let pageLoads = 0
   page.on('load', () => {
@@ -91,7 +96,8 @@ test('the pool starts again when the worker script fails to load but its refetch
   await page.goto(PULL_PATH)
 
   await expectHighlightedDiff(page)
-  expect(workerScriptLoads).toBe(2 * POOL_SIZE)
+  // The restart gives each failed slot one new try.
+  expect(workerScriptLoads).toBe(FAILED_POOL_START_LOADS + POOL_SIZE)
   expect(pageLoads).toBe(1)
 })
 
@@ -116,6 +122,6 @@ test('the page reloads once when a deploy removed the worker script, then render
   await expect.poll(() => pageLoads).toBe(2)
   await expectHighlightedDiff(page)
   // The reload mark stops a second reload.
-  expect(workerScriptLoads).toBe(2 * POOL_SIZE)
+  expect(workerScriptLoads).toBe(2 * FAILED_POOL_START_LOADS)
   expect(pageLoads).toBe(2)
 })

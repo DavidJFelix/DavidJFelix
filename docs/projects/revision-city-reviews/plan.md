@@ -155,8 +155,9 @@ Steps, each a small PR:
    get them. The caller sends the system prompt, the tool definitions, and a callback with each
    request. The model sees only that system prompt and those tools. The callback runs each tool call
    in the caller, so the harness does not know GitHub. The findings are the final text of the
-   answer. A session whose caller is gone stops before its next model call. The harness part is
-   done. Next, the revision.city probe sends the read tools of the reviews.
+   answer. A session whose caller is gone stops before its next model call. The revision.city probe
+   sends the three read tools of the reviews for the head commit and asks the model to call one.
+   Done.
 4. **Reviews through the agent.** The Workflow sends each chunk review to `ReviewAgent`, behind a
    setting.
 5. **Comparison.** Findings, cost, and time for the harness and the tool loop on the same pull

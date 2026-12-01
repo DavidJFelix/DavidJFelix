@@ -140,7 +140,13 @@ function PoolStoreConnection({langs}: PoolStoreConnectionProps) {
     if (isNullish(workerPool)) {
       return undefined
     }
-    workerPoolStore.trigger.poolAttached({restartPool: () => workerPool.initialize(langs)})
+    // `initialize` rejects for a pool whose worker slots all failed, and it does not start them
+    // again. So the restart waits until the current start settles, then retries each failed slot.
+    const restartPool = async () => {
+      await workerPool.initialize(langs).catch(() => undefined)
+      await workerPool.retryFailedWorkers()
+    }
+    workerPoolStore.trigger.poolAttached({restartPool})
     const unsubscribe = workerPool.subscribeToStatChanges((stats) => {
       workerPoolStore.trigger.poolStatsChanged({stats})
     })

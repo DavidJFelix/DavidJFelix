@@ -147,6 +147,9 @@ export async function runReview({
     checkRun.trigger.completed({outcome, output})
     return updateCheckRun({request, repository, checkRunId, state: checkRun.getSnapshot().context})
   }
+  const loadSnapshot = memoize(() =>
+    loadRepositorySnapshot({request, repository, commitSha: headSha}),
+  )
   // The probe runs at the same time as the review, and the review does not use
   // its answer.
   const probe =
@@ -154,6 +157,7 @@ export async function runReview({
     step('probe review agent', async () => {
       await probeReviewAgent({
         agent: reviewAgent,
+        loadSnapshot,
         log,
         sharedFields: {...runFields, ...startedFields},
       })
@@ -190,9 +194,6 @@ export async function runReview({
         (path): NotReviewedFile => ({path, reason: OVER_LIMIT_REASON}),
       ),
     ]
-    const loadSnapshot = memoize(() =>
-      loadRepositorySnapshot({request, repository, commitSha: headSha}),
-    )
     const batches = Array.from({length: Math.ceil(units.length / UNITS_PER_STEP)}, (_, index) =>
       units.slice(index * UNITS_PER_STEP, (index + 1) * UNITS_PER_STEP),
     )

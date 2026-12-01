@@ -94,11 +94,15 @@ export function DiffUrlForm({
   // Resize (including DevTools opening) and scroll both change the input's
   // viewport position, so we re-measure on those events.
   useEffect(() => {
-    if (errorAnchor === null) return
+    if (errorAnchor === null) {
+      return
+    }
 
     const updatePosition = () => {
       const rect = inputRef.current?.getBoundingClientRect()
-      if (isNullish(rect)) return
+      if (isNullish(rect)) {
+        return
+      }
       setErrorAnchor((anchor) =>
         anchor?.top === rect.bottom && anchor.left === rect.left
           ? anchor

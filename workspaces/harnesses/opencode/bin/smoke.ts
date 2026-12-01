@@ -144,7 +144,9 @@ async function waitForReady(deadline = Date.now() + READY_TIMEOUT_MS): Promise<b
     await fetch(BASE_URL, {signal: AbortSignal.timeout(2_000)})
     return true
   } catch {
-    if (Date.now() >= deadline) return false
+    if (Date.now() >= deadline) {
+      return false
+    }
   }
   await Bun.sleep(500)
   return waitForReady(deadline)
@@ -152,7 +154,9 @@ async function waitForReady(deadline = Date.now() + READY_TIMEOUT_MS): Promise<b
 
 async function get(path: string): Promise<unknown> {
   const response = await fetch(new URL(path, BASE_URL), {signal: AbortSignal.timeout(60_000)})
-  if (!response.ok) throw new Error(`${path} -> HTTP ${response.status}`)
+  if (!response.ok) {
+    throw new Error(`${path} -> HTTP ${response.status}`)
+  }
   return response.json()
 }
 
@@ -212,7 +216,9 @@ function checkToolCase(result: Record<string, unknown>): string | null {
 async function checkTools(): Promise<string | null> {
   const results = records(await get('/smoke/tools'))
   const problems = results.map(checkToolCase).filter((problem) => problem !== null)
-  if (results.length === 0) problems.push('no request ran')
+  if (results.length === 0) {
+    problems.push('no request ran')
+  }
   return problems.length === 0 ? null : `/smoke/tools -> ${problems.join('; ')}`
 }
 

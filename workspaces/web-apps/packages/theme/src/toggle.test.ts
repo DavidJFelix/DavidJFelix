@@ -43,8 +43,7 @@ function setup({
 }: {osPrefersDark?: boolean; initialMode?: string; storageKey?: string} = {}) {
   prefersDark = osPrefersDark
   mediaListeners = []
-  vi.stubGlobal('matchMedia', (query: string): FakeMediaQuery => {
-    void query
+  vi.stubGlobal('matchMedia', (): FakeMediaQuery => {
     return {
       get matches() {
         return prefersDark

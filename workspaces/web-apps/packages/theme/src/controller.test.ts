@@ -38,8 +38,7 @@ function createFakeStorage(): Storage {
 function setup({osPrefersDark = false}: {osPrefersDark?: boolean} = {}) {
   prefersDark = osPrefersDark
   mediaListeners = []
-  vi.stubGlobal('matchMedia', (query: string): FakeMediaQuery => {
-    void query
+  vi.stubGlobal('matchMedia', (): FakeMediaQuery => {
     return {
       get matches() {
         return prefersDark

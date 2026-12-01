@@ -4,12 +4,13 @@
 // HTML document, and any hashed client asset it references itself serves.
 //
 // alchemy-state-viewer is a SvelteKit SSR app on Cloudflare Workers; the
-// cloudflare adapter emits `.svelte-kit/cloudflare/_worker.js`, so the boot is
-// `wrangler dev` on the built worker (workerd) -- `vite preview` cannot serve
-// it. With no ALCHEMY_STATE_* secrets configured the app renders its setup
-// page, so the gate stays deterministic and secret-free. Assumes `vite build`
-// has run (the `smoke` task depends on `build`); parameterized via
-// SMOKE_ROUTES / SMOKE_PORT.
+// cloudflare adapter emits `.svelte-kit/cloudflare/worker/index.js`, and the
+// build points wrangler at the adapter's output config through
+// .wrangler/deploy/config.json. So the boot is `wrangler dev` on the built
+// worker (workerd) -- `vite preview` cannot serve it. With no ALCHEMY_STATE_*
+// secrets configured the app renders its setup page, so the gate stays
+// deterministic and secret-free. Assumes `vite build` has run (the `smoke` task
+// depends on `build`); parameterized via SMOKE_ROUTES / SMOKE_PORT.
 
 import {existsSync} from 'node:fs'
 
@@ -18,9 +19,9 @@ const BASE_URL = `http://127.0.0.1:${PORT}`
 const ROUTES = (process.env.SMOKE_ROUTES ?? '/').split(',')
 const READY_TIMEOUT_MS = 60_000
 
-if (!existsSync('.svelte-kit/cloudflare/_worker.js')) {
+if (!existsSync('.svelte-kit/cloudflare/worker/index.js')) {
   console.error(
-    '::error::.svelte-kit/cloudflare/_worker.js is missing -- run `mise run build` first',
+    '::error::.svelte-kit/cloudflare/worker/index.js is missing -- run `mise run build` first',
   )
   process.exit(1)
 }

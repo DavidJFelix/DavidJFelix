@@ -150,9 +150,9 @@ jobs:
           workingDirectory: workspaces/web-apps/apps/${{ matrix.app.dir }}
 
       # A dev-worker entry hands its environment to wrangler as --env: an app
-      # that deploys straight from its wrangler.toml (monicandavid.com) needs
-      # it to target `[env.<dev>]`, and a build that already resolved the
-      # environment into a redirected config (revision.city) passes wrangler's
+      # that deploys straight from its wrangler.toml needs it to target
+      # `[env.<dev>]`, and a build that already resolved the environment into a
+      # redirected config (revision.city, monicandavid.com) passes wrangler's
       # match check. Production entries carry no environment and no flag.
       - name: wrangler deploy
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3

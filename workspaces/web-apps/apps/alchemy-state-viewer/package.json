@@ -30,7 +30,7 @@
     "@pandacss/dev": "catalog:",
     "@pandacss/preset-base": "catalog:",
     "@pandacss/preset-panda": "catalog:",
-    "@sveltejs/adapter-cloudflare": "8.0.4",
+    "@sveltejs/adapter-cloudflare": "9.0.1",
     "@sveltejs/kit": "3.4.1",
     "@sveltejs/vite-plugin-svelte": "7.3.2",
     "@types/bun": "catalog:",

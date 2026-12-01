@@ -1,6 +1,5 @@
 #:schema node_modules/wrangler/config-schema.json
 name = "alchemy-state-viewer"
-main = ".svelte-kit/cloudflare/_worker.js"
 compatibility_date = "2026-06-01"
 compatibility_flags = ["nodejs_compat"]
 
@@ -34,7 +33,6 @@ service = "alchemy-state-store"
 
 [assets]
 binding = "ASSETS"
-directory = ".svelte-kit/cloudflare"
 
 # Logs and traces ship to Grafana Cloud through the account-level
 # observability destinations configured in the dashboard.

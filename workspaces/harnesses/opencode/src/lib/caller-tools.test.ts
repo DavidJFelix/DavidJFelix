@@ -59,11 +59,15 @@ async function setUpPlugin(request: LiveRequest) {
   await callerToolsPlugin({toolSetKey: toToolSetKey(request), requests}).setup(context)
   const callerTool = (name: string) => {
     const tool = tools.get(name)
-    if (tool === undefined || tool === 'built-in') throw new Error(`no caller tool ${name}`)
+    if (tool === undefined || tool === 'built-in') {
+      throw new Error(`no caller tool ${name}`)
+    }
     return tool
   }
   const runHooks = (event: ContextEvent) => {
-    for (const hook of hooks) hook(event)
+    for (const hook of hooks) {
+      hook(event)
+    }
   }
   return {requests, tools, steps, callerTool, runHooks}
 }

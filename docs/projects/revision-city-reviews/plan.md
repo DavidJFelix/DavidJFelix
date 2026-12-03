@@ -2,7 +2,7 @@
 
 Make revision.city a standalone automated code reviewer. It is a GitHub App that reviews every pull
 request on the repositories that install it. It posts findings as inline review comments, and it
-replaces Warden in this repository. This project started as part of
+replaced Warden in this repository on 2026-12-03. This project started as part of
 [revision.city](../revision-city/plan.md).
 
 ## Goals
@@ -112,9 +112,10 @@ replaces Warden in this repository. This project started as part of
    posted review, the check run, and the `Revision City` label, built as a series of small PRs. It
    needs the one-time setup in #790: the D1 database and its migrations, the app's permissions and
    webhook, and the secrets.
-3. **Retire Warden.** After a few PRs where both reviewers agree, delete `warden.toml`,
-   `.depot/workflows/ci-warden.yml`, and Warden's summary script, and update CONTRIBUTING and the
-   [review consolidation](../review-consolidation/plan.md) plan.
+3. **Retire Warden.** Done 2026-12-03, without the planned run of a few PRs where both reviewers
+   agree: Warden had run only on its label since 2026-11-02. Its workflow, `warden.toml`, its
+   summary script, and the `@sentry/warden` package are deleted, and the Review Consolidation
+   project is closed.
 
 Later: a manual review request that can go over the 1,500-line limit, then billing per installation,
 then open the allowlist. `REVIEW_MODEL` is not secret, so it becomes a plain variable instead of a

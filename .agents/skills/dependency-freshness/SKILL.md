@@ -9,7 +9,7 @@ This skill keeps the repo's packages and tools current. It runs in two modes: lo
 
 ## Ecosystems covered
 
-1. **npm** — every `package.json` outside `node_modules` (see Discovery below). The repo-root `package.json` (not a workspace; its own `bun.lock`) pins the npm CLIs the repo runs as tools -- biome, oxlint, oxfmt, prettier, cspell, warden, pi. The web-apps workspace shares one `bun.lock`, and its shared dev tooling is pinned in the workspace root's `workspaces.catalog`, so bump the catalog entry, not the `catalog:` references.
+1. **npm** — every `package.json` outside `node_modules` (see Discovery below). The repo-root `package.json` (not a workspace; its own `bun.lock`) pins the npm CLIs the repo runs as tools -- biome, oxlint, oxfmt, prettier, cspell, pi. The web-apps workspace shares one `bun.lock`, and its shared dev tooling is pinned in the workspace root's `workspaces.catalog`, so bump the catalog entry, not the `catalog:` references.
 2. **mise** — runtimes and non-npm CLIs in `.config/mise.toml` (`mise.lock` is the source of truth for resolved versions).
 3. **Cargo** — Rust workspace at the repo root, members under `Advent-of-Code/2022/rust/*` plus standalone crates under `Exercism/rust/*`.
 

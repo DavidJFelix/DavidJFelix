@@ -14,8 +14,7 @@ rules live in [AGENTS.md](AGENTS.md); the detailed style guides live in
    directly)
 5. Before each push that adds or edits a comment or Markdown prose, run the `comment-review` skill
    over the branch diff. The changelog fragment is Markdown prose too. Fix the findings before you
-   push. Warden runs the same skill when a PR gets the `Warden` label, so each finding it posts
-   costs a review round
+   push, because each finding a PR reviewer posts costs a review round
 6. If you touched `.config/mise.toml`, run `mise install` and commit the resulting
    `.config/mise.lock` change in the same PR; if you touched the repo-root `package.json`, run
    `bun install` there and commit the resulting `bun.lock`. CI fails on a stale lockfile either way
@@ -74,10 +73,8 @@ checklist -- whenever you add or touch one.
 
 ## Code review
 
-Two automated reviewers post to a PR. Revision City, the repo's own GitHub App, reviews each push.
-[Warden](https://warden.sentry.dev/guide) runs only on its label, until phase 3 of the
-[revision.city Reviews](docs/projects/revision-city-reviews/plan.md) project retires it. The other
-tools below run locally and do not post PR comments.
+One automated reviewer posts to a PR: Revision City, the repo's own GitHub App, which reviews each
+push. The other tools below run locally and do not post PR comments.
 
 - **Revision City (automatic, each push).** The app reviews a PR when it opens, gets a push,
   reopens, or becomes ready for review. Drafts, bot PRs, and authors who are not an owner, member,
@@ -87,23 +84,15 @@ tools below run locally and do not post PR comments.
   the threads, or click `Dismiss findings` on the check. Only a user who can push can do either. To
   review the current head again, add the `Revision City` label. Limits and design:
   [revision-city-reviews](docs/projects/revision-city-reviews/plan.md).
-- **Warden (CI gate, on demand).** Nothing runs on open or on push. Add the `Warden` label to a PR,
-  draft or bot PR included, to review its current head; remove and re-add the label to run again. It
-  runs its built-in `security-review` and `code-review` skills plus the repo's own `comment-review`
-  skill (`.agents/skills/comment-review/`, the rules of
-  [comment-style.md](docs/contributing/comment-style.md)), and findings at `failOn` severity fail
-  the check. To review a branch without a PR, dispatch `ci-warden.yml` on it (CLI-based; findings
-  land in the job log, not on a PR). Also runs locally: `warden <ref>` with `WARDEN_MODEL` and
-  `WARDEN_OPENROUTER_API_KEY` exported.
 - **Built-in `/code-review` and `/security-review` (local).** Run on-demand before you push, as an
-  inner-loop sanity pass. Do **not** pass `--comment` -- the PR reviewers own posted comments, and
+  inner-loop sanity pass. Do **not** pass `--comment` -- the PR reviewer owns posted comments, and
   double-posting the same diff is noise and double model spend.
-- **`comment-review` (before you push).** The same skill Warden runs, for comments and documentation
-  prose. Before each push that adds or edits a comment or Markdown prose, run it over the diff (PR
-  workflow step 5). Run it without posting, for the same reason as the built-ins.
+- **`comment-review` (before you push).** The review of comments and documentation prose against
+  [comment-style.md](docs/contributing/comment-style.md). Before each push that adds or edits a
+  comment or Markdown prose, run it over the diff (PR workflow step 5). Run it without posting, for
+  the same reason as the built-ins.
 - **`/review` (Standards + Spec).** The holistic on-demand review: does the branch follow the repo's
-  documented standards, and does it match the originating issue/PRD? Warden checks the comment
-  standard only, so this stays.
+  documented standards, and does it match the originating issue/PRD?
 - **`/better-interface` (interface review, local).** The cross-discipline interface review over a
   screen, flow, or feature -- accessibility, layout, copy, typography, color, and polish
   consolidated into one ranked report. See

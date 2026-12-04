@@ -147,9 +147,9 @@ That glob cannot rot the way per-app lists did: a new app or package under the w
 the day it lands, with no filter edit.
 
 A workflow outside the workspace (`ci-repo.yml`, `ci-docs.yml`) still scopes to the files it
-exercises, and `Run` / `Cron` workflows need no filter at all. Deliberately repo-wide gates are the
-other exception: `ci-spell.yml` (cspell) and `ci-warden.yml` (AI review) run without a `paths:`
-filter and document why in a header comment.
+exercises, and `Run` / `Cron` workflows need no filter at all. A deliberately repo-wide gate is the
+other exception: `ci-spell.yml` (cspell) runs without a `paths:` filter and documents why in a
+header comment.
 
 ## Fanning out over apps: matrix from the affected set
 

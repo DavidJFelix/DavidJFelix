@@ -3,8 +3,8 @@
 How comments and documentation are written -- when a comment earns its place, how it is worded, and
 which code gets formal API docs. Code shape is [code-style.md](code-style.md); spelling is
 [spelling.md](spelling.md); where the domain vocabulary lives is
-[docs/agents/domain.md](../agents/domain.md). Review is automated: the `comment-review` skill
-(`.agents/skills/comment-review/`) runs under Warden on each PR that gets the `Warden` label.
+[docs/agents/domain.md](../agents/domain.md). The `comment-review` skill
+(`.agents/skills/comment-review/`) reviews a diff against this guide.
 
 ## The one test: would the code say it better?
 
@@ -127,11 +127,10 @@ comment silently. Edge cases recognized so far:
 
 ## Review
 
-Warden runs `comment-review` (`.agents/skills/comment-review/SKILL.md`) on each PR that gets the
-`Warden` label, alongside its built-in skills, and findings follow the sections of this guide. The
-skill is harness-neutral. It lives in `.agents/skills/` like every other skill, so any agent can run
-it on a diff before the PR does. Its rules are this guide's; when the two disagree, fix the guide
-first.
+The `comment-review` skill (`.agents/skills/comment-review/SKILL.md`) reports findings that follow
+the sections of this guide. The skill is harness-neutral. It lives in `.agents/skills/` like every
+other skill, so any agent can run it on a diff. Its rules are this guide's; when the two disagree,
+fix the guide first.
 
 Before each push that adds or edits a comment or Markdown prose, run the skill over the branch diff.
 Fix its findings before you push. Two findings recur, and you can find both yourself:

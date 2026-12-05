@@ -134,75 +134,75 @@ url = "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-windows-x
 url_api = "https://api.github.com/repos/oven-sh/bun/releases/assets/766783865"
 
 [[tools.depot]]
-version = "2.103.33"
+version = "2.103.37"
 backend = "github:depot/cli"
 specifiers = ["latest"]
 
 [tools.depot."platforms.linux-arm64"]
-checksum = "sha256:e6d871a52e0bd42ca874a319fa1aa148e9fe5392f5af3b410786f8dc11165f48"
+checksum = "sha256:db8f07256dead94713b6837bbfb14fa40f37145cb02f08674570ee86cf698397"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.33/depot_2.103.33_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/772879299"
+url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352452"
 
 [tools.depot."platforms.linux-arm64-musl"]
-checksum = "sha256:e6d871a52e0bd42ca874a319fa1aa148e9fe5392f5af3b410786f8dc11165f48"
+checksum = "sha256:db8f07256dead94713b6837bbfb14fa40f37145cb02f08674570ee86cf698397"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.33/depot_2.103.33_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/772879299"
+url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352452"
 
 [tools.depot."platforms.linux-x64"]
-checksum = "sha256:aefc02ba61073bcadc7bc9453d7955e0c9b3f34ed33b5d66771e80efd6f8ff12"
+checksum = "sha256:60ad4cc174b15459dec7a54d21fb57e1b5111d9cb9d373db6a19bf6395369ba1"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.33/depot_2.103.33_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/772879301"
+url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352462"
 
 [tools.depot."platforms.linux-x64-baseline"]
-checksum = "sha256:aefc02ba61073bcadc7bc9453d7955e0c9b3f34ed33b5d66771e80efd6f8ff12"
+checksum = "sha256:60ad4cc174b15459dec7a54d21fb57e1b5111d9cb9d373db6a19bf6395369ba1"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.33/depot_2.103.33_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/772879301"
+url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352462"
 
 [tools.depot."platforms.linux-x64-musl"]
-checksum = "sha256:aefc02ba61073bcadc7bc9453d7955e0c9b3f34ed33b5d66771e80efd6f8ff12"
+checksum = "sha256:60ad4cc174b15459dec7a54d21fb57e1b5111d9cb9d373db6a19bf6395369ba1"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.33/depot_2.103.33_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/772879301"
+url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352462"
 
 [tools.depot."platforms.linux-x64-musl-baseline"]
-checksum = "sha256:aefc02ba61073bcadc7bc9453d7955e0c9b3f34ed33b5d66771e80efd6f8ff12"
+checksum = "sha256:60ad4cc174b15459dec7a54d21fb57e1b5111d9cb9d373db6a19bf6395369ba1"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.33/depot_2.103.33_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/772879301"
+url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352462"
 
 [tools.depot."platforms.macos-arm64"]
-checksum = "sha256:067dca1955cd615d6366122d29b6554fed5a07ab9ddf3d493a1c015766a1e6d8"
+checksum = "sha256:bcc544dbaf4f55abe169a5c65f3cb2335a7ebe2bbeae4f7c2d2bfd11db3ecb87"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.33/depot_2.103.33_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/772879313"
+url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352451"
 
 [tools.depot."platforms.macos-x64"]
-checksum = "sha256:8663c336813a8046a14666b9f60c87c8fb185d730e8dd63479a8bb6d6b387357"
+checksum = "sha256:b168167e66985291a9ac6b6380356964cd3303311cdbdca138a8568f2044cade"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.33/depot_2.103.33_darwin_amd64.tar.gz"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/772879308"
+url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_darwin_amd64.tar.gz"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352463"
 
 [tools.depot."platforms.macos-x64-baseline"]
-checksum = "sha256:8663c336813a8046a14666b9f60c87c8fb185d730e8dd63479a8bb6d6b387357"
+checksum = "sha256:b168167e66985291a9ac6b6380356964cd3303311cdbdca138a8568f2044cade"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.33/depot_2.103.33_darwin_amd64.tar.gz"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/772879308"
+url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_darwin_amd64.tar.gz"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352463"
 
 [tools.depot."platforms.windows-x64"]
-checksum = "sha256:870fae274c7898b5d1bc2e35bf9ecf83c9cbbe0712d22c29d9bf29d9fb788edd"
+checksum = "sha256:a128107abfbbb01a6b11af1fea46f5c9b2656a25573475cb7fd77408555e3785"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.33/depot_2.103.33_windows_amd64.zip"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/772879298"
+url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_windows_amd64.zip"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352461"
 
 [tools.depot."platforms.windows-x64-baseline"]
-checksum = "sha256:870fae274c7898b5d1bc2e35bf9ecf83c9cbbe0712d22c29d9bf29d9fb788edd"
+checksum = "sha256:a128107abfbbb01a6b11af1fea46f5c9b2656a25573475cb7fd77408555e3785"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.33/depot_2.103.33_windows_amd64.zip"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/772879298"
+url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_windows_amd64.zip"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352461"
 
 [[tools.ghalint]]
 version = "1.6.0"

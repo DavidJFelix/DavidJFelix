@@ -1,6 +1,6 @@
-// The caller sends the system prompt, the tool definitions and a callback with
-// each request. OpenCode shows the model only these tools, and the callback
-// runs each tool call on the side of the caller.
+// The caller sends the system prompt with each request, and can send tool
+// definitions and a callback. OpenCode shows the model only these tools, and
+// the callback runs each tool call on the side of the caller.
 
 type JsonSchema = Readonly<Record<string, unknown>>
 

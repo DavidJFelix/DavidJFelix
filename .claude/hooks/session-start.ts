@@ -74,7 +74,7 @@ for (const legacy of ['apps', 'packages']) {
 }
 
 // 4. Install the repo-root package.json (biome, oxlint, oxfmt, prettier,
-//    cspell, warden -- what the root mise tasks and every app's lint/format
+//    cspell, pi -- what the root mise tasks and every app's lint/format
 //    scripts run) and the web-apps workspace, where one bun install covers
 //    every app and package (they share the workspace root's single bun.lock).
 //    Always frozen so the session sees the same tree CI does and never

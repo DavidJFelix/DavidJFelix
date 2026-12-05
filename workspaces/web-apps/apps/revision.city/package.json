@@ -70,7 +70,7 @@
     "@xstate/store": "^4.3.0",
     "@xstate/store-react": "^2.1.0",
     "drizzle-orm": "0.45.4",
-    "lucide-react": "1.83.0",
+    "lucide-react": "1.86.0",
     "posthog-js": "^1.418.10",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",

@@ -8,10 +8,17 @@ export type Severity = (typeof SEVERITIES)[number]
 export const REPORT_SEVERITY: Severity = 'medium'
 export const FAIL_SEVERITY: Severity = 'high'
 
+// A placeholder such as "..." has no letter or digit, so it says nothing.
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u
+
+export function hasLetterOrDigit(text: string): boolean {
+  return LETTER_OR_DIGIT.test(text)
+}
+
 export const modelFindingSchema = z.object({
   severity: z.enum(SEVERITIES),
-  title: z.string().min(1),
-  body: z.string().min(1),
+  title: z.string().regex(LETTER_OR_DIGIT),
+  body: z.string().regex(LETTER_OR_DIGIT),
   // A malformed finding fails the chunk review, so a missing value or one that
   // is not a boolean becomes false.
   checked: z.boolean().catch(false),
@@ -175,11 +182,8 @@ export function anchorFindings({
           startLine,
           endLine: endLine ?? startLine,
           // A suggestion replaces the whole range that the model gave, so it does
-          // not fit a range that was cut to its first line. A cut suggestion
-          // would also replace the lines with broken code.
-          ...(typeof suggestion === 'string' &&
-          endLine !== undefined &&
-          suggestion.length <= MAX_SUGGESTION_LENGTH
+          // not fit a range that was cut to its first line.
+          ...(typeof suggestion === 'string' && endLine !== undefined && isUsable(suggestion)
             ? {suggestion}
             : {}),
         },
@@ -187,6 +191,16 @@ export function anchorFindings({
     })
     .toSorted(bySeverity)
     .slice(0, MAX_FINDINGS_PER_ANSWER)
+}
+
+// A cut suggestion would replace the lines with broken code. An empty
+// suggestion deletes the lines, but any other one without a letter or digit,
+// such as "...", would replace code with a placeholder.
+function isUsable(suggestion: string): boolean {
+  return (
+    suggestion.length <= MAX_SUGGESTION_LENGTH &&
+    (suggestion === '' || hasLetterOrDigit(suggestion))
+  )
 }
 
 function clip(text: string, maxLength: number): string {

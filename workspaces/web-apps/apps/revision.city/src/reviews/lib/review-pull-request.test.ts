@@ -295,7 +295,7 @@ test('reviewPullRequest reads the answer after other JSON that the model quotes'
 test('reviewPullRequest checks the valid findings of an answer with a malformed one', async () => {
   const store = createMemoryChunkReviewStore()
   const chat = answering(
-    '{"findings": [{"severity": "high", "title": "Bug", "body": "Breaks", "checked": true, "label": 2}, {"severity": "high", "title": "", "body": "No title", "label": 0}], "confirmed": true, "proof": "Line 2 adds it."}',
+    '{"findings": [{"severity": "high", "title": "Bug", "body": "Breaks", "checked": true, "label": 2}, {"severity": "high", "title": "", "body": "No title", "label": 0}], "confirmed": true, "proof": "a.ts line 2 adds it."}',
   )
   const options = {
     files: files(5),
@@ -313,6 +313,33 @@ test('reviewPullRequest checks the valid findings of an answer with a malformed 
     {path: 'a.ts', reviewerId: 'security', error: 'Malformed findings in the answer: 1'},
   ])
   chat.mockClear()
+  await reviewPullRequest({...options, chat})
+  expect(chat).toHaveBeenCalledTimes(2)
+})
+
+// Seen on pull request 910: the model copied the placeholders of the answer
+// shape into a finding and its check.
+test('reviewPullRequest reports and does not save a chunk review whose finding is a placeholder', async () => {
+  const store = createMemoryChunkReviewStore()
+  const chat = answering(
+    '{"findings": [{"severity": "high", "title": "...", "body": "...", "checked": true, "label": 2, "suggestion": "..."}], "confirmed": true, "proof": "..."}',
+  )
+  const options = {
+    files: files(5),
+    model: 'vendor/model',
+    description: DESCRIPTION,
+    scope: 'test',
+    store,
+    reviewers: REVIEWERS.slice(0, 1),
+  }
+
+  const review = await reviewPullRequest({...options, chat})
+
+  expect(chat).toHaveBeenCalledTimes(1)
+  expect(review.findings).toEqual([])
+  expect(review.failures).toEqual([
+    {path: 'a.ts', reviewerId: 'security', error: 'Malformed findings in the answer: 1'},
+  ])
   await reviewPullRequest({...options, chat})
   expect(chat).toHaveBeenCalledTimes(2)
 })

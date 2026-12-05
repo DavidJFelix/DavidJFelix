@@ -9,9 +9,6 @@ const ORDER_SENSITIVE_LANGUAGES: ReadonlySet<string> = new Set(['typescript', 't
 
 const OVERLOAD_KINDS: ReadonlySet<SymbolKind> = new Set(['function', 'method'])
 
-// A line that ends inside a parameter list, so the head goes on.
-const CONTINUED_LINE = /[(,]$/
-
 const OVERLOAD_DECORATOR = /^@(?:typing\.)?overload\b/
 
 // The last line of a symbol with a body. A signature that returns an object
@@ -220,16 +217,24 @@ function isSignature({languageId, symbol, lines}: IsSignatureParams): boolean {
 }
 
 // The overload's head on one line, without decorators: the lines up to the
-// first one that does not end inside the parameter list. A Python stub shows
-// its `def` line, and a signature over several lines shows its parameters.
+// one that closes the parameter list. A Python stub shows its `def` line, and
+// a signature over several lines shows its parameters.
 function previewOf(symbol: CodeSymbol, lines: readonly string[]): string {
   const code = linesOf(symbol, lines).filter((text) => !text.startsWith('@'))
-  const end = code.findIndex((text) => !CONTINUED_LINE.test(text))
+  let depth = 0
+  const end = code.findIndex((text) => {
+    depth += countOf(text, '(') - countOf(text, ')')
+    return depth <= 0
+  })
   return code
     .slice(0, end + 1)
     .join(' ')
     .replaceAll(/\(\s+/g, '(')
     .replaceAll(/,?\s+\)/g, ')')
+}
+
+function countOf(text: string, character: string): number {
+  return text.split(character).length - 1
 }
 
 function linesOf(symbol: CodeSymbol, lines: readonly string[]): string[] {

@@ -698,7 +698,7 @@ test('reports a change in Python overload order as one row for the group', async
 })
 
 function multiLineSignature(type: string): string[] {
-  return ['export function parse(', `  input: ${type},`, '): Node']
+  return ['export function parse(', `  input: ${type},`, '  options?: ParseOptions', '): Node']
 }
 
 test('shows a TypeScript overload over several lines on one line', async () => {
@@ -728,8 +728,8 @@ test('shows a TypeScript overload over several lines on one line', async () => {
         edits: [
           {
             type: 'inserted',
-            preview: 'export function parse(input: number): Node',
-            aheadOf: ['export function parse(input: string): Node'],
+            preview: 'export function parse(input: number, options?: ParseOptions): Node',
+            aheadOf: ['export function parse(input: string, options?: ParseOptions): Node'],
           },
         ],
       },

@@ -14,9 +14,10 @@ exemptions of the no-panic lints.
 
 No source file may override a lint inline. `mise run check:rust-lints` rejects `#[allow]`,
 `#[expect]`, `#[warn]`, and their `cfg_attr` forms, and each crate that does not inherit the lint
-tables. The new `CI rust` workflow runs rustfmt, that check, clippy, and the tests. `linting.md`
-tells how to propose a change to the policy, and lists the lints that stay off with the reason for
-each.
+tables. The new `CI rust` workflow runs rustfmt, that check, clippy, and the tests. Each clippy
+finding also shows as an annotation on the PR's changed files, and a warning does not fail the
+check. `linting.md` tells how to propose a change to the policy, and lists the lints that stay off
+with the reason for each.
 
 The existing crates pass with no override. The Exercism code that could panic or overflow now uses
 checked or saturating arithmetic or returns an `Option`, and the tests assert on the returned

@@ -107,8 +107,8 @@ dir = "{{config_root}}"
 # Rust: one Cargo workspace at the repo root holds every crate. rustup reads
 # the toolchain from rust-toolchain.toml, so mise does not manage Rust.
 [tasks."lint:rust"]
-description = "Lint every Rust crate (clippy, root Cargo.toml lint table + clippy.toml)"
-run = "cargo clippy --workspace --all-targets --all-features --locked"
+description = "Lint every Rust crate (clippy; in CI each finding is also a PR annotation)"
+run = "bun bin/lint-rust.ts"
 dir = "{{config_root}}"
 
 [tasks."check:rust-lints"]

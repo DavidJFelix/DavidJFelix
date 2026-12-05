@@ -38,13 +38,20 @@ lint it enforces, in tests too, and its header states the policy. No source file
 `#[allow]`, `#[expect]`, or `#[warn]`, or a `cfg_attr` form of them -- not even one line, not even
 in a test. `mise run check:rust-lints` and the `CI rust` workflow reject them.
 
+`mise run lint:rust` is the same command locally and in CI. A denied lint fails it; a lint at `warn`
+is advisory and does not. In CI, each finding also shows as an annotation on the PR's changed files:
+a yellow mark for a warning, a red mark for an error. GitHub shows at most 10 of each kind for each
+step, so read the log when there are more.
+
 When a lint fires, find the correct way to write the code. A panic becomes a returned `Option` or
 `Result`; a test asserts on the returned value; an index becomes `get` or a slice pattern; an `as`
-cast becomes `try_from`. If you are sure that no correct way exists, stop and bring the case to the
-repo owner with the reason. When the owner agrees, change the level in the root `Cargo.toml` (or the
-setting in `clippy.toml`) for the whole workspace, with a comment that gives the reason. Nursery
-lints are new and can be wrong; a false positive is also a case for that discussion, not for an
-override.
+cast becomes `try_from`. The standard library has no checked conversion from a float to an integer,
+or from a 64-bit integer to `f64`. For those, use the `num-traits` crate: `ToPrimitive::to_i64` and
+the other `to_*` methods return an `Option`. If you are sure that no correct way exists, stop and
+bring the case to the repo owner with the reason. When the owner agrees, change the level in the
+root `Cargo.toml` (or the setting in `clippy.toml`) for the whole workspace, with a comment that
+gives the reason. Nursery lints are new and can be wrong; a false positive is also a case for that
+discussion, not for an override.
 
 Some lints stay off on purpose. Read the reason before you propose to turn one on:
 

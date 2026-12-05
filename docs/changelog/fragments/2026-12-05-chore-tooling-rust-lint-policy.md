@@ -9,8 +9,8 @@ The root `Cargo.toml` holds the lint policy, and each crate inherits it with
 `style`, `perf`, `pedantic`, `nursery`, and `cargo`, and a chosen list of restriction lints: no
 panics, no silent failures, no lossy casts, no debug leftovers, and one way to write common code. It
 also denies the rustc lint groups, the rustc lints that warn by default, and cargo's manifest lints.
-`arithmetic_side_effects`, `module_name_repetitions`, and `similar_names` stay at warn, which is
-advisory. The root `clippy.toml` removes the test exemptions of the no-panic lints.
+Only `similar_names` stays at warn, which is advisory. The root `clippy.toml` removes the test
+exemptions of the no-panic lints.
 
 No source file may override a lint inline. `mise run check:rust-lints` rejects `#[allow]`,
 `#[expect]`, `#[warn]`, and their `cfg_attr` forms, and each crate that does not inherit the lint

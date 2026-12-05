@@ -145,8 +145,8 @@ cargo = { level = "deny", priority = -1 }
 # because some of them contradict each other.
 
 ### Custom lints
-arithmetic_side_effects = "warn" # FIXME: we need to fully enable this eventually
-module_name_repetitions = "warn" # FIXME: we may want to fully enable this eventually
+arithmetic_side_effects = "deny"
+module_name_repetitions = "deny"
 similar_names = "warn"
 # Prevent mod.rs files to improve consistency and file naming.
 # Example:

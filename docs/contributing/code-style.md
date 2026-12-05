@@ -105,9 +105,9 @@ Safety is paramount, and clippy is the enforcement arm.
 - **Turn clippy up, not off.** Every crate is a member of the one root Cargo workspace and inherits
   its lint tables. They deny every clippy group except `restriction`. They also deny a chosen list
   of restriction lints, the rustc lint groups, and cargo's manifest lints. CI runs
-  `mise run lint:rust` and fails on each finding. The few lints at `warn` are advisory. The policy
-  and the reason for each choice are in the root `Cargo.toml`; [linting.md](linting.md#rust) says
-  how to change it.
+  `mise run lint:rust` and fails on each finding. A lint at `warn` is advisory. The policy and the
+  reason for each choice are in the root `Cargo.toml`; [linting.md](linting.md#rust) says how to
+  change it.
 - **No inline overrides, tests included.** No `#[allow]`, `#[expect]`, or `#[warn]`, and no
   `cfg_attr` form of them, anywhere. When a lint fires, find the correct way to write the code. If
   there is none, propose a change to the root `Cargo.toml` with the reason.

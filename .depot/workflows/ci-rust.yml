@@ -1,7 +1,7 @@
 name: CI rust
 # Gates for the root Cargo workspace, which holds every Rust crate. Clippy
 # runs without `-D warnings`. The root Cargo.toml denies each lint that it
-# enforces. Its few lints at warn are advisory: they print but do not fail
+# enforces. A lint at warn is advisory: it prints but does not fail
 # the job.
 on:
   push:

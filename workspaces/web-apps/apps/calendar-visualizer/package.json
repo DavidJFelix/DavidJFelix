@@ -30,7 +30,7 @@
     "@types/react-dom": "^19.2.3",
     "astro": "^7.3.0",
     "date-fns": "^4.4.0",
-    "date-holidays": "^3.30.2",
+    "date-holidays": "^4.0.0",
     "posthog-js": "^1.393.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",

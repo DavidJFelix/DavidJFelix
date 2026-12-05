@@ -4,14 +4,21 @@ import {Lifecycle} from 'agents/lifecycle'
 import {
   callerToolsPlugin,
   type LiveRequest,
-  PROMPT_ONLY_SYSTEM,
   REVIEW_AGENT_ID,
   type ReviewAgentRequest,
+  toLiveRequest,
   toToolSetKey,
 } from './lib/caller-tools'
-import {countToolCalls, type ReviewAgentAnswer, summarizeUsage} from './lib/review-agent-answer'
+import {
+  countToolCalls,
+  type ReviewAgentAnswer,
+  runError,
+  summarizeUsage,
+} from './lib/review-agent-answer'
 
-const REVIEW_AGENT_MODEL = {providerID: 'openrouter', id: 'deepseek/deepseek-v4.1-flash'}
+const PROVIDER_ID = 'openrouter'
+
+const DEFAULT_MODEL = {providerID: PROVIDER_ID, id: 'deepseek/deepseek-v4.1-flash'}
 
 export interface ReviewAgentEnv {
   // A Worker secret. Without it, OpenRouter refuses each model call.
@@ -67,7 +74,7 @@ export class ReviewAgent extends DurableObject<ReviewAgentEnv> {
         },
       })
     },
-    defaults: {model: REVIEW_AGENT_MODEL, agent: REVIEW_AGENT_ID},
+    defaults: {model: DEFAULT_MODEL, agent: REVIEW_AGENT_ID},
   })
 
   constructor(ctx: DurableObjectState, env: ReviewAgentEnv) {
@@ -77,19 +84,21 @@ export class ReviewAgent extends DurableObject<ReviewAgentEnv> {
     Lifecycle.install(this).use(this.harness)
   }
 
-  // revision.city sends a prompt string until its probe sends a request.
-  async ask(input: string | ReviewAgentRequest): Promise<ReviewAgentAnswer> {
-    const {prompt, ...request} =
-      typeof input === 'string' ? {prompt: input, system: PROMPT_ONLY_SYSTEM, tools: []} : input
+  async ask(request: ReviewAgentRequest): Promise<ReviewAgentAnswer> {
+    const live = toLiveRequest(request)
+    const model = request.model ?? DEFAULT_MODEL.id
     const session = await this.harness.sessions.create()
-    this.requests.set(session.id, request)
+    this.requests.set(session.id, live)
     try {
-      const {status, text, reason, messages} = await session.prompt(prompt)
+      if (model !== DEFAULT_MODEL.id) {
+        await session.setModel({providerID: PROVIDER_ID, id: model})
+      }
+      const {status, text, reason, messages} = await session.prompt(request.prompt)
       return {
         status,
         text,
-        reason,
-        model: REVIEW_AGENT_MODEL.id,
+        reason: runError(messages) ?? reason,
+        model,
         toolCalls: countToolCalls(messages),
         ...summarizeUsage(messages),
       }

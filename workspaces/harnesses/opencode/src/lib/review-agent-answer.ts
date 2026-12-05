@@ -1,5 +1,6 @@
 // The fields of a message in the harness transcript that an answer reads. Only
-// an assistant message has the content parts, the tokens and the cost.
+// an assistant message has the content parts, the tokens and the cost. The
+// idle message at the end of a failed run has its error.
 export interface TranscriptMessage {
   type: string
   content?: readonly {type: string}[]
@@ -10,6 +11,7 @@ export interface TranscriptMessage {
     cache: {read: number; write: number}
   }
   cost?: number
+  error?: {message: string}
 }
 
 export interface AnswerUsage {
@@ -52,3 +54,8 @@ export const summarizeUsage = (messages: readonly TranscriptMessage[]): AnswerUs
 
 export const countToolCalls = (messages: readonly TranscriptMessage[]): number =>
   messages.flatMap(({content = []}) => content).filter(({type}) => type === 'tool').length
+
+// A run that failed before its first model call, as with a model that OpenCode
+// does not know, has its error only on the idle message.
+export const runError = (messages: readonly TranscriptMessage[]): string | undefined =>
+  messages.findLast(({type}) => type === 'idle')?.error?.message

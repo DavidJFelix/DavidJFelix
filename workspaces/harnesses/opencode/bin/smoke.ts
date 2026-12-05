@@ -5,12 +5,20 @@
 // server answers in place of OpenRouter, so the test needs no secret and no
 // network.
 //
-// 1. `/smoke` sends a prompt string. The model must get no tools and the short
-//    system prompt of the harness.
-// 2. `/smoke/tools` sends three requests at the same time, each with one tool.
+// 1. `/smoke` sends a request without tools. The model must get no tools and
+//    the system prompt of the request.
+// 2. `/smoke/models` sends a request with a model of the model list of
+//    OpenCode, and one with a model that is not in the list. The first must
+//    reach the model server with its model. The second must end without a
+//    model call, and its reason must name the model.
+// 3. `/smoke/tools` sends three requests at the same time, each with one tool.
 //    The model must get only the tool and the system prompt of its request.
 //    The tool result must be in the next model call. The request whose
 //    callback fails must end without another model call.
+// 4. `/smoke/concurrent` sends many requests with the three read tools at the
+//    same time. Each must answer, each callback must get only the tool call of
+//    its request, and the first model calls of all requests must be open on
+//    the model server at the same time.
 //
 // The Worker serves these paths only when SMOKE_TEST is `true`, which only this
 // script sets.
@@ -18,14 +26,15 @@
 import {mkdtempSync, rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {PROMPT_ONLY_SYSTEM} from '../src/lib/caller-tools'
 
 const PORT = Number(process.env.SMOKE_PORT ?? 4391)
 const MODEL_PORT = Number(process.env.SMOKE_MODEL_PORT ?? 4392)
 const BASE_URL = `http://127.0.0.1:${PORT}`
 const READY_TIMEOUT_MS = 60_000
 const ANSWER = 'ready'
-const TOOL_ARGUMENTS = JSON.stringify({path: ''})
+// Each model call waits this long, so that the requests of `/smoke/concurrent`
+// overlap.
+const MODEL_DELAY_MS = 1_000
 const USAGE = {prompt_tokens: 1200, completion_tokens: 8, total_tokens: 1208, cost: 0.0001}
 
 // A new directory for the Durable Object storage of each run. A session that
@@ -40,6 +49,8 @@ interface ModelCall {
 }
 
 const modelCalls: ModelCall[] = []
+let openModelCalls = 0
+let mostOpenModelCalls = 0
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
@@ -64,15 +75,19 @@ function toModelCall(body: unknown): ModelCall {
   }
 }
 
+// The tool call carries the system prompt, so each callback can show that it
+// got only the tool call of its own request.
+const toolArguments = (system: string) => JSON.stringify({path: system})
+
 // The model calls the first tool once, then answers with the tool result. A
 // request without tools gets the answer `ready`.
-function reply({tools, last}: ModelCall): object {
+function reply({system, tools, last}: ModelCall): object {
   if (last?.role === 'user' && tools.length > 0) {
     const call = {
       index: 0,
       id: 'call_smoke',
       type: 'function',
-      function: {name: tools[0], arguments: TOOL_ARGUMENTS},
+      function: {name: tools[0], arguments: toolArguments(system)},
     }
     return {role: 'assistant', content: null, tool_calls: [call]}
   }
@@ -112,6 +127,10 @@ const modelServer = Bun.serve({
     }
     const call = toModelCall(await request.json())
     modelCalls.push(call)
+    openModelCalls += 1
+    mostOpenModelCalls = Math.max(mostOpenModelCalls, openModelCalls)
+    await Bun.sleep(MODEL_DELAY_MS)
+    openModelCalls -= 1
     return streamAnswer(call)
   },
 })
@@ -160,45 +179,82 @@ async function get(path: string): Promise<unknown> {
   return response.json()
 }
 
-const sameList = (actual: readonly string[], expected: readonly string[]) =>
-  JSON.stringify(actual) === JSON.stringify(expected)
+// OpenCode sends the tools in the order of their names.
+const sameTools = (actual: readonly string[], expected: readonly string[]) =>
+  JSON.stringify(actual) === JSON.stringify(expected.toSorted())
 
-async function checkPrompt(): Promise<string | null> {
-  const answer = await get('/smoke')
-  if (!isRecord(answer) || answer.status !== 'done' || answer.text !== ANSWER) {
-    return `/smoke -> the harness did not answer: ${JSON.stringify(answer)}`
+const answerOf = (result: Record<string, unknown>) => (isRecord(result.answer) ? result.answer : {})
+
+const callsWithSystem = (system: unknown) => modelCalls.filter((call) => call.system === system)
+
+// A request without tools that the model answered once, with its model.
+function checkAnswered(path: string, result: Record<string, unknown>): string | null {
+  const answer = answerOf(result)
+  if (answer.status !== 'done' || answer.text !== ANSWER) {
+    return `${path} -> the harness did not answer: ${JSON.stringify(result)}`
   }
   if (answer.costUsd !== USAGE.cost || answer.outputTokens !== USAGE.completion_tokens) {
-    return `/smoke -> the answer has the wrong usage: ${JSON.stringify(answer)}`
+    return `${path} -> the answer has the wrong usage: ${JSON.stringify(answer)}`
   }
-  // A second model call means that OpenCode used a model that the test did not ask for.
-  const [call, ...others] = modelCalls
+  const calls = callsWithSystem(result.system)
+  const [call, ...others] = calls
   if (call === undefined || others.length > 0 || call.model !== answer.model) {
-    return `/smoke -> expected one call to ${String(answer.model)}, got ${JSON.stringify(modelCalls)}`
+    return `${path} -> expected one call to ${String(answer.model)}, got ${JSON.stringify(calls)}`
   }
-  if (call.tools.length > 0 || call.system !== PROMPT_ONLY_SYSTEM) {
-    return `/smoke -> the model got more than the prompt: ${JSON.stringify(call)}`
-  }
-  return null
+  return call.tools.length === 0 ? null : `${path} -> the model got tools: ${JSON.stringify(call)}`
 }
 
-function checkToolCase(result: Record<string, unknown>): string | null {
-  const tool = String(result.tool)
-  const {system, calls} = result
-  const content = typeof result.content === 'string' ? result.content : undefined
-  const answer = isRecord(result.answer) ? result.answer : {}
-  const callsOfCase = modelCalls.filter((call) => call.system === system)
-  const wrongTools = callsOfCase.find((call) => !sameList(call.tools, [tool]))
-  if (wrongTools !== undefined) {
-    return `${tool}: the model got the tools ${JSON.stringify(wrongTools.tools)}`
+async function checkPrompt(): Promise<string | null> {
+  const result = await get('/smoke')
+  const problem = checkAnswered('/smoke', isRecord(result) ? result : {})
+  // A second model call means that OpenCode used a model that the test did not ask for.
+  if (problem === null && modelCalls.length > 1) {
+    return `/smoke -> expected one model call, got ${JSON.stringify(modelCalls)}`
   }
-  if (JSON.stringify(calls) !== JSON.stringify([{name: tool, arguments: TOOL_ARGUMENTS}])) {
-    return `${tool}: the callback got ${JSON.stringify(calls)}`
+  return problem
+}
+
+async function checkModels(): Promise<string | null> {
+  const [known, unknown] = records(await get('/smoke/models'))
+  if (known === undefined || unknown === undefined) {
+    return '/smoke/models -> expected two results'
+  }
+  const problem = checkAnswered('/smoke/models', known)
+  if (problem !== null) {
+    return problem
+  }
+  if (answerOf(known).model !== known.model) {
+    return `/smoke/models -> another model answered: ${JSON.stringify(known)}`
+  }
+  const answer = answerOf(unknown)
+  const namesModel = String(answer.reason).includes(String(unknown.model))
+  return answer.status === 'unanswered' &&
+    namesModel &&
+    callsWithSystem(unknown.system).length === 0
+    ? null
+    : `/smoke/models -> an unknown model did not end the request: ${JSON.stringify(unknown)}`
+}
+
+// A request with tools whose model calls the first tool once and then answers.
+// Without content, its callback fails.
+function checkToolCase(result: Record<string, unknown>): string | null {
+  const tools = Array.isArray(result.tools) ? result.tools.map(String) : []
+  const system = String(result.system)
+  const content = typeof result.content === 'string' ? result.content : undefined
+  const answer = answerOf(result)
+  const callsOfCase = callsWithSystem(system)
+  const wrongTools = callsOfCase.find((call) => !sameTools(call.tools, tools))
+  if (wrongTools !== undefined) {
+    return `${system} The model got the tools ${JSON.stringify(wrongTools.tools)}`
+  }
+  const expectedCalls = [{name: tools.toSorted()[0], arguments: toolArguments(system)}]
+  if (JSON.stringify(result.calls) !== JSON.stringify(expectedCalls)) {
+    return `${system} The callback got ${JSON.stringify(result.calls)}`
   }
   if (content === undefined) {
     return answer.status === 'unanswered' && callsOfCase.length === 1
       ? null
-      : `${tool}: a failed callback did not end the turn: ${JSON.stringify({answer, callsOfCase})}`
+      : `${system} A failed callback did not end the turn: ${JSON.stringify({answer, callsOfCase})}`
   }
   const [, second] = callsOfCase
   if (
@@ -206,11 +262,11 @@ function checkToolCase(result: Record<string, unknown>): string | null {
     second?.last?.role !== 'tool' ||
     second.last.content !== content
   ) {
-    return `${tool}: the tool result is not in the next model call: ${JSON.stringify(callsOfCase)}`
+    return `${system} The tool result is not in the next model call: ${JSON.stringify(callsOfCase)}`
   }
   return answer.status === 'done' && answer.text === `done: ${content}` && answer.toolCalls === 1
     ? null
-    : `${tool}: the harness did not answer: ${JSON.stringify(answer)}`
+    : `${system} The harness did not answer: ${JSON.stringify(answer)}`
 }
 
 async function checkTools(): Promise<string | null> {
@@ -222,12 +278,30 @@ async function checkTools(): Promise<string | null> {
   return problems.length === 0 ? null : `/smoke/tools -> ${problems.join('; ')}`
 }
 
+async function checkConcurrent(): Promise<string | null> {
+  mostOpenModelCalls = 0
+  const results = records(await get('/smoke/concurrent'))
+  const problems = results.map(checkToolCase).filter((problem) => problem !== null)
+  if (results.length === 0) {
+    problems.push('no request ran')
+  }
+  // Fewer means that the object ran some requests one after the other.
+  if (mostOpenModelCalls < results.length) {
+    problems.push(`only ${mostOpenModelCalls} of ${results.length} model calls were open at once`)
+  }
+  return problems.length === 0 ? null : `/smoke/concurrent -> ${problems.join('; ')}`
+}
+
 let exitCode = 0
 try {
   if (await waitForReady()) {
-    const problem = (await checkPrompt()) ?? (await checkTools())
+    const problem =
+      (await checkPrompt()) ??
+      (await checkModels()) ??
+      (await checkTools()) ??
+      (await checkConcurrent())
     if (problem === null) {
-      console.log('OK: the harness answered a prompt and ran the tools of three requests')
+      console.log('OK: the harness answered with two models and ran the tools of many requests')
     } else {
       console.error(`::error::smoke test failed — ${problem}`)
       exitCode = 1

@@ -1,5 +1,5 @@
 import {expect, test} from 'vitest'
-import {countToolCalls, summarizeUsage} from './review-agent-answer'
+import {countToolCalls, runError, summarizeUsage} from './review-agent-answer'
 
 test('adds the usage of each model call of one answer', () => {
   const usage = summarizeUsage([
@@ -54,4 +54,18 @@ test('counts the tool calls of all the model calls of one answer', () => {
   ])
 
   expect(toolCalls).toBe(3)
+})
+
+test('the error of a failed run is on its idle message', () => {
+  const error = runError([
+    {type: 'model-switched'},
+    {type: 'user'},
+    {type: 'idle', error: {message: 'Model unavailable: openrouter/vendor/unknown'}},
+  ])
+
+  expect(error).toBe('Model unavailable: openrouter/vendor/unknown')
+})
+
+test('a run that answered has no error', () => {
+  expect(runError([{type: 'user'}, {type: 'assistant'}, {type: 'idle'}])).toBeUndefined()
 })

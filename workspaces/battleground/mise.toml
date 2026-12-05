@@ -1,7 +1,9 @@
 # This file is beside the crate, not in .config/mise.toml, so the CI jobs for
 # the web apps do not install Rust.
 [tools]
-rust = { version = "1.100.1", targets = "wasm32-unknown-unknown" }
+# The lint task needs rustfmt and clippy. Name them: a minimal rustup profile
+# does not include them.
+rust = { version = "1.100.1", components = "rustfmt,clippy", targets = "wasm32-unknown-unknown" }
 # Trunk builds the wasm bundle and index.html. It fetches the matching
 # wasm-bindgen and wasm-opt binaries itself.
 "github:trunk-rs/trunk" = "0.22.2"

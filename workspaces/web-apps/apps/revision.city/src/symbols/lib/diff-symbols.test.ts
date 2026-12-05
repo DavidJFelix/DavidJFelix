@@ -593,6 +593,7 @@ test('blames the edited overload, not the one after the deleted overload', async
     {type: 'modified', qualifiedName: 'parse#2', oldRange: {startLine: 3}},
     {type: 'deleted', qualifiedName: 'parse#2', oldRange: {startLine: 2}},
   ])
+  expect(diff.changes[0]).not.toHaveProperty('previousQualifiedName')
 })
 
 test('blames the edited workflow step, not the one after the deleted step', async () => {

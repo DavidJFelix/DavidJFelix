@@ -1,3 +1,4 @@
+import type {AskModel, AskModelResult} from './ask-model'
 import {
   addUsage,
   type Chat,
@@ -38,54 +39,26 @@ export const SUBMIT_ANSWER_TOOL: ToolDefinition = {
 
 const NOT_RUN: ToolOutput = {content: 'Not run: too many tool calls in one turn.'}
 
-export interface RunToolLoopParams {
+export interface CreateToolLoopParams {
   chat: Chat
-  model: string
-  system: string
-  prompt: string
-  // Without tools, the model answers in one call.
-  tools?: ReviewTools
-  eventFields?: ChatRequest['eventFields']
 }
 
-interface ToolLoopAnswer {
-  text: string
-  usage: CompletionUsage
-  // Every path that a tool looked up, once per path.
-  reads: FileRead[]
-}
-
-// The usage counts each model call before the failure, because the provider
-// bills them.
-interface ToolLoopFailure {
-  error: unknown
-  usage: CompletionUsage
-}
-
-export type ToolLoopResult = ToolLoopAnswer | ToolLoopFailure
-
-export function runToolLoop({
-  chat,
-  model,
-  system,
-  prompt,
-  tools,
-  eventFields = {},
-}: RunToolLoopParams): Promise<ToolLoopResult> {
-  return continueToolLoop({
-    chat,
-    model,
-    tools,
-    eventFields,
-    messages: [
-      {role: 'system', content: system},
-      {role: 'user', content: prompt},
-    ],
-    round: 0,
-    usage: NO_USAGE,
-    outputBudget: MAX_TOOL_OUTPUT_CHARS,
-    reads: [],
-  })
+export function createToolLoop({chat}: CreateToolLoopParams): AskModel {
+  return ({model, system, prompt, tools, eventFields = {}}) =>
+    continueToolLoop({
+      chat,
+      model,
+      tools,
+      eventFields,
+      messages: [
+        {role: 'system', content: system},
+        {role: 'user', content: prompt},
+      ],
+      round: 0,
+      usage: NO_USAGE,
+      outputBudget: MAX_TOOL_OUTPUT_CHARS,
+      reads: [],
+    })
 }
 
 interface ToolLoopState {
@@ -100,7 +73,7 @@ interface ToolLoopState {
   reads: readonly FileRead[]
 }
 
-async function continueToolLoop(state: ToolLoopState): Promise<ToolLoopResult> {
+async function continueToolLoop(state: ToolLoopState): Promise<AskModelResult> {
   const {chat, model, tools, eventFields, messages, round, outputBudget} = state
   const mayCallTools = round < MAX_TOOL_ROUNDS && outputBudget > 0
   const reply = await chat({
@@ -166,7 +139,7 @@ async function continueToolLoop(state: ToolLoopState): Promise<ToolLoopResult> {
 // second run of the review often did the same. This call asks for the answer
 // without reasoning, from the files that the model read before the cut. An
 // answer without reasoning is short, so it costs less than a second run.
-async function answerWithoutReasoning(state: ToolLoopState): Promise<ToolLoopResult> {
+async function answerWithoutReasoning(state: ToolLoopState): Promise<AskModelResult> {
   const {chat, model, tools, eventFields, messages, round, reads} = state
   const reply = await chat({
     model,
@@ -191,7 +164,7 @@ interface ToAnswerParams {
   reads: readonly FileRead[]
 }
 
-function toAnswer({reply, usage, reads}: ToAnswerParams): ToolLoopResult {
+function toAnswer({reply, usage, reads}: ToAnswerParams): AskModelResult {
   const text = answerText(reply)
   if (text === '') {
     return {error: describeEmptyAnswer(reply), usage}

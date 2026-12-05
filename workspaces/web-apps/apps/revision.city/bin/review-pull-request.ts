@@ -23,6 +23,7 @@ import {readBaseGuides} from '../src/reviews/lib/repository-guides'
 import {loadRepositorySnapshot} from '../src/reviews/lib/repository-snapshot'
 import {fileReviewStatus, renderPullRequestDescription} from '../src/reviews/lib/review-chunks'
 import {reviewPullRequest} from '../src/reviews/lib/review-pull-request'
+import {createToolLoop} from '../src/reviews/lib/tool-loop'
 
 const reference = /^([\w.-]+)\/([\w.-]+)#(\d+)$/.exec(process.argv[2] ?? '')
 const {OPENROUTER_API_KEY, REVIEW_MODEL, GITHUB_TOKEN} = process.env
@@ -50,7 +51,7 @@ const review = await reviewPullRequest({
   model: REVIEW_MODEL,
   scope: 'local',
   store: createMemoryChunkReviewStore(),
-  chat: createOpenRouterChat({apiKey: OPENROUTER_API_KEY}),
+  askModel: createToolLoop({chat: createOpenRouterChat({apiKey: OPENROUTER_API_KEY})}),
   description: renderPullRequestDescription(details),
   guides: details.baseIsDefaultBranch
     ? await readBaseGuides({

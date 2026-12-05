@@ -235,7 +235,7 @@ test('runReview reviews the head, posts the findings, and fails the check on a h
     'start',
     'read pull request and guides',
     'review 1 of 1',
-    'post review',
+    'post findings',
     'complete check run',
     'update summary comment',
     'log failure run',
@@ -258,7 +258,7 @@ test.each([
   'start',
   'read pull request and guides',
   'review 1 of 1',
-  'post review',
+  'post findings',
   'complete check run',
   'update summary comment',
 ])(
@@ -326,6 +326,68 @@ test.each([
       output: {title},
       external_id: 'resolvable-findings',
     })
+  },
+)
+
+// An earlier run posted a security finding on line 12 of src/a.ts. This run
+// finds a problem at the same place and words it in another way.
+const OLD_FINGERPRINT = '0123456789abcdef'
+const earlierComment = [
+  `<!-- revision-city:${OLD_FINGERPRINT} -->`,
+  '**high** (security): Token leaks',
+  'The token reaches the log.',
+].join('\n\n')
+
+test.each([
+  {
+    name: 'open',
+    isResolved: false,
+    conclusion: 'failure',
+    title: '1 finding',
+    line: '- **high** `src/a.ts:12` (security): Bug',
+  },
+  {
+    name: 'resolved',
+    isResolved: true,
+    conclusion: 'success',
+    title: 'Resolved: 1 finding',
+    line: '- ~~**high** `src/a.ts:12` (security): Bug~~ (resolved)',
+  },
+])(
+  'runReview names a finding at the place of an earlier comment by that comment, and keeps its $name thread',
+  async ({isResolved, conclusion, title, line}) => {
+    const github = fakeGitHub({
+      [FILES]: () => [changedFile('src/a.ts', '@@ -11,1 +11,2 @@\n ctx\n+added')],
+      [COMMENTS]: () => [
+        {body: earlierComment, path: 'src/a.ts', line: 12, user: {login: 'revisioncity[bot]'}},
+      ],
+      [GRAPHQL]: () => ({
+        data: {
+          repository: {
+            pullRequest: {
+              reviewThreads: {
+                pageInfo: {hasNextPage: false, endCursor: null},
+                nodes: [
+                  {
+                    isResolved,
+                    isOutdated: false,
+                    resolvedBy: isResolved ? {login: 'maintainer'} : null,
+                    comments: {nodes: [{body: earlierComment, author: {login: 'revisioncity'}}]},
+                  },
+                ],
+              },
+            },
+          },
+        },
+      }),
+    })
+
+    await runReview(runParams({request: github.request, chat: answering([highFinding])}))
+
+    expect(github.sent(REVIEWS)).toEqual([])
+    const {body} = z.object({body: z.string()}).parse(github.sent(NEW_ISSUE_COMMENT)[0].body)
+    expect(body).toContain(`${line} <!-- revision-city:finding ${OLD_FINGERPRINT} -->`)
+    expect(github.sent(CHECK_RUN).at(-1)?.body).toMatchObject({conclusion, output: {title}})
   },
 )
 

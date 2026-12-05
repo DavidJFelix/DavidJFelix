@@ -40,12 +40,22 @@ export function oneLine(text: string): string {
 
 const FINGERPRINT_PATTERN = /^<!-- revision-city:([0-9a-f]{16}) -->/
 
-// Identifies a finding across runs, so that a run does not post a comment that
-// an earlier run posted. The line is not part of it, because a push can move
-// the code that a comment is on.
+// The line after the fingerprint, up to the title, as `formatFindingComment`
+// writes it.
+const REVIEWER_PATTERN = /^<!-- revision-city:[0-9a-f]{16} -->\n\n\*\*[a-z]+\*\* \(([^()\s]+)\): /
+
+// The name of a finding at one place, made when the app first posts the
+// finding. A later finding at the place of the comment takes over the name from
+// the comment, so the words of the two findings do not have to be the same.
 export async function fingerprintFinding(finding: Finding): Promise<string> {
   const hash = await sha256Hex(
-    JSON.stringify([finding.reviewerId, finding.path, finding.title, finding.body]),
+    JSON.stringify([
+      finding.reviewerId,
+      finding.path,
+      finding.endLine,
+      finding.title,
+      finding.body,
+    ]),
   )
   return hash.slice(0, 16)
 }
@@ -54,6 +64,12 @@ export async function fingerprintFinding(finding: Finding): Promise<string> {
 // it. Then model text later in the comment cannot add another one.
 export function readFingerprint(commentBody: string): string | undefined {
   return FINGERPRINT_PATTERN.exec(commentBody)?.[1]
+}
+
+// The app writes the start of a comment before the model text, so model text
+// cannot change the reviewer that it names.
+export function readReviewerId(commentBody: string): string | undefined {
+  return REVIEWER_PATTERN.exec(commentBody)?.[1]
 }
 
 // The body goes last, so that a code block that it leaves open cannot take in

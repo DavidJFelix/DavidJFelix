@@ -17,7 +17,6 @@ import {renderFileList, renderPullRequestDescription} from './review-chunks'
 import {
   type CheckRunOutput,
   findingSummary,
-  fingerprintFinding,
   formatCheckRunOutput,
   type NotReviewedFile,
   neutralizeMarkdown,
@@ -244,7 +243,7 @@ export async function runReview({
       failedChunkReviewCount: review.failures.length,
       lineTooLongCount: selection.lineTooLongCount,
     })
-    const posted = await step('post review', async () =>
+    const posted = await step('post findings', async () =>
       (await isCurrentHead()) ? postReview({...pull, headSha, findings: outcome.reported}) : null,
     )
     await step('complete check run', async () => {
@@ -300,12 +299,10 @@ export async function runReview({
             lineTooLongCount: selection.lineTooLongCount,
             postedCount: posted.count,
           })
-          const findings = await Promise.all(
-            outcome.reported.map(async (finding) => ({
-              fingerprint: await fingerprintFinding(finding),
-              text: neutralizeMarkdown(findingSummary(finding)),
-            })),
-          )
+          const findings = outcome.reported.map((finding, index) => ({
+            fingerprint: posted.fingerprints[index],
+            text: neutralizeMarkdown(findingSummary(finding)),
+          }))
           const section = formatRunSection({
             checkRunId,
             headSha,

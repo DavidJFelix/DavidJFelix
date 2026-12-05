@@ -14,7 +14,11 @@ allow-dbg-in-tests = false
 # on it.
 avoid-breaking-exported-api = false
 
+# A prelude import (`use some_crate::prelude::*`) is a wildcard import too.
+# Clippy still allows `use super::*` in a test module, so
+# bin/check-rust-lints.ts rejects that one.
 warn-on-all-wildcard-imports = true
+
 allow-mixed-uninlined-format-args = false
 upper-case-acronyms-aggressive = true
 

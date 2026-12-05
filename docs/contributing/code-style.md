@@ -105,13 +105,17 @@ Safety is paramount, and clippy is the enforcement arm.
 - **Turn clippy up, not off.** Every crate is a member of the one root Cargo workspace and inherits
   its lint tables. They deny every clippy group except `restriction`. They also deny a chosen list
   of restriction lints, the rustc lint groups, and cargo's manifest lints. CI runs
-  `mise run lint:rust` and fails on each finding. A lint at `warn` is advisory. The policy and the
-  reason for each choice are in the root `Cargo.toml`; [linting.md](linting.md#rust) says how to
-  change it.
+  `mise run lint:rust` and fails on each denied finding. A lint at `warn` is advisory. The policy
+  and the reason for each choice are in the root `Cargo.toml`; [linting.md](linting.md#rust) says
+  how to change it.
 - **No inline overrides, tests included.** No `#[allow]`, `#[expect]`, or `#[warn]`, and no
   `cfg_attr` form of them, anywhere. When a lint fires, find the correct way to write the code. If
   there is none, propose a change to the root `Cargo.toml` with the reason.
   `mise run check:rust-lints` rejects inline overrides.
+- **Named imports only.** Import each name by name, so that the `use` lines show where every name
+  comes from. No `use some_crate::prelude::*`, no `use Enum::*`, and no `use super::*` in tests.
+  Clippy (`wildcard_imports`, `enum_glob_use`, with `warn-on-all-wildcard-imports` in `clippy.toml`)
+  and `mise run check:rust-lints` reject wildcard imports.
 - **rustfmt, unmodified.** Its defaults are the language norm and override the house defaults
   (4-space indent, double quotes).
 - **No panics, tests included.** `unwrap`, `expect`, `panic!`, `todo!`, and slice indexing are

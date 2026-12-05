@@ -1,5 +1,10 @@
 import {expect, test} from 'bun:test'
-import {checkManifest, checkMembership, findLintOverrides} from './check-rust-lints'
+import {
+  checkManifest,
+  checkMembership,
+  findLintOverrides,
+  findWildcardImports,
+} from './check-rust-lints'
 
 const MEMBER = '[package]\nname = "day1"\n\n[lints]\nworkspace = true\n'
 
@@ -82,5 +87,22 @@ test('a tracked crate outside the workspace members is flagged', () => {
   })
   expect(findings).toEqual([
     'stray/Cargo.toml: not a member of the root workspace -- add it to [workspace] members',
+  ])
+})
+
+test('named imports produce no wildcard findings', () => {
+  const text =
+    'use std::collections::{BTreeMap, HashSet};\nuse super::{double, Dir};\n\n// use checked math here\nfn area(width: u8) -> u8 {\n    width * 2\n}\n'
+  expect(findWildcardImports({file: 'src/lib.rs', text})).toEqual([])
+})
+
+test('a wildcard import is flagged, also in a test module and inside braces', () => {
+  const text =
+    'pub(crate) use std::io::prelude::*;\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n    use std::collections::{\n        BTreeMap,\n        *,\n    };\n}\n'
+  const findings = findWildcardImports({file: 'src/lib.rs', text})
+  expect(findings.map((finding) => finding.split(': ')[0])).toEqual([
+    'src/lib.rs:1',
+    'src/lib.rs:5',
+    'src/lib.rs:6',
   ])
 })

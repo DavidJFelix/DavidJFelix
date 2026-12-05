@@ -1,10 +1,12 @@
 #!/usr/bin/env bun
 // Enforce the parts of the Rust lint policy that the lint tables in the root
 // Cargo.toml cannot enforce. Clippy's allow_attributes lint rejects #[allow],
-// but not #[expect] or #[warn]. A crate without `[lints] workspace = true`
+// but not #[expect] or #[warn]. Clippy's wildcard_imports lint still allows
+// `use super::*` in a test module. A crate without `[lints] workspace = true`
 // gets none of the tables, so no lint in them can catch it. This gate checks
-// three things:
+// four things:
 // - no Rust source changes a lint level inline;
+// - no Rust source has a wildcard import, so each name has a named import;
 // - each crate manifest inherits the workspace lints and declares no
 //   workspace of its own;
 // - each tracked crate is a member of the root workspace.
@@ -28,6 +30,17 @@ export function findLintOverrides({file, text}: FindLintOverridesParams): string
   return [...text.matchAll(LINT_OVERRIDE)].map((match) => {
     const line = text.slice(0, match.index).split('\n').length
     return `${file}:${line}: inline #[${match[1]}(...)] changes a workspace lint level -- fix the code, or propose a change to the root Cargo.toml`
+  })
+}
+
+// A `use` item, `pub` or not, with a `*` in its path or its braces, also
+// across lines. It must start a line, so a comment that says "use" is safe.
+const WILDCARD_IMPORT = /^[ \t]*(?:pub(?:\([^)]*\))?\s+)?use\s[^;]*\*/gm
+
+export function findWildcardImports({file, text}: FindLintOverridesParams): string[] {
+  return [...text.matchAll(WILDCARD_IMPORT)].map((match) => {
+    const line = text.slice(0, match.index).split('\n').length
+    return `${file}:${line}: wildcard import -- import each name by name`
   })
 }
 
@@ -82,6 +95,7 @@ if (import.meta.main) {
   const read = (file: string): string => readFileSync(join(repoRoot, file), 'utf8')
   const findings = [
     ...sources.flatMap((file) => findLintOverrides({file, text: read(file)})),
+    ...sources.flatMap((file) => findWildcardImports({file, text: read(file)})),
     ...manifests.flatMap((file) => checkManifest({file, text: read(file)})),
     ...checkMembership({manifests, members}),
   ]

@@ -2,5 +2,5 @@
 members = [
   "crates/*",
   "workspaces/advent-of-code/2022/rust/*",
-  "workspaces/advent-of-code/2026/rust/*",
+  "workspaces/advent-of-code/2026/*/*/solution",
 ]

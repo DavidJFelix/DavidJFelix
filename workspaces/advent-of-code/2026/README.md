@@ -19,8 +19,33 @@ exact model that wrote it, my own solution included.
 
 ## Layout
 
-- `rust/dayN/` -- a Cargo crate for each day, in the root Cargo workspace
-- `inputs/dayN.txt` -- the puzzle inputs; git ignores them, because Advent of Code asks that users
-  do not share them
+```text
+2026/
+  inputs/dayN.txt          puzzle inputs (git ignores them)
+  dayN/
+    prompt.md              the prompt that every model gets, written after I solve the day
+    davidjfelix/
+      prompt.md            the model I use, and what I tell it about the result and the data flow
+      context/             the session context
+      solution/            my Cargo crate
+    claude-haiku-5-5/
+      context/
+      solution/            the Cargo crate that the model writes
+    claude-sonnet-5-5/     (same as claude-haiku-5-5)
+    claude-opus-5-5/       (same as claude-haiku-5-5)
+```
 
-Run a day from any directory with `cargo run -p davidjfelix-aoc2026-dayN`.
+There are folders for days 1 to 12. Each folder name under `dayN/` is the exact model name, except
+`davidjfelix/`, which names its model in `prompt.md`. For an open model, add a folder with the same
+contents, named with the model name.
+
+Each `context/` folder keeps the session as Claude Code saves it: the JSONL transcript from
+`~/.claude/projects/`, and the `/export` output. The transcript has the prompts, the tool calls, and
+the thinking blocks that the model returned.
+
+Each `solution/` folder is a member of the root Cargo workspace. Name the crate
+`aoc2026-dayN-<model>` and copy `LICENSE.MIT.md` and `LICENSE.Apache-2.0.md` into it. Run a day from
+any directory with `cargo run -p davidjfelix-aoc2026-dayN`. The models do not get the
+`davidjfelix/` folder.
+
+Git ignores `inputs/`, because Advent of Code asks that users do not share their inputs.

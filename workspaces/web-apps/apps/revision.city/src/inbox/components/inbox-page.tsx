@@ -1,6 +1,7 @@
 import {IconBrandGithub} from '@pierre/icons'
 import {Link} from '@tanstack/react-router'
-import {type ReactNode, useMemo, useSyncExternalStore} from 'react'
+import {useSelector, useStore} from '@xstate/store-react'
+import {type ReactNode, useCallback, useMemo, useRef, useSyncExternalStore} from 'react'
 
 import {css, cx} from 'styled-system/css'
 
@@ -13,7 +14,10 @@ import {
 } from '@/diffs/components/hooks/use-github-session'
 import {Button} from '@/diffs/components/ui/button'
 import {type InboxItemsState, useInboxItems} from '@/inbox/components/hooks/use-inbox-items'
+import {countActiveInboxFilters, filterInboxItems} from '@/inbox/lib/inbox-filters'
+import {type InboxFiltersStore, inboxFiltersLogic} from '@/inbox/state/inbox-filters-store'
 
+import {InboxFilterBar} from './inbox-filter-bar'
 import {InboxList, InboxSkeleton, listSurfaceClass} from './inbox-list'
 
 const pageClass = css({display: 'flex', minH: 'svh', flexDirection: 'column', alignItems: 'center'})
@@ -52,7 +56,10 @@ const headerLinksClass = css({
 })
 
 const summaryClass = css({
-  display: 'block',
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'baseline',
+  columnGap: '3',
   mb: '3',
   minH: '[1.25rem]',
   color: 'diffs.muted.foreground',
@@ -81,6 +88,17 @@ const panelTextClass = css({
 })
 
 const panelActionClass = css({mt: '3'})
+
+const clearFiltersClass = css({
+  cursor: 'pointer',
+  rounded: 'diffs.sm',
+  // Same keyboard focus outline as the rows.
+  _focusVisible: {
+    outline: '[2px solid]',
+    outlineColor: 'currentColor !important',
+    outlineOffset: '[2px]',
+  },
+})
 
 // The page updates the times of the rows at this interval, also when the list does not load again.
 const CLOCK_TICK_MS = 30_000
@@ -113,6 +131,8 @@ interface InboxViewProps {
 }
 
 export function InboxView({session, inbox, now}: InboxViewProps) {
+  // The filters live as long as the page, so a reload of the list keeps them.
+  const filtersStore = useStore(inboxFiltersLogic)
   return (
     <div className={pageClass}>
       <main className={mainClass}>
@@ -133,13 +153,17 @@ export function InboxView({session, inbox, now}: InboxViewProps) {
             ) : null}
           </div>
         </header>
-        <InboxContent session={session} inbox={inbox} now={now} />
+        <InboxContent session={session} inbox={inbox} now={now} filtersStore={filtersStore} />
       </main>
     </div>
   )
 }
 
-function InboxContent({session, inbox, now}: InboxViewProps) {
+interface InboxContentProps extends InboxViewProps {
+  filtersStore: InboxFiltersStore
+}
+
+function InboxContent({session, inbox, now, filtersStore}: InboxContentProps) {
   if (session.status === 'anonymous') {
     return <SignedOutPanel />
   }
@@ -183,16 +207,76 @@ function InboxContent({session, inbox, now}: InboxViewProps) {
       </Panel>
     )
   }
+  return <FilteredInbox inbox={inbox} now={now} filtersStore={filtersStore} />
+}
+
+interface FilteredInboxProps {
+  inbox: InboxItemsState
+  now: Date
+  filtersStore: InboxFiltersStore
+}
+
+function FilteredInbox({inbox, now, filtersStore}: FilteredInboxProps) {
+  const filters = useSelector(filtersStore, ({context}) => context)
+  const shownItems = useMemo(
+    () => filterInboxItems({items: inbox.items, filters}),
+    [inbox.items, filters],
+  )
+  const isFiltered = countActiveInboxFilters(filters) > 0
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  const clearFilters = useCallback(() => {
+    filtersStore.trigger.cleared()
+    searchInputRef.current?.focus()
+  }, [filtersStore])
   return (
     <>
-      <output className={summaryClass}>{readSummary(inbox)}</output>
-      <InboxList items={inbox.items} now={now} />
+      <InboxFilterBar filters={filters} store={filtersStore} searchInputRef={searchInputRef} />
+      <div className={summaryClass}>
+        <output>{readSummary({inbox, shownCount: shownItems.length, isFiltered})}</output>
+        {isFiltered ? (
+          <button
+            type="button"
+            className={cx('inline-link', clearFiltersClass)}
+            onClick={clearFilters}
+          >
+            Clear filters
+          </button>
+        ) : null}
+      </div>
+      {shownItems.length > 0 ? (
+        <InboxList items={shownItems} now={now} />
+      ) : (
+        <Panel title="No pull requests match these filters.">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className={panelActionClass}
+            onClick={clearFilters}
+          >
+            Clear filters
+          </Button>
+        </Panel>
+      )}
     </>
   )
 }
 
-function readSummary({items, isTruncated}: InboxItemsState): string {
-  const count = items.length === 1 ? '1 open pull request' : `${items.length} open pull requests`
+interface ReadSummaryParams {
+  inbox: InboxItemsState
+  shownCount: number
+  isFiltered: boolean
+}
+
+function readSummary({
+  inbox: {items, isTruncated},
+  shownCount,
+  isFiltered,
+}: ReadSummaryParams): string {
+  const noun = items.length === 1 ? 'pull request' : 'pull requests'
+  const count = isFiltered
+    ? `${shownCount} of ${items.length} ${noun}`
+    : `${items.length} open ${noun}`
   return isTruncated
     ? `${count}. GitHub has more, so the list shows the most recently updated.`
     : count

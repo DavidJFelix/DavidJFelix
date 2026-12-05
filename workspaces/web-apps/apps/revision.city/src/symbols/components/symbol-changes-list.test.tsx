@@ -297,6 +297,43 @@ test('summarizes how a sequence-valued key changed', () => {
   harness.unmount()
 })
 
+test('summarizes how an overload group changed and what an added overload now comes before', () => {
+  const harness = renderList({
+    entries: [
+      createEntry([
+        {
+          type: 'modified',
+          kind: 'function',
+          name: 'parse',
+          qualifiedName: 'parse',
+          oldRange: {startLine: 1, endLine: 2},
+          newRange: {startLine: 1, endLine: 3},
+          detail: {
+            lengthBefore: 2,
+            lengthAfter: 3,
+            item: 'overload',
+            edits: [
+              {
+                type: 'inserted',
+                index: 0,
+                preview: 'function parse(input: number): Node',
+                range: {startLine: 1, endLine: 1},
+                aheadOf: ['function parse(input: string): Node'],
+              },
+            ],
+          },
+        },
+      ]),
+    ],
+  })
+
+  expect(harness.container.textContent).toContain('2 → 3 overloads')
+  expect(harness.container.textContent).toContain(
+    'at 0 · now before function parse(input: string): Node',
+  )
+  harness.unmount()
+})
+
 test('scrolls to the element an edit inserted', () => {
   const onSelectSymbol = vi.fn<(selection: SymbolSelection) => void>()
   const harness = renderList({entries: [createEntry([MODIFIED_ARRAY])], onSelectSymbol})

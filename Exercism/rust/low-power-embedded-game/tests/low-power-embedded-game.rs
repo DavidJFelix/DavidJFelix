@@ -1,7 +1,8 @@
 mod divmod {
     //! tests of divmod
     //!
-    //! note that we're only testing positive quantities; no need to get into the mod/rem distinction
+    //! The successful cases use positive quantities only, so the mod/rem distinction does not
+    //! apply. The `None` cases cover a zero divisor and `i16::MIN / -1`.
 
     use low_power_embedded_game::divmod;
 

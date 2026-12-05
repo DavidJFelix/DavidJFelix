@@ -4,7 +4,7 @@ use itertools::Itertools;
 
 const INPUT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../inputs/day6.txt");
 
-// Returns how many characters arrive before the first run of `size` distinct characters ends.
+// Returns how many characters it takes to complete the first run of `size` distinct characters.
 fn marker_end(signal: &[char], size: usize) -> Option<usize> {
     signal
         .windows(size)

@@ -8,5 +8,6 @@ two ignored tests for the puzzle example. The crates use the 2024 edition and ha
 Git ignores the inputs, because Advent of Code asks that users do not share them. The 2022 inputs
 stay in the repository.
 
-A README in the 2026 folder tells how I solve this year: with AI agents that do not see the puzzle,
-and then with Haiku, Sonnet, Opus, and some open models that get only the puzzle prompt.
+A README in the 2026 folder gives the plan for this year: solve the puzzles with AI agents that do
+not see the puzzle, and then with Haiku, Sonnet, Opus, and some open models that get only the puzzle
+prompt.

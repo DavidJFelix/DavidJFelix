@@ -1,0 +1,28 @@
+name: Setup battleground
+description: >-
+  Install the battleground game's toolchain: the repo-root mise tools (bun for
+  the smoke script), then the game's own mise tools (Rust with the wasm32
+  target, and trunk) from workspaces/battleground/mise.toml. Restores the cargo
+  registry and the game's target/ directory, keyed on its Cargo.lock: a cold
+  Bevy build takes many minutes, a warm one builds only the game crate again.
+
+runs:
+  using: composite
+  steps:
+    - name: mise
+      uses: ./.depot/actions/setup-mise
+
+    - name: mise install (battleground)
+      shell: bash
+      working-directory: workspaces/battleground
+      run: mise install
+
+    - name: cache cargo
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          workspaces/battleground/target
+        key: battleground-cargo-${{ runner.os }}-${{ hashFiles('workspaces/battleground/Cargo.lock', 'workspaces/battleground/mise.toml') }}
+        restore-keys: battleground-cargo-${{ runner.os }}-

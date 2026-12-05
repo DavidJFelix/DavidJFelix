@@ -53,6 +53,13 @@ intentionally small.
 
 **Status**: Real, minimal
 
+#### [battleground](./projects/battleground/plan.md)
+
+A very simple battleground game in Rust + Bevy. Web first (battleground.davidjfelix.com), then
+native macOS and Windows builds.
+
+**Status**: Placeholder
+
 ### Functional, gated
 
 #### [forzamonica.com](./projects/forzamonica-com/plan.md)

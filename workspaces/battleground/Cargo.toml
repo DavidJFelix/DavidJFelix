@@ -1,0 +1,47 @@
+[package]
+name = "battleground"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# A standalone workspace root: Bevy's dependency tree stays out of the repo-root
+# Cargo.lock, and the wasm release profile below applies only to this game.
+[workspace]
+
+[dependencies]
+# Only the Bevy features the game uses. Cloudflare serves a static asset only
+# up to 25 MiB, and Bevy's default features make a larger wasm file:
+# https://developers.cloudflare.com/workers/platform/limits/
+bevy = { version = "0.20.1", default-features = false, features = [
+  "2d_api",
+  "async_executor",
+  "bevy_asset",
+  "bevy_core_pipeline",
+  "bevy_log",
+  "bevy_render",
+  "bevy_sprite_render",
+  "bevy_state",
+  "bevy_winit",
+  "default_font",
+  "std",
+] }
+
+# The web build renders with WebGL2. The native build keeps Bevy's desktop
+# platform features: X11, Wayland, and gamepads.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+bevy = { version = "0.20.1", default-features = false, features = ["webgl2"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+bevy = { version = "0.20.1", default-features = false, features = ["default_platform"] }
+
+# Bevy is slow in debug builds. Optimize the dependencies, and keep this crate
+# quick to compile: https://bevy.org/learn/quick-start/getting-started/setup/
+[profile.dev.package."*"]
+opt-level = 3
+
+# A smaller wasm file loads faster in the browser.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1

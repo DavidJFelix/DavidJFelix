@@ -1,0 +1,11 @@
+// An assets-only Worker: Cloudflare serves the trunk output in dist/ with no
+// Worker code. The custom-domain route makes Cloudflare create the DNS record
+// and the certificate on the first deploy.
+{
+  "name": "battleground",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+  },
+  "routes": [{"pattern": "battleground.davidjfelix.com", "custom_domain": true}],
+}

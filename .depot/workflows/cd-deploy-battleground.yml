@@ -1,0 +1,51 @@
+name: CD deploy battleground
+# Builds the game's web bundle and deploys it as an assets-only Worker on
+# battleground.davidjfelix.com (workspaces/battleground/wrangler.jsonc), then
+# smokes the live site.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'workspaces/battleground/**'
+      - '.depot/workflows/cd-deploy-battleground.yml'
+      - '.depot/actions/setup-battleground/**'
+  workflow_dispatch:
+env:
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+jobs:
+  deploy:
+    name: deploy battleground
+    runs-on: depot-ubuntu-latest
+    concurrency:
+      group: cd-deploy-battleground
+      cancel-in-progress: false
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: setup battleground
+        uses: ./.depot/actions/setup-battleground
+      - name: web build
+        working-directory: workspaces/battleground
+        run: mise run build
+      - name: wrangler deploy
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4.169.0'
+          command: deploy
+          workingDirectory: workspaces/battleground
+      # The page must serve with its hashed JS loader (bin/smoke-url.ts). The
+      # first deploy also creates the DNS record and certificate, so the retries
+      # wait up to two minutes for them.
+      - name: smoke production
+        env:
+          SMOKE_URL: https://battleground.davidjfelix.com
+          SMOKE_ATTEMPTS: '12'
+          SMOKE_RETRY_DELAY_MS: '10000'
+        run: bun bin/smoke-url.ts

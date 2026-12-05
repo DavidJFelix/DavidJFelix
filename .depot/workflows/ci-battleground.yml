@@ -1,6 +1,6 @@
 name: CI battleground
 # Gates for the Bevy game in workspaces/battleground: rustfmt, clippy, the unit
-# tests, and the release web build that cd-deploy-battleground ships.
+# tests, the release web build, and a dry run of the Worker deploy.
 on:
   push:
     branches: [main]
@@ -46,3 +46,6 @@ jobs:
         run: mise run test
       - name: web build
         run: mise run build
+      # Bundles the Worker and checks wrangler.jsonc without a deploy.
+      - name: worker dry run
+        run: bun x wrangler@4.169.0 deploy --dry-run

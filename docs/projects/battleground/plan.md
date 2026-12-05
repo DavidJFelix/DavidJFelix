@@ -6,13 +6,14 @@ first, then to macOS and Windows as native apps.
 ## Status
 
 **Placeholder** (2026-12-05). One square moves inside an arena with the W, A, S, D keys or the arrow
-keys. The web build deploys to battleground.davidjfelix.com.
+keys. The web build deploys to battleground.davidjfelix.com, and shows a loading screen while the
+wasm module downloads.
 
 ## Stack
 
-Bevy 0.20, Rust (pinned in `workspaces/battleground/mise.toml`), trunk for the wasm bundle, and an
-assets-only Cloudflare Worker. The crate is its own Cargo workspace root, apart from the repo-root
-Cargo workspace.
+Bevy 0.20, Rust (pinned in `workspaces/battleground/mise.toml`), trunk for the wasm bundle, and a
+Cloudflare Worker. The Worker serves the wasm module and the game assets from R2, and the page from
+static assets. The crate is its own Cargo workspace root, apart from the repo-root Cargo workspace.
 
 ## Roadmap
 

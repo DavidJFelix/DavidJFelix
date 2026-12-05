@@ -1,7 +1,7 @@
 name: CD deploy battleground
-# Builds the game's web bundle and deploys it as an assets-only Worker on
-# battleground.davidjfelix.com (workspaces/battleground/wrangler.jsonc), then
-# smokes the live site.
+# Builds the game's web bundle and deploys it to battleground.davidjfelix.com:
+# the wasm module and assets/ to R2, the page and a Worker that serves the R2
+# files (workspaces/battleground/wrangler.jsonc). Then smokes the live site.
 on:
   push:
     branches: [main]
@@ -32,20 +32,26 @@ jobs:
       - name: web build
         working-directory: workspaces/battleground
         run: mise run build
-      - name: wrangler deploy
-        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: '4.169.0'
-          command: deploy
-          workingDirectory: workspaces/battleground
-      # The page must serve with its hashed JS loader (bin/smoke-url.ts). The
-      # first deploy also creates the DNS record and certificate, so the retries
-      # wait up to two minutes for them.
+      # Uploads the wasm module and assets/ to R2, then deploys the page and
+      # the Worker (workspaces/battleground/bin/deploy.ts).
+      - name: deploy
+        working-directory: workspaces/battleground
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: mise run deploy
+      - name: find the wasm path
+        id: wasm
+        working-directory: workspaces/battleground/dist
+        run: echo "path=/$(ls -- *.wasm)" >> "$GITHUB_OUTPUT"
+      # The page must serve with its hashed JS loader (bin/smoke-url.ts), and
+      # the Worker must serve the wasm module from R2. The first deploy also
+      # creates the DNS record and certificate, so the retries wait up to two
+      # minutes for them.
       - name: smoke production
         env:
           SMOKE_URL: https://battleground.davidjfelix.com
+          SMOKE_PROBES: '[{"method": "HEAD", "path": "${{ steps.wasm.outputs.path }}", "status": 200}]'
           SMOKE_ATTEMPTS: '12'
           SMOKE_RETRY_DELAY_MS: '10000'
         run: bun bin/smoke-url.ts

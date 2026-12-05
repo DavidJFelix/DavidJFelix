@@ -21,21 +21,21 @@ exact model that wrote it, my own solution included.
 
 ```text
 2026/
-  inputs/dayN.txt          puzzle inputs (git ignores them)
-  dayN/
-    prompt.md              the prompt that every model gets, written after I solve the day
+  inputs/dayN.txt            puzzle inputs (git ignores them)
+  rust/dayN/
+    prompt.md                the prompt that every model gets, written after I solve the day
     davidjfelix/
-      prompt.md            the model I use, and what I tell it about the result and the data flow
-      context/             the session context
-      solution/            my Cargo crate
+      prompt.md              the model I use, and what I tell it about the result and the data flow
+      context/               the session context
+      solution/              my Cargo crate
     claude-haiku-5-5/
       context/
-      solution/            the Cargo crate that the model writes
-    claude-sonnet-5-5/     (same as claude-haiku-5-5)
-    claude-opus-5-5/       (same as claude-haiku-5-5)
+      solution/              the Cargo crate that the model writes
+    claude-sonnet-5-5/       (same as claude-haiku-5-5)
+    claude-opus-5-5/         (same as claude-haiku-5-5)
 ```
 
-There are folders for days 1 to 12. Each folder name under `dayN/` is the exact model name, except
+There are folders for days 1 to 12. Each folder name under `rust/dayN/` is the exact model name, except
 `davidjfelix/`, which names its model in `prompt.md`. For an open model, add a folder with the same
 contents, named with the model name.
 

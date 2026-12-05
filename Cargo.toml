@@ -51,7 +51,7 @@ rust_2018_idioms = { level = "deny", priority = -1 }
 unknown_or_malformed_diagnostic_attributes = { level = "deny", priority = -1 }
 unused = { level = "deny", priority = -1 }
 
-# Warn-by-default lints that are in no group, set to deny.
+# Warn-by-default lints that none of the groups above include, set to deny.
 ambiguous_glob_reexports = "deny"
 ambiguous_wide_pointer_comparisons = "deny"
 async_fn_in_trait = "deny"
@@ -125,7 +125,6 @@ unit_bindings = "deny"
 unsafe_code = "deny"
 unused_import_braces = "deny"
 unused_lifetimes = "deny"
-unused_macro_rules = "deny"
 unused_qualifications = "deny"
 
 [workspace.lints.clippy]

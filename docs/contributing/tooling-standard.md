@@ -164,5 +164,7 @@ The ownership map above covers quality tooling; this covers the rest of what age
 
 - **Legacy directories and the isolated workspace trees are out of scope.** `Exercism/` and the
   non-`web-apps` trees under `workspaces/` are excluded from the spell gate and have no root-owned
-  lint/format CI. They own their own tooling blast radius and can opt into checks later.
-  `workspaces/web-apps/` is the exception: it is fully in scope, gated by `ci-web-apps.yml`.
+  lint/format CI. They own their own tooling blast radius and can opt into checks later. The
+  exception is Rust: every crate in those trees is a member of the root Cargo workspace, and the
+  `CI rust` workflow lints, formats, and tests it (see [Rust](#rust)). `workspaces/web-apps/` is the
+  exception: it is fully in scope, gated by `ci-web-apps.yml`.

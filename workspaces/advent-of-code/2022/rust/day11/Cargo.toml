@@ -1,10 +1,9 @@
 [package]
-name = "day11"
+name = "davidjfelix-aoc2022-day11"
 version = "0.1.0"
-edition = "2021"
-license = "MIT OR Apache-2.0"
-
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
 
 [dependencies]
 color-eyre = "0.6.5"
@@ -13,3 +12,6 @@ nom = "8.0.0"
 
 [dev-dependencies]
 test-case = "=3.4.1"
+
+[lints]
+workspace = true

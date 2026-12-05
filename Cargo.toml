@@ -1,6 +1,17 @@
 [workspace]
+resolver = "3"
 members = [
   "crates/*",
+  "Exercism/rust/*",
+  "workspaces/advent-of-code/2019/*/rust/davidjfelix",
+  "workspaces/advent-of-code/2020/*/rust",
   "workspaces/advent-of-code/2022/rust/*",
   "workspaces/advent-of-code/2026/rust/*/*/solution",
 ]
+
+[workspace.package]
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.lints.rust]

@@ -124,6 +124,9 @@ comment silently. Edge cases recognized so far:
 - **Entry-point headers.** A script in `bin/`, a workflow, or a config file may open with a plain
   comment saying what it does and how it is invoked, because there is no signature to read. It is a
   regular comment, held to the rules above, not a doc comment.
+- **Rust `# Errors` sections.** Clippy's pedantic group denies a `pub` function that returns a
+  `Result` without a `# Errors` section in its doc comment (`missing_errors_doc`). Such a function
+  gets a doc comment with one summary sentence and that section, also in a crate that is not shared.
 
 ## Review
 

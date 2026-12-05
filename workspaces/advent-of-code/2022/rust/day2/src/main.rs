@@ -1,5 +1,6 @@
-use std::convert::From;
-use std::{fs, str::FromStr};
+use std::{error::Error, fs, str::FromStr};
+
+const INPUT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../inputs/day2.txt");
 
 type Score = u64;
 
@@ -11,24 +12,24 @@ enum Play {
 }
 
 impl Play {
-    pub fn from_opponent_play(opp_play: Play, outcome: Outcome) -> Self {
+    pub const fn from_opponent_play(opp_play: Self, outcome: Outcome) -> Self {
         match (opp_play, outcome) {
-            (Play::Rock, Outcome::Draw)
-            | (Play::Paper, Outcome::Loss)
-            | (Play::Scissors, Outcome::Win) => Play::Rock,
-            (Play::Rock, Outcome::Win)
-            | (Play::Paper, Outcome::Draw)
-            | (Play::Scissors, Outcome::Loss) => Play::Paper,
-            (Play::Rock, Outcome::Loss)
-            | (Play::Paper, Outcome::Win)
-            | (Play::Scissors, Outcome::Draw) => Play::Scissors,
+            (Self::Rock, Outcome::Draw)
+            | (Self::Paper, Outcome::Loss)
+            | (Self::Scissors, Outcome::Win) => Self::Rock,
+            (Self::Rock, Outcome::Win)
+            | (Self::Paper, Outcome::Draw)
+            | (Self::Scissors, Outcome::Loss) => Self::Paper,
+            (Self::Rock, Outcome::Loss)
+            | (Self::Paper, Outcome::Win)
+            | (Self::Scissors, Outcome::Draw) => Self::Scissors,
         }
     }
 }
 
 impl From<Play> for Score {
-    fn from(r: Play) -> Self {
-        match r {
+    fn from(play: Play) -> Self {
+        match play {
             Play::Rock => 1,
             Play::Paper => 2,
             Play::Scissors => 3,
@@ -37,14 +38,14 @@ impl From<Play> for Score {
 }
 
 impl FromStr for Play {
-    type Err = ();
+    type Err = String;
 
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "A" | "X" => Ok(Play::Rock),
-            "B" | "Y" => Ok(Play::Paper),
-            "C" | "Z" => Ok(Play::Scissors),
-            _ => Err(()),
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        match text {
+            "A" | "X" => Ok(Self::Rock),
+            "B" | "Y" => Ok(Self::Paper),
+            "C" | "Z" => Ok(Self::Scissors),
+            _ => Err(format!("not a play: {text:?}")),
         }
     }
 }
@@ -57,37 +58,37 @@ enum Outcome {
 }
 
 impl Outcome {
-    pub fn outcome(opp_play: Play, my_play: Play) -> Self {
+    pub const fn between(opp_play: Play, my_play: Play) -> Self {
         match (opp_play, my_play) {
             (Play::Rock, Play::Paper)
             | (Play::Paper, Play::Scissors)
-            | (Play::Scissors, Play::Rock) => Outcome::Win,
+            | (Play::Scissors, Play::Rock) => Self::Win,
             (Play::Rock, Play::Rock)
             | (Play::Paper, Play::Paper)
-            | (Play::Scissors, Play::Scissors) => Outcome::Draw,
+            | (Play::Scissors, Play::Scissors) => Self::Draw,
             (Play::Rock, Play::Scissors)
             | (Play::Paper, Play::Rock)
-            | (Play::Scissors, Play::Paper) => Outcome::Loss,
+            | (Play::Scissors, Play::Paper) => Self::Loss,
         }
     }
 }
 
 impl FromStr for Outcome {
-    type Err = ();
+    type Err = String;
 
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "X" => Ok(Outcome::Loss),
-            "Y" => Ok(Outcome::Draw),
-            "Z" => Ok(Outcome::Win),
-            _ => Err(()),
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        match text {
+            "X" => Ok(Self::Loss),
+            "Y" => Ok(Self::Draw),
+            "Z" => Ok(Self::Win),
+            _ => Err(format!("not an outcome: {text:?}")),
         }
     }
 }
 
 impl From<Outcome> for Score {
-    fn from(r: Outcome) -> Self {
-        match r {
+    fn from(outcome: Outcome) -> Self {
+        match outcome {
             Outcome::Loss => 0,
             Outcome::Draw => 3,
             Outcome::Win => 6,
@@ -95,36 +96,43 @@ impl From<Outcome> for Score {
     }
 }
 
-fn main() {
-    let contents: String = fs::read_to_string("../../inputs/day2.txt").unwrap();
-    let input: Vec<Vec<&str>> = contents
+fn round_score(outcome: Outcome, my_play: Play) -> Score {
+    Score::from(outcome).saturating_add(Score::from(my_play))
+}
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let contents = fs::read_to_string(INPUT_PATH)?;
+    let rounds = contents
         .lines()
-        .map(|line| line.split(" ").collect())
-        .collect();
-
-    let p1_score: u64 = input
-        .iter()
         .map(|line| {
-            line.iter()
-                .map(|play| Play::from_str(play).unwrap())
-                .collect()
+            line.split_once(' ')
+                .ok_or_else(|| format!("not a round: {line:?}"))
         })
-        .map(|game: Vec<Play>| {
-            Score::from(Outcome::outcome(game[0], game[1])) + Score::from(game[1])
-        })
-        .sum();
+        .collect::<Result<Vec<(&str, &str)>, String>>()?;
 
-    print!("{:?}\n", p1_score);
-
-    let p2_score: u64 = input
+    let p1_score = rounds
         .iter()
-        .map(|line| {
-            let opp_play = Play::from_str(line[0]).unwrap();
-            let outcome = Outcome::from_str(line[1]).unwrap();
-            let my_play = Play::from_opponent_play(opp_play, outcome);
-            Score::from(my_play) + Score::from(outcome)
+        .map(|&(opponent, mine)| {
+            let opp_play = Play::from_str(opponent)?;
+            let my_play = Play::from_str(mine)?;
+            Ok(round_score(Outcome::between(opp_play, my_play), my_play))
         })
-        .sum();
+        .sum::<Result<Score, String>>()?;
 
-    print!("{:?}\n", p2_score);
+    println!("{p1_score:?}");
+
+    let p2_score = rounds
+        .iter()
+        .map(|&(opponent, wanted)| {
+            let opp_play = Play::from_str(opponent)?;
+            let outcome = Outcome::from_str(wanted)?;
+            Ok(round_score(
+                outcome,
+                Play::from_opponent_play(opp_play, outcome),
+            ))
+        })
+        .sum::<Result<Score, String>>()?;
+
+    println!("{p2_score:?}");
+    Ok(())
 }

@@ -7,27 +7,37 @@ mod divmod {
 
     #[test]
     fn example() {
-        assert_eq!(divmod(10, 3), (3, 1));
+        assert_eq!(divmod(10, 3), Some((3, 1)));
     }
 
     #[test]
     fn powerup() {
-        assert_eq!(divmod(100, 3), (33, 1));
+        assert_eq!(divmod(100, 3), Some((33, 1)));
     }
 
     #[test]
     fn less() {
-        assert_eq!(divmod(3, 10), (0, 3));
+        assert_eq!(divmod(3, 10), Some((0, 3)));
     }
 
     #[test]
     fn eq() {
-        assert_eq!(divmod(3, 3), (1, 0));
+        assert_eq!(divmod(3, 3), Some((1, 0)));
     }
 
     #[test]
     fn multiple() {
-        assert_eq!(divmod(9, 3), (3, 0));
+        assert_eq!(divmod(9, 3), Some((3, 0)));
+    }
+
+    #[test]
+    fn zero_divisor_is_none() {
+        assert_eq!(divmod(9, 0), None);
+    }
+
+    #[test]
+    fn overflowing_quotient_is_none() {
+        assert_eq!(divmod(i16::MIN, -1), None);
     }
 }
 
@@ -66,31 +76,41 @@ mod manhattan {
 
     #[test]
     fn origin() {
-        assert_eq!(Position(0, 0).manhattan(), 0);
+        assert_eq!(Position(0, 0).manhattan(), Some(0));
     }
 
     #[test]
     fn q1_unit() {
-        assert_eq!(Position(1, 1).manhattan(), 2);
+        assert_eq!(Position(1, 1).manhattan(), Some(2));
     }
 
     #[test]
     fn q2_unit() {
-        assert_eq!(Position(1, -1).manhattan(), 2);
+        assert_eq!(Position(1, -1).manhattan(), Some(2));
     }
 
     #[test]
     fn q3_unit() {
-        assert_eq!(Position(-1, -1).manhattan(), 2);
+        assert_eq!(Position(-1, -1).manhattan(), Some(2));
     }
 
     #[test]
     fn q4_unit() {
-        assert_eq!(Position(-1, 1).manhattan(), 2);
+        assert_eq!(Position(-1, 1).manhattan(), Some(2));
     }
 
     #[test]
     fn relative_prime() {
-        assert_eq!(Position(30, 70).manhattan(), 100);
+        assert_eq!(Position(30, 70).manhattan(), Some(100));
+    }
+
+    #[test]
+    fn overflowing_distance_is_none() {
+        assert_eq!(Position(i16::MAX, 1).manhattan(), None);
+    }
+
+    #[test]
+    fn unrepresentable_coordinate_is_none() {
+        assert_eq!(Position(i16::MIN, 0).manhattan(), None);
     }
 }

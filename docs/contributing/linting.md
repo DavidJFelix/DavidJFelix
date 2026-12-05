@@ -31,5 +31,40 @@ the comment what makes the finding false and what does enforce it. Existing uses
 by `vite/client`'s ambient module declaration). Prefer pinning the tool back if a linter bump makes
 a rule newly wrong across many files -- the escape hatch is for one-offs.
 
+## Rust
+
+Rust code follows the same rule, but without an escape hatch. The root `Cargo.toml` denies every
+lint it enforces, in tests too, and its header states the policy. No source file may contain
+`#[allow]`, `#[expect]`, or `#[warn]`, or a `cfg_attr` form of them -- not even one line, not even
+in a test. `mise run check:rust-lints` and the `CI rust` workflow reject them.
+
+When a lint fires, find the correct way to write the code. A panic becomes a returned `Option` or
+`Result`; a test asserts on the returned value; an index becomes `get` or a slice pattern; an `as`
+cast becomes `try_from`. If you are sure that no correct way exists, stop and bring the case to the
+repo owner with the reason. When the owner agrees, change the level in the root `Cargo.toml` (or the
+setting in `clippy.toml`) for the whole workspace, with a comment that gives the reason. Nursery
+lints are new and can be wrong; a false positive is also a case for that discussion, not for an
+override.
+
+Some lints stay off on purpose. Read the reason before you propose to turn one on:
+
+| Lint                                                | Why it stays off                                                                    |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `default_numeric_fallback`                          | Flags each untyped literal, including every one in `assert_eq!`                     |
+| `tests_outside_test_module`                         | Flags the tests in `tests/` files, which cargo runs outside any `cfg(test)` module  |
+| `dead_code_pub_in_binary` (rustc)                   | Checks a library's unit-test build as a binary, so it flags each `pub` item         |
+| `implicit_return`                                   | Contradicts `needless_return` (style group)                                         |
+| `question_mark_used`                                | Bans `?`, which is how the code propagates errors                                   |
+| `self_named_module_files`                           | The opposite of `mod_module_files`, which is on                                     |
+| `semicolon_inside_block`, `semicolon_outside_block` | Each contradicts the other                                                          |
+| `pattern_type_mismatch`                             | Conflicts with match ergonomics on references                                       |
+| `else_if_without_else`                              | Forces empty `else` branches                                                        |
+| `shadow_reuse`, `shadow_same`                       | Rebinding a name to its refined value is idiomatic; `shadow_unrelated` is on        |
+| `print_stdout`                                      | The puzzle and exercise binaries print their answers                                |
+| `std_instead_of_core`                               | Only matters for `no_std` crates                                                    |
+| `missing_docs_in_private_items`                     | Doc comments are for the public surface only ([comment-style.md](comment-style.md)) |
+| `arbitrary_source_item_ordering`                    | Items follow the reading order, not the alphabet                                    |
+| `single_call_fn`                                    | A function with one caller is how a block of code gets a name                       |
+
 Which linter owns which file type is defined in [tooling-standard.md](tooling-standard.md). Spelling
 findings have their own ladder -- see [spelling.md](spelling.md).

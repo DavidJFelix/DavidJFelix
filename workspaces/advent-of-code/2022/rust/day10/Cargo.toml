@@ -7,7 +7,6 @@ publish.workspace = true
 
 [dependencies]
 color-eyre = "0.6.5"
-itertools = "0.15.0"
 
 [lints]
 workspace = true

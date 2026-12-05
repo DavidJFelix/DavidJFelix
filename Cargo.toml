@@ -1,3 +1,6 @@
+# Every Rust crate in the repo is a member of this one workspace. Thus one
+# lockfile, one toolchain (rust-toolchain.toml), and the lint tables below
+# apply to all of them. A [lints] table cannot reach past its own workspace.
 [workspace]
 resolver = "3"
 members = [
@@ -14,4 +17,247 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 publish = false
 
+# Lint policy
+#
+# We deny every lint we enforce. A finding fails the build, locally and in
+# CI, in library code and in tests alike.
+#
+# We do not ignore these rules, even in tests. Do not override a lint in a
+# source file: no #[allow], #[expect], or #[warn], and no cfg_attr form of
+# them. Find a correct way to write the code. If that is not possible,
+# discuss the reason to change our standards, and then change this file.
+# Clippy rejects #[allow] (allow_attributes), and `mise run check:rust-lints`
+# rejects the other forms and any crate that does not inherit these tables.
+#
+# The level is deny and not forbid. A forbid also rejects the allow
+# attributes that third-party derive macros emit: the int-enum derive fails
+# with E0453. A forbid on a group also blocks the per-lint levels below it.
+#
+# A warn level is advisory: CI runs clippy without -D warnings, so a warning
+# prints but does not fail. clippy.toml beside this file sets how some lints
+# behave (for example, it turns off their test exemptions); only these
+# tables set levels.
+
 [workspace.lints.rust]
+# Lint groups. Like the clippy groups below, they need "priority = -1" so
+# that the single lints that follow take precedence.
+deprecated_safe = { level = "deny", priority = -1 }
+future_incompatible = { level = "deny", priority = -1 }
+keyword_idents = { level = "deny", priority = -1 }
+let_underscore = { level = "deny", priority = -1 }
+nonstandard_style = { level = "deny", priority = -1 }
+refining_impl_trait = { level = "deny", priority = -1 }
+rust_2018_idioms = { level = "deny", priority = -1 }
+unknown_or_malformed_diagnostic_attributes = { level = "deny", priority = -1 }
+unused = { level = "deny", priority = -1 }
+
+# Warn-by-default lints that are in no group, set to deny.
+ambiguous_glob_reexports = "deny"
+ambiguous_wide_pointer_comparisons = "deny"
+async_fn_in_trait = "deny"
+break_with_label_and_loop = "deny"
+confusable_idents = "deny"
+const_item_interior_mutations = "deny"
+const_item_mutation = "deny"
+dangling_pointers_from_locals = "deny"
+dangling_pointers_from_temporaries = "deny"
+deprecated = "deny"
+deprecated_where_clause_location = "deny"
+double_negations = "deny"
+drop_bounds = "deny"
+dropping_copy_types = "deny"
+dropping_references = "deny"
+duplicate_macro_attributes = "deny"
+dyn_drop = "deny"
+exported_private_dependencies = "deny"
+for_loops_over_fallibles = "deny"
+forgetting_copy_types = "deny"
+forgetting_references = "deny"
+function_item_references = "deny"
+hidden_glob_reexports = "deny"
+invalid_doc_attributes = "deny"
+invalid_from_utf8 = "deny"
+invalid_nan_comparisons = "deny"
+invalid_value = "deny"
+irrefutable_let_patterns = "deny"
+large_assignments = "deny"
+mismatched_lifetime_syntaxes = "deny"
+mixed_script_confusables = "deny"
+named_arguments_used_positionally = "deny"
+non_contiguous_range_endpoints = "deny"
+non_local_definitions = "deny"
+non_shorthand_field_patterns = "deny"
+noop_method_call = "deny"
+opaque_hidden_inferred_bound = "deny"
+overlapping_range_endpoints = "deny"
+private_bounds = "deny"
+private_interfaces = "deny"
+renamed_and_removed_lints = "deny"
+special_module_name = "deny"
+suspicious_double_ref_op = "deny"
+trivial_bounds = "deny"
+type_alias_bounds = "deny"
+uncommon_codepoints = "deny"
+unconditional_recursion = "deny"
+unexpected_cfgs = "deny"
+unfulfilled_lint_expectations = "deny"
+unknown_lints = "deny"
+unnameable_test_items = "deny"
+unnecessary_transmutes = "deny"
+unpredictable_function_pointer_comparisons = "deny"
+unused_associated_type_bounds = "deny"
+unused_comparisons = "deny"
+useless_ptr_null_checks = "deny"
+while_true = "deny"
+
+# Allow-by-default lints, set to deny.
+ambiguous_negative_literals = "deny"
+closure_returning_async_block = "deny"
+deprecated_in_future = "deny"
+macro_use_extern_crate = "deny"
+meta_variable_misuse = "deny"
+missing_debug_implementations = "deny"
+non_ascii_idents = "deny"
+redundant_imports = "deny"
+redundant_lifetimes = "deny"
+single_use_lifetimes = "deny"
+unit_bindings = "deny"
+unsafe_code = "deny"
+unused_import_braces = "deny"
+unused_lifetimes = "deny"
+unused_macro_rules = "deny"
+unused_qualifications = "deny"
+
+[workspace.lints.clippy]
+### Clippy group lints. They currently need to be set to "priority = -1" to avoid conflicts with additional lints.
+
+# Correctness are always deny by default, this is just set to explicitly show that.
+correctness = { level = "deny", priority = -1 }
+complexity = { level = "deny", priority = -1 }
+suspicious = { level = "deny", priority = -1 }
+style = { level = "deny", priority = -1 }
+perf = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+# Nursery lints are new and can have false positives. A false positive is a
+# reason to change this file, not to override the lint inline.
+nursery = { level = "deny", priority = -1 }
+cargo = { level = "deny", priority = -1 }
+# We enable restriction lints one at a time below, and not as a group,
+# because some of them contradict each other.
+
+### Custom lints
+arithmetic_side_effects = "warn" # FIXME: we need to fully enable this eventually
+module_name_repetitions = "warn" # FIXME: we may want to fully enable this eventually
+similar_names = "warn"
+# Prevent mod.rs files to improve consistency and file naming.
+# Example:
+# Disallowed:
+#   src/
+#     lib.rs
+#     stuff/
+#       mod.rs
+#       other.rs
+# Instead:
+#   src/
+#     lib.rs
+#     stuff.rs
+#     stuff/
+#       other.rs
+#
+# The reason we do this is to choose a consistent file naming scheme for discoverability.
+mod_module_files = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+
+# No panics: return a Result or an Option that the caller must handle.
+expect_used = "deny"
+get_unwrap = "deny"
+indexing_slicing = "deny"
+missing_assert_message = "deny"
+panic = "deny"
+panic_in_result_fn = "deny"
+string_slice = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+unwrap_in_result = "deny"
+unwrap_used = "deny"
+
+# No silent failures: handle each error, and do not discard it.
+assertions_on_result_states = "deny"
+let_underscore_must_use = "deny"
+let_underscore_untyped = "deny"
+map_err_ignore = "deny"
+unused_result_ok = "deny"
+
+# Numbers: no `as` casts, no lossy float literals or float equality, and no
+# ambiguous operators.
+as_conversions = "deny"
+float_cmp_const = "deny"
+lossy_float_literal = "deny"
+non_zero_suggestions = "deny"
+precedence_bits = "deny"
+suspicious_xor_used_as_pow = "deny"
+unseparated_literal_suffix = "deny"
+
+# No debug leftovers, no process exits, and no leaked values.
+dbg_macro = "deny"
+exit = "deny"
+mem_forget = "deny"
+
+# Predictable code: a fixed iteration order, each enum variant matched by
+# name, and no confusing names.
+cfg_not_test = "deny"
+cognitive_complexity = "deny"
+infinite_loop = "deny"
+iter_over_hash_type = "deny"
+mixed_read_write_in_expression = "deny"
+renamed_function_params = "deny"
+rest_pat_in_fully_bound_structs = "deny"
+same_name_method = "deny"
+shadow_unrelated = "deny"
+wildcard_enum_match_arm = "deny"
+
+# One way to write each common thing.
+clone_on_ref_ptr = "deny"
+default_union_representation = "deny"
+deref_by_slicing = "deny"
+disallowed_script_idents = "deny"
+empty_drop = "deny"
+empty_enum_variants_with_brackets = "deny"
+empty_structs_with_brackets = "deny"
+filetype_is_file = "deny"
+if_then_some_else_none = "deny"
+large_include_file = "deny"
+map_with_unused_argument_over_ranges = "deny"
+min_ident_chars = "deny"
+multiple_inherent_impl = "deny"
+mutex_atomic = "deny"
+mutex_integer = "deny"
+needless_raw_strings = "deny"
+partial_pub_fields = "deny"
+pathbuf_init_then_push = "deny"
+pub_without_shorthand = "deny"
+rc_buffer = "deny"
+rc_mutex = "deny"
+redundant_test_prefix = "deny"
+redundant_type_annotations = "deny"
+ref_patterns = "deny"
+str_to_string = "deny"
+string_add = "deny"
+string_lit_chars_any = "deny"
+try_err = "deny"
+unnecessary_rest_pattern = "deny"
+unnecessary_self_imports = "deny"
+unneeded_field_pattern = "deny"
+verbose_file_reads = "deny"
+
+# Cargo's own lints check the manifests, for example for unused dependencies.
+[workspace.lints.cargo]
+correctness = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+style = { level = "deny", priority = -1 }
+suspicious = { level = "deny", priority = -1 }
+
+non_kebab_case_features = "deny"
+non_kebab_case_packages = "deny"

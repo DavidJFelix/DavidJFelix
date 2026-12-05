@@ -1,34 +1,41 @@
+use std::fs;
+
 use camino::Utf8PathBuf;
+use color_eyre::eyre::eyre;
 use id_tree::{InsertBehavior, Node, Tree};
 use nom::{
+    Finish, IResult, Parser,
     branch::alt,
     bytes::complete::{tag, take_while1},
     combinator::{all_consuming, map},
     sequence::{preceded, separated_pair},
-    Finish, IResult, Parser,
 };
-use std::fs;
 
-fn parse_path(i: &str) -> IResult<&str, Utf8PathBuf> {
+const INPUT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../inputs/day7.txt");
+const TOTAL_SPACE: u64 = 70_000_000;
+const NEEDED_FREE_SPACE: u64 = 30_000_000;
+const SMALL_DIRECTORY_LIMIT: u64 = 100_000;
+
+fn parse_path(input: &str) -> IResult<&str, Utf8PathBuf> {
     map(
-        take_while1(|c: char| "abcdefghijklmnopqrstuvwxyz./".contains(c)),
+        take_while1(|character: char| "abcdefghijklmnopqrstuvwxyz./".contains(character)),
         Into::into,
     )
-    .parse(i)
+    .parse(input)
 }
 
 #[derive(Debug)]
 struct Ls;
 
-fn parse_ls(i: &str) -> IResult<&str, Ls> {
-    map(tag("ls"), |_| Ls).parse(i)
+fn parse_ls(input: &str) -> IResult<&str, Ls> {
+    map(tag("ls"), |_| Ls).parse(input)
 }
 
 #[derive(Debug)]
 struct Cd(Utf8PathBuf);
 
-fn parse_cd(i: &str) -> IResult<&str, Cd> {
-    map(preceded(tag("cd "), parse_path), Cd).parse(i)
+fn parse_cd(input: &str) -> IResult<&str, Cd> {
+    map(preceded(tag("cd "), parse_path), Cd).parse(input)
 }
 
 #[derive(Debug)]
@@ -39,35 +46,35 @@ enum Command {
 
 impl From<Ls> for Command {
     fn from(_ls: Ls) -> Self {
-        Command::Ls
+        Self::Ls
     }
 }
 
 impl From<Cd> for Command {
     fn from(cd: Cd) -> Self {
-        Command::Cd(cd.0)
+        Self::Cd(cd.0)
     }
 }
 
-fn parse_command(i: &str) -> IResult<&str, Command> {
-    let (i, _) = tag("$ ").parse(i)?;
-    alt((map(parse_ls, Into::into), map(parse_cd, Into::into))).parse(i)
+fn parse_command(input: &str) -> IResult<&str, Command> {
+    let (input, _) = tag("$ ").parse(input)?;
+    alt((map(parse_ls, Into::into), map(parse_cd, Into::into))).parse(input)
 }
 
 #[derive(Debug)]
 enum Output {
-    Dir(Utf8PathBuf),
-    File(u64, Utf8PathBuf),
+    Dir,
+    File(u64),
 }
 
-fn parse_output(i: &str) -> IResult<&str, Output> {
+fn parse_output(input: &str) -> IResult<&str, Output> {
     let parse_file = map(
         separated_pair(nom::character::complete::u64, tag(" "), parse_path),
-        |(size, path)| Output::File(size, path),
+        |(size, _)| Output::File(size),
     );
-    let parse_dir = map(preceded(tag("dir "), parse_path), Output::Dir);
+    let parse_dir = map(preceded(tag("dir "), parse_path), |_| Output::Dir);
 
-    alt((parse_file, parse_dir)).parse(i)
+    alt((parse_file, parse_dir)).parse(input)
 }
 
 #[derive(Debug)]
@@ -76,102 +83,106 @@ enum Line {
     Output(Output),
 }
 
-fn parse_line(i: &str) -> IResult<&str, Line> {
+fn parse_line(input: &str) -> IResult<&str, Line> {
     alt((
         map(parse_command, Line::Command),
         map(parse_output, Line::Output),
     ))
-    .parse(i)
+    .parse(input)
 }
 
 #[derive(Debug)]
 struct FileNode {
-    path: Utf8PathBuf,
     size: u64,
 }
 
 fn total_size(tree: &Tree<FileNode>, node: &Node<FileNode>) -> color_eyre::Result<u64> {
-    let mut total = node.data().size;
-    for child in node.children() {
-        total += total_size(tree, tree.get(child)?)?;
-    }
-    Ok(total)
+    node.children()
+        .iter()
+        .try_fold(node.data().size, |total, child| {
+            total
+                .checked_add(total_size(tree, tree.get(child)?)?)
+                .ok_or_else(|| eyre!("the total size does not fit in a u64"))
+        })
 }
 
 fn main() -> color_eyre::Result<()> {
-    color_eyre::install().unwrap();
+    color_eyre::install()?;
 
-    let contents: String = fs::read_to_string("../../inputs/day7.txt").unwrap();
+    let contents = fs::read_to_string(INPUT_PATH)?;
     let lines = contents
         .lines()
-        .map(|l| all_consuming(parse_line).parse(l).finish().unwrap().1);
+        .map(|line| {
+            all_consuming(parse_line)
+                .parse(line)
+                .finish()
+                .map(|(_, parsed)| parsed)
+                .map_err(|error| eyre!("cannot parse {line:?}: {error}"))
+        })
+        .collect::<color_eyre::Result<Vec<_>>>()?;
 
     let mut tree = Tree::<FileNode>::new();
-    let root = tree.insert(
-        Node::new(FileNode {
-            path: "/".into(),
-            size: 0,
-        }),
-        InsertBehavior::AsRoot,
-    )?;
+    let root = tree.insert(Node::new(FileNode { size: 0 }), InsertBehavior::AsRoot)?;
 
-    let mut curr = root;
+    let mut curr = root.clone();
 
     for line in lines {
-        // println!("{line:?}");
         match line {
             Line::Command(cmd) => match cmd {
                 Command::Ls => {}
                 Command::Cd(path) => match path.as_str() {
                     "/" => {}
                     ".." => {
-                        curr = tree.get(&curr)?.parent().unwrap().clone();
+                        curr = tree
+                            .get(&curr)?
+                            .parent()
+                            .ok_or_else(|| eyre!("cannot leave the root directory"))?
+                            .clone();
                     }
                     _ => {
-                        let node = Node::new(FileNode {
-                            path: path.clone(),
-                            size: 0,
-                        });
+                        let node = Node::new(FileNode { size: 0 });
                         curr = tree.insert(node, InsertBehavior::UnderNode(&curr))?;
                     }
                 },
             },
             Line::Output(entry) => match entry {
-                Output::Dir(_) => {}
-                Output::File(size, path) => {
-                    let node = Node::new(FileNode { size, path });
+                Output::Dir => {}
+                Output::File(size) => {
+                    let node = Node::new(FileNode { size });
                     tree.insert(node, InsertBehavior::UnderNode(&curr))?;
                 }
             },
         }
     }
 
-    // let mut s = String::new();
-    // tree.write_formatted(&mut s)?;
-    // println!("{s}");
+    let directory_sizes = tree
+        .traverse_pre_order(&root)?
+        .filter(|node| !node.children().is_empty())
+        .map(|node| total_size(&tree, node))
+        .collect::<color_eyre::Result<Vec<u64>>>()?;
 
-    // Part1
-    let sum = tree
-        .traverse_pre_order(tree.root_node_id().unwrap())?
-        .filter(|n| !n.children().is_empty())
-        .map(|n| total_size(&tree, n).unwrap())
-        .filter(|&s| s <= 100_000)
+    // Part 1
+    let sum = directory_sizes
+        .iter()
+        .filter(|&&size| size <= SMALL_DIRECTORY_LIMIT)
         .sum::<u64>();
-    dbg!(sum);
+    println!("{sum}");
 
-    // part 2
-    let total_space = 70000000_u64;
-    let used_space = total_size(&tree, tree.get(tree.root_node_id().unwrap()).unwrap()).unwrap();
-    let free_space = total_space.checked_sub(dbg!(used_space)).unwrap();
-    let needed_free_space = 30000000_u64;
-    let minimum_space_to_free = needed_free_space.checked_sub(free_space).unwrap();
+    // Part 2
+    let used_space = total_size(&tree, tree.get(&root)?)?;
+    let free_space = TOTAL_SPACE
+        .checked_sub(used_space)
+        .ok_or_else(|| eyre!("the files use more than the total space"))?;
+    let minimum_space_to_free = NEEDED_FREE_SPACE
+        .checked_sub(free_space)
+        .ok_or_else(|| eyre!("there is already enough free space"))?;
 
-    let removed_dir_size = tree
-        .traverse_pre_order(tree.root_node_id().unwrap())?
-        .map(|n| total_size(&tree, n).unwrap())
-        .filter(|&s| s >= minimum_space_to_free)
-        .min();
-    dbg!(removed_dir_size);
+    let removed_dir_size = directory_sizes
+        .iter()
+        .filter(|&&size| size >= minimum_space_to_free)
+        .min()
+        .ok_or_else(|| eyre!("no directory is large enough to free the space"))?;
+    println!("{removed_dir_size}");
 
     Ok(())
 }

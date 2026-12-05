@@ -52,16 +52,19 @@ by resolving `typescript` from the app itself and refusing 7 -- rationale note i
 `bunfig.toml`.) Renovate holds the pinned spots below 7 until the checkers support TS 7, expected
 around 7.1.
 
-### Rust _(aspirational — not yet implemented)_
+### Rust
 
-| Concern | Tool    | Config                                            |
-| ------- | ------- | ------------------------------------------------- |
-| Lint    | clippy  | shared `clippy.toml` + lints in root `Cargo.toml` |
-| Format  | rustfmt | shared `rustfmt.toml`                             |
+| Concern   | Tool    | Config                                                      |
+| --------- | ------- | ----------------------------------------------------------- |
+| Toolchain | rustup  | root `rust-toolchain.toml` (one pinned stable release)      |
+| Lint      | clippy  | lint levels in root `Cargo.toml`, behavior in `clippy.toml` |
+| Format    | rustfmt | none: stock defaults                                        |
 
-Status: 0% implemented across the repo's exercise crates (Advent of Code 2022 and 2026, Exercism).
-Depth is an open decision — full ruleset vs. minimal (default clippy + `cargo fmt --check`) vs.
-scope-out until a real Rust project exists.
+Every Rust crate (Exercism, Advent of Code) is a member of the one root Cargo workspace, with one
+`Cargo.lock`. A crate opts in to the lint tables with `[lints] workspace = true`;
+`mise run check:rust-lints` fails when a crate does not, or when a source file overrides a lint
+inline. The mise tasks are `lint:rust`, `check:rust-lints`, `format:rust`, and `test:rust`, and the
+`CI rust` workflow runs them. Renovate updates the toolchain pin.
 
 ### Go _(aspirational — no Go in the repo today)_
 

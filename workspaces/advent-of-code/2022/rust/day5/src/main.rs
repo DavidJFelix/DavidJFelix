@@ -1,128 +1,88 @@
-use itertools::Itertools;
-use std::{
-    collections::{HashMap, VecDeque},
-    fs,
-};
+use std::{error::Error, fs};
 
-fn main() {
-    let contents: String = fs::read_to_string("../../inputs/day5.txt").unwrap();
-    let input: Vec<String> = contents.split("\n\n").map(|it| it.to_owned()).collect();
+const INPUT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../inputs/day5.txt");
 
-    // Stack Map parsing
-    let stack_map: Vec<Vec<String>> = input[0]
-        .lines()
-        // We're gonna reverse it because it's easier to work with n-length stacks 0-first
-        .rev()
-        .map(|line| {
-            line.chars()
-                .chunks(4)
-                .into_iter()
-                .map(|chunk| {
-                    chunk
-                        .map(|ch| ch.to_string().to_owned())
-                        .collect::<Vec<String>>()[1]
-                        .clone()
-                })
-                .collect_vec()
-        })
-        .collect();
+type Stacks = Vec<Vec<char>>;
 
-    // Instruction parsing
-    let instructions: Vec<Vec<usize>> = input[1]
-        .lines()
-        .map(|line| {
-            line.split(' ')
-                .map(|it| it.to_owned().parse::<usize>().unwrap_or_default())
-                .filter(|it| *it > 0)
-                .collect()
-        })
-        .collect();
+#[derive(Clone, Copy)]
+struct Move {
+    count: usize,
+    from: usize,
+    to: usize,
+}
 
-    // p1
-    let mut p1_stack: HashMap<usize, VecDeque<String>> = HashMap::new();
+#[derive(Clone, Copy)]
+enum Crane {
+    OneAtATime,
+    ManyAtOnce,
+}
 
-    // Build a stack
-    for stack_addr in stack_map[0].clone() {
-        let addr = stack_addr.to_string().parse::<usize>().unwrap_or_default();
-        p1_stack.insert(addr, VecDeque::new());
-    }
-
-    for row in stack_map[1..].iter() {
-        let mut col_pos: usize = 1;
-        while col_pos < row.len() + 1 {
-            let deq: &mut VecDeque<String> = p1_stack.get_mut(&col_pos).unwrap();
-            if row[col_pos - 1] != " " {
-                deq.push_back(row[col_pos - 1].clone());
+fn parse_stacks(drawing: &str) -> Result<Stacks, Box<dyn Error>> {
+    // Read the drawing bottom-up: the stack labels first, then each row of crates from the floor.
+    let mut rows = drawing.lines().rev();
+    let labels = rows.next().ok_or("the drawing has no stack labels")?;
+    let mut stacks: Stacks = vec![Vec::new(); labels.split_whitespace().count()];
+    for row in rows {
+        for (stack, item) in stacks.iter_mut().zip(row.chars().skip(1).step_by(4)) {
+            if item != ' ' {
+                stack.push(item);
             }
-            col_pos += 1;
         }
     }
+    Ok(stacks)
+}
 
-    // parse instructions
-    for instruction in instructions.iter() {
-        let mut count = 0;
-        while count < instruction[0] {
-            let from_stack = p1_stack.get_mut(&instruction[1]).unwrap();
-            let value = from_stack.pop_back().unwrap();
-            let to_stack = p1_stack.get_mut(&instruction[2]).unwrap();
-            to_stack.push_back(value);
-            count += 1;
+fn stack_index(label: &str) -> Result<usize, Box<dyn Error>> {
+    let index = label
+        .parse::<usize>()?
+        .checked_sub(1)
+        .ok_or("stack labels start at 1")?;
+    Ok(index)
+}
+
+fn parse_move(line: &str) -> Result<Move, Box<dyn Error>> {
+    match line.split_whitespace().collect::<Vec<_>>().as_slice() {
+        ["move", count, "from", from, "to", to] => Ok(Move {
+            count: count.parse()?,
+            from: stack_index(from)?,
+            to: stack_index(to)?,
+        }),
+        _ => Err(format!("not a move: {line:?}").into()),
+    }
+}
+
+fn rearrange(stacks: &Stacks, moves: &[Move], crane: Crane) -> Result<String, Box<dyn Error>> {
+    let mut stacks = stacks.clone();
+    for &Move { count, from, to } in moves {
+        let source = stacks.get_mut(from).ok_or("no stack to move crates from")?;
+        let remaining = source
+            .len()
+            .checked_sub(count)
+            .ok_or("not enough crates to move")?;
+        let mut lifted = source.split_off(remaining);
+        if matches!(crane, Crane::OneAtATime) {
+            lifted.reverse();
         }
+        stacks
+            .get_mut(to)
+            .ok_or("no stack to move crates to")?
+            .extend(lifted);
     }
+    Ok(stacks.iter().filter_map(|stack| stack.last()).collect())
+}
 
-    // Read the stack
-    for stack_addr in stack_map[0].clone() {
-        let addr = stack_addr.to_string().parse::<usize>().unwrap_or_default();
-        let top = p1_stack.get_mut(&addr).unwrap().pop_back().unwrap();
-        print!("{}", top)
-    }
-    print!("\n");
+fn main() -> Result<(), Box<dyn Error>> {
+    let contents = fs::read_to_string(INPUT_PATH)?;
+    let (drawing, procedure) = contents
+        .split_once("\n\n")
+        .ok_or("the input has no blank line between the drawing and the moves")?;
+    let stacks = parse_stacks(drawing)?;
+    let moves = procedure
+        .lines()
+        .map(parse_move)
+        .collect::<Result<Vec<_>, _>>()?;
 
-    // p2
-    let mut p2_stack: HashMap<usize, VecDeque<String>> = HashMap::new();
-
-    // Build a stack
-    for stack_addr in stack_map[0].clone() {
-        let addr = stack_addr.to_string().parse::<usize>().unwrap_or_default();
-        p2_stack.insert(addr, VecDeque::new());
-    }
-
-    for row in stack_map[1..].iter() {
-        let mut col_pos: usize = 1;
-        while col_pos < row.len() + 1 {
-            let deq: &mut VecDeque<String> = p2_stack.get_mut(&col_pos).unwrap();
-            if row[col_pos - 1] != " " {
-                deq.push_back(row[col_pos - 1].clone());
-            }
-            col_pos += 1;
-        }
-    }
-
-    // parse instructions
-    for instruction in instructions.iter() {
-        let mut count = 0;
-        let mut instruction_buffer: VecDeque<String> = VecDeque::new();
-        while count < instruction[0] {
-            let from_stack = p2_stack.get_mut(&instruction[1]).unwrap();
-            let value = from_stack.pop_back().unwrap();
-            instruction_buffer.push_front(value);
-            count += 1;
-        }
-
-        count = 0;
-        while count < instruction[0] {
-            let value = instruction_buffer.pop_front().unwrap();
-            let to_stack = p2_stack.get_mut(&instruction[2]).unwrap();
-            to_stack.push_back(value);
-            count += 1;
-        }
-    }
-
-    // Read the stack
-    for stack_addr in stack_map[0].clone() {
-        let addr = stack_addr.to_string().parse::<usize>().unwrap_or_default();
-        let top = p2_stack.get_mut(&addr).unwrap().pop_back().unwrap();
-        print!("{}", top)
-    }
-    print!("\n")
+    println!("{}", rearrange(&stacks, &moves, Crane::OneAtATime)?);
+    println!("{}", rearrange(&stacks, &moves, Crane::ManyAtOnce)?);
+    Ok(())
 }

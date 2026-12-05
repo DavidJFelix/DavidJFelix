@@ -44,7 +44,7 @@ Each `context/` folder keeps the session as Claude Code saves it: the JSONL tran
 the thinking blocks that the model returned.
 
 Each `solution/` folder is a member of the root Cargo workspace. Name the crate
-`aoc2026-dayN-<model>` and copy `LICENSE.MIT.md` and `LICENSE.Apache-2.0.md` into it. Run a day from
+`<folder>-aoc2026-dayN`, for example `claude-opus-5-5-aoc2026-day1`, and copy `LICENSE.MIT.md` and `LICENSE.Apache-2.0.md` into it. Run a day from
 any directory with `cargo run -p davidjfelix-aoc2026-dayN`. The models do not get the
 `davidjfelix/` folder.
 

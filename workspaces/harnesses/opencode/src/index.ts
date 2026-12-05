@@ -130,6 +130,8 @@ export default {
         return Response.json(await askWithTools(agent))
       case '/smoke/concurrent':
         return Response.json(await askAtOnce(agent))
+      case '/smoke/storage':
+        return Response.json(await agent.storageSize())
       default:
         return new Response('Not found', {status: 404})
     }

@@ -59,9 +59,9 @@ around 7.1.
 | Lint    | clippy  | shared `clippy.toml` + lints in root `Cargo.toml` |
 | Format  | rustfmt | shared `rustfmt.toml`                             |
 
-Status: 0% implemented across the repo's exercise crates (Advent of Code 2022, Exercism). Depth is
-an open decision — full ruleset vs. minimal (default clippy + `cargo fmt --check`) vs. scope-out
-until a real Rust project exists.
+Status: 0% implemented across the repo's exercise crates (Advent of Code 2022 and 2026, Exercism).
+Depth is an open decision — full ruleset vs. minimal (default clippy + `cargo fmt --check`) vs.
+scope-out until a real Rust project exists.
 
 ### Go _(aspirational — no Go in the repo today)_
 

@@ -10,9 +10,8 @@ publish = false
 [workspace]
 
 [dependencies]
-# Only the Bevy features the game uses. Cloudflare serves a static asset only
-# up to 25 MiB, and Bevy's default features make a larger wasm file:
-# https://developers.cloudflare.com/workers/platform/limits/
+# Only the Bevy features the game uses: a smaller wasm file loads faster in the
+# browser. With Bevy's default features, the wasm file is 26 to 33 MB, not 19.5 MB.
 bevy = { version = "0.20.1", default-features = false, features = [
   "2d_api",
   "async_executor",

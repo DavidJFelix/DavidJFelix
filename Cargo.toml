@@ -204,8 +204,8 @@ dbg_macro = "deny"
 exit = "deny"
 mem_forget = "deny"
 
-# Predictable code: a fixed iteration order, each enum variant matched by
-# name, and no confusing names.
+# Predictable code, for example a fixed iteration order and each enum variant
+# matched by name.
 cfg_not_test = "deny"
 cognitive_complexity = "deny"
 infinite_loop = "deny"

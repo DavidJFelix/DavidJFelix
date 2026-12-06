@@ -92,7 +92,7 @@ test('a tracked crate outside the workspace members is flagged', () => {
 
 test('named imports produce no wildcard findings', () => {
   const text =
-    'use std::collections::{BTreeMap, HashSet};\nuse super::{double, Dir};\n\n// use checked math here\nfn area(width: u8) -> u8 {\n    width * 2\n}\n'
+    'use std::collections::{BTreeMap, HashSet};\nuse super::{double, Dir};\n\n// use the width here\nfn area(width: u8) -> u8 {\n    width * 2\n}\n'
   expect(findWildcardImports({file: 'src/lib.rs', text})).toEqual([])
 })
 

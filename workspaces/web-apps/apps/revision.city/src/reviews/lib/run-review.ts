@@ -33,6 +33,7 @@ import {REVIEWERS} from './reviewers'
 import {OVER_LIMIT_REASON, selectReviewFiles} from './select-review-files'
 import {formatRunSection, updateSummaryComment} from './summary-comment'
 import type {SummaryCommentLock} from './summary-comment-lock'
+import {createToolLoop} from './tool-loop'
 import type {ReviewRunParams} from './webhook'
 import {type LogWideEvent, logWideEvent, type WideEventFields, withChatEvents} from './wide-event'
 
@@ -215,7 +216,7 @@ export async function runReview({
             model,
             scope: `installation:${installationId}`,
             store,
-            chat,
+            askModel: createToolLoop({chat}),
             description: selection.description,
             fileList: selection.fileList,
             guides: selection.guides,

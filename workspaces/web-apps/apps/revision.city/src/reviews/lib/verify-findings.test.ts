@@ -1,6 +1,7 @@
 import {expect, test, vi} from 'vitest'
 import type {ModelFinding} from './findings'
 import {type Chat, OpenRouterError} from './openrouter'
+import {createToolLoop} from './tool-loop'
 import {MAX_VERIFIED_FINDINGS, verifyFindings} from './verify-findings'
 import type {LogWideEvent} from './wide-event'
 
@@ -25,7 +26,12 @@ const answering = (...contents: string[]) => {
 }
 
 const verify = (findings: ModelFinding[], chat: Chat) =>
-  verifyFindings({findings, prompt: 'File: a.ts', chat, model: 'vendor/model'})
+  verifyFindings({
+    findings,
+    prompt: 'File: a.ts',
+    askModel: createToolLoop({chat}),
+    model: 'vendor/model',
+  })
 
 test('verifyFindings adds the proof to a confirmed finding', async () => {
   const chat = answering('{"confirmed": true, "proof": "a.ts line 2 drops the value."}')
@@ -66,7 +72,7 @@ test.each([
   await verifyFindings({
     findings: [finding({checked: false}), finding({severity: 'critical'})],
     prompt: 'File: a.ts',
-    chat: answering(answer),
+    askModel: createToolLoop({chat: answering(answer)}),
     model: 'vendor/model',
     eventFields: {reviewer: 'correctness', path: 'a.ts'},
     log,
@@ -95,7 +101,13 @@ test('verifyFindings logs the verdicts of a failed check and of a finding past t
     finding({label: index + 1}),
   )
 
-  await verifyFindings({findings, prompt: 'File: a.ts', chat, model: 'vendor/model', log})
+  await verifyFindings({
+    findings,
+    prompt: 'File: a.ts',
+    askModel: createToolLoop({chat}),
+    model: 'vendor/model',
+    log,
+  })
 
   expect(log.mock.calls.map(([{verdict}]) => verdict)).toEqual([
     ...Array.from({length: MAX_VERIFIED_FINDINGS}, () => 'failed'),

@@ -100,8 +100,8 @@ export async function countOpenAppThreads(pull: PullRequestParams): Promise<numb
 }
 
 // The fingerprints of the findings whose app threads are all resolved, also
-// outdated threads. A finding can have a thread on each line that a run posted
-// it on.
+// outdated threads. A fingerprint can be on more than one thread, for example
+// on an outdated thread and on the thread that a later run posted again.
 export async function listResolvedFingerprints(pull: PullRequestParams): Promise<string[]> {
   const resolvedByFingerprint = new Map<string, boolean>()
   for (const {fingerprint, isResolved} of await listResolvedAppThreads(pull)) {

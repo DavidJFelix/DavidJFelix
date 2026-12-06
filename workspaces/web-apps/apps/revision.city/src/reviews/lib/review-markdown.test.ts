@@ -7,6 +7,7 @@ import {
   formatReviewBody,
   neutralizeMarkdown,
   readFingerprint,
+  readReviewerId,
 } from './review-markdown'
 import type {PullRequestReview} from './review-pull-request'
 
@@ -131,12 +132,36 @@ test('readFingerprint ignores a marker that is not at the start of the comment',
   expect(readFingerprint('<!-- revision-city:not-hex -->')).toBeUndefined()
 })
 
-test('fingerprintFinding ignores the lines and changes with the text', async () => {
+test('fingerprintFinding changes with the end line and the text, but not with the start line', async () => {
   const fingerprint = await fingerprintFinding(finding)
 
   expect(fingerprint).toMatch(/^[0-9a-f]{16}$/)
-  expect(await fingerprintFinding({...finding, startLine: 9, endLine: 10})).toBe(fingerprint)
+  expect(await fingerprintFinding({...finding, startLine: finding.endLine - 1})).toBe(fingerprint)
+  expect(await fingerprintFinding({...finding, endLine: finding.endLine + 1})).not.toBe(fingerprint)
   expect(await fingerprintFinding({...finding, body: 'Other'})).not.toBe(fingerprint)
+})
+
+test('readReviewerId reads the reviewer that the app wrote, not one in the title', () => {
+  const comment = formatFindingComment(
+    {...finding, title: '(comments): Leak', body: '**high** (comments): Leak'},
+    '0123456789abcdef',
+  )
+
+  expect(readReviewerId(comment)).toBe('security')
+})
+
+test.each([
+  {name: 'has no fingerprint first', body: '**high** (security): Leak'},
+  {
+    name: 'has text before the fingerprint',
+    body: 'Note\n<!-- revision-city:0123456789abcdef -->\n\n**high** (security): Leak',
+  },
+  {
+    name: 'has no reviewer line',
+    body: '<!-- revision-city:0123456789abcdef -->\n\nLeak (security): x',
+  },
+])('readReviewerId reads nothing from a comment that $name', ({body}) => {
+  expect(readReviewerId(body)).toBeUndefined()
 })
 
 test('formatReviewBody points at the check when the findings are inline comments', () => {

@@ -4,7 +4,7 @@ import {z} from 'zod'
 import type {Finding} from './findings'
 import {GitHubApiError, type GitHubRequest} from './github-api'
 import {createCheckRun, postReview, removeLabel, updateCheckRun} from './publish-review'
-import {fingerprintFinding} from './review-markdown'
+import {fingerprintFinding, formatFindingComment} from './review-markdown'
 
 const repository = {owner: 'acme', name: 'repo'}
 
@@ -115,7 +115,11 @@ test('postReview posts each new finding as an inline comment on the head', async
     findings: [single, range],
   })
 
-  expect(posted).toEqual({count: 2, inline: true})
+  expect(posted).toEqual({
+    count: 2,
+    inline: true,
+    fingerprints: [await fingerprintFinding(single), await fingerprintFinding(range)],
+  })
   const [, review] = github.calls
   expect(review).toMatchObject({
     method: 'POST',
@@ -136,52 +140,80 @@ test('postReview posts each new finding as an inline comment on the head', async
   ).toBe(true)
 })
 
-const marker = async (item: Finding) => `<!-- revision-city:${await fingerprintFinding(item)} -->`
-
 const sentComments = (body: unknown) =>
   z.object({comments: z.array(z.object({body: z.string()}))}).parse(body).comments
 
-test('postReview skips findings that the app already posted on the same line', async () => {
-  const posted = finding()
-  const moved = finding({title: 'Moved', startLine: 6, endLine: 6})
-  const existing = [
-    {body: await marker(posted), path: 'src/a.ts', line: 4, user: {login: 'revisioncity[bot]'}},
-    // The same finding from someone else, or on an outdated line, does not count.
-    {body: await marker(moved), path: 'src/a.ts', line: 6, user: {login: 'someone'}},
-    {body: await marker(moved), path: 'src/a.ts', line: null, user: {login: 'revisioncity[bot]'}},
-    {body: 'A reply', path: 'src/a.ts', line: 6, user: null},
-  ]
-  const github = fakeGitHub(({path}) => (path === COMMENTS_PATH ? existing : {id: 1}))
+const OLD_FINGERPRINT = '0123456789abcdef'
 
-  const count = await postReview({
+// A comment of the app as GitHub lists it. The place is the reviewer, the path,
+// and the line.
+const appComment = (changes: Partial<Finding> = {}, line: number | null = 4) => {
+  const earlier = finding({title: 'Old words', body: 'Old body.', ...changes})
+  return {
+    body: formatFindingComment(earlier, OLD_FINGERPRINT),
+    path: earlier.path,
+    line,
+    user: {login: 'revisioncity[bot]'},
+  }
+}
+
+const postWithComments = async (comments: unknown[], findings: Finding[]) => {
+  const github = fakeGitHub(({path}) => (path === COMMENTS_PATH ? comments : {id: 1}))
+  const posted = await postReview({
     request: github.request,
     repository,
     pullNumber: 7,
     headSha: 'abc',
-    findings: [posted, moved],
+    findings,
   })
+  return {posted, calls: github.calls}
+}
 
-  expect(count).toEqual({count: 1, inline: true})
-  expect(github.calls[1].body).toMatchObject({comments: [{line: 6}]})
+test('postReview gives a finding at the place of an earlier comment its fingerprint and posts nothing', async () => {
+  const {posted, calls} = await postWithComments([appComment()], [finding()])
+
+  expect(posted).toEqual({count: 0, inline: true, fingerprints: [OLD_FINGERPRINT]})
+  expect(calls.map(({path}) => path)).toEqual([COMMENTS_PATH])
 })
 
-test('postReview posts nothing when every finding is already posted', async () => {
-  const posted = finding()
-  const existing = [
-    {body: await marker(posted), path: 'src/a.ts', line: 4, user: {login: 'revisioncity[bot]'}},
-  ]
-  const github = fakeGitHub(() => existing)
+test.each([
+  {name: 'another reviewer', comment: appComment({reviewerId: 'correctness'})},
+  {name: 'another path', comment: appComment({path: 'src/b.ts'})},
+  {name: 'another line', comment: appComment({}, 5)},
+  {name: 'an outdated line', comment: appComment({}, null)},
+  {name: 'another author', comment: {...appComment(), user: {login: 'someone'}}},
+  {name: 'no author', comment: {...appComment(), user: null}},
+  {
+    name: 'no reviewer line',
+    comment: {...appComment(), body: `<!-- revision-city:${OLD_FINGERPRINT} -->`},
+  },
+])('postReview posts a finding again when the earlier comment has $name', async ({comment}) => {
+  const single = finding()
 
-  expect(
-    await postReview({
-      request: github.request,
-      repository,
-      pullNumber: 7,
-      headSha: 'abc',
-      findings: [posted],
-    }),
-  ).toEqual({count: 0, inline: true})
-  expect(github.calls.map(({path}) => path)).toEqual([COMMENTS_PATH])
+  const {posted, calls} = await postWithComments([comment], [single])
+
+  expect(posted).toEqual({
+    count: 1,
+    inline: true,
+    fingerprints: [await fingerprintFinding(single)],
+  })
+  expect(calls[1].body).toMatchObject({comments: [{path: 'src/a.ts', line: 4}]})
+})
+
+test('postReview gives an earlier comment to one finding only', async () => {
+  const first = finding()
+  const second = finding({title: 'Second', startLine: 2})
+
+  const {posted, calls} = await postWithComments([appComment()], [first, second])
+
+  expect(posted).toEqual({
+    count: 1,
+    inline: true,
+    fingerprints: [OLD_FINGERPRINT, await fingerprintFinding(second)],
+  })
+  expect(sentComments(calls[1].body).map(({body}) => body.split('\n')[2])).toEqual([
+    '**high** (security): Second',
+  ])
 })
 
 test('postReview posts the 50 most severe findings in one review', async () => {
@@ -201,7 +233,7 @@ test('postReview posts the 50 most severe findings in one review', async () => {
       headSha: 'abc',
       findings,
     }),
-  ).toEqual({count: 50, inline: true})
+  ).toMatchObject({count: 50, inline: true})
   const {comments} = z
     .object({comments: z.array(z.object({line: z.number()}))})
     .parse(github.calls[1].body)
@@ -228,7 +260,7 @@ test('postReview lists the findings in the review body when GitHub refuses the c
     findings: [finding()],
   })
 
-  expect(count).toEqual({count: 1, inline: false})
+  expect(count).toMatchObject({count: 1, inline: false})
   expect(github.calls[2]).toEqual({
     method: 'POST',
     path: REVIEWS_PATH,

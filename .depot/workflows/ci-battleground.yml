@@ -1,6 +1,7 @@
 name: CI battleground
-# Gates for the Bevy game in workspaces/battleground: rustfmt, clippy, the unit
-# tests, the release web build, and a dry run of the Worker deploy.
+# Gates for the Bevy game in workspaces/battleground that ci-rust does not
+# cover: the tests of the Worker and the deploy script, the release web build,
+# and a dry run of the Worker deploy. ci-rust lints and tests the Rust code.
 on:
   push:
     branches: [main]
@@ -8,11 +9,17 @@ on:
       - 'workspaces/battleground/**'
       - '.depot/workflows/ci-battleground.yml'
       - '.depot/actions/setup-battleground/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
   pull_request:
     paths:
       - 'workspaces/battleground/**'
       - '.depot/workflows/ci-battleground.yml'
       - '.depot/actions/setup-battleground/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
 env:
   MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
 defaults:
@@ -20,10 +27,9 @@ defaults:
     working-directory: workspaces/battleground
 jobs:
   check:
-    name: lint, test, web build
+    name: test, web build, worker dry run
     runs-on: depot-ubuntu-latest
-    # A cold Bevy build (native for the tests, wasm for the bundle) takes about
-    # 20 minutes; a warm cache takes a few.
+    # A cold wasm build of Bevy takes about 10 minutes; a warm cache takes a few.
     timeout-minutes: 45
     permissions:
       contents: read
@@ -34,14 +40,6 @@ jobs:
           persist-credentials: false
       - name: setup battleground
         uses: ./.depot/actions/setup-battleground
-      # The native build links Bevy's gamepad and window backends.
-      - name: system libraries
-        run: >-
-          sudo apt-get update -q &&
-          sudo apt-get install -y -q --no-install-recommends
-          libudev-dev libwayland-dev libxkbcommon-dev
-      - name: lint
-        run: mise run lint
       - name: test
         run: mise run test
       - name: web build

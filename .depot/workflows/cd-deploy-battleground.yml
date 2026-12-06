@@ -9,6 +9,9 @@ on:
       - 'workspaces/battleground/**'
       - '.depot/workflows/cd-deploy-battleground.yml'
       - '.depot/actions/setup-battleground/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
   workflow_dispatch:
 env:
   MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}

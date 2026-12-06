@@ -11,9 +11,10 @@ wasm module downloads.
 
 ## Stack
 
-Bevy 0.20, Rust (pinned in `workspaces/battleground/mise.toml`), trunk for the wasm bundle, and a
+Bevy 0.20, Rust (pinned in the root `rust-toolchain.toml`), trunk for the wasm bundle, and a
 Cloudflare Worker. The Worker serves the wasm module and the game assets from R2, and the page from
-static assets. The crate is its own Cargo workspace root, apart from the repo-root Cargo workspace.
+static assets. The crate is a member of the root Cargo workspace. Its release web build uses the
+`wasm-release` profile in the root `Cargo.toml`.
 
 ## Roadmap
 

@@ -10,7 +10,22 @@ members = [
   "workspaces/advent-of-code/2020/*/rust",
   "workspaces/advent-of-code/2022/rust/*",
   "workspaces/advent-of-code/2026/rust/*/*/solution",
+  "workspaces/battleground",
 ]
+
+# Bevy is slow in debug builds. Optimize the dependencies, and keep the crates
+# of the repo quick to compile:
+# https://bevy.org/learn/quick-start/getting-started/setup/
+[profile.dev.package."*"]
+opt-level = 3
+
+# The battleground web build (trunk uses it): a smaller wasm file loads faster
+# in the browser.
+[profile.wasm-release]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
 
 [workspace.package]
 edition = "2024"

@@ -5,18 +5,21 @@ A very simple battleground game in Rust with [Bevy](https://bevy.org). Plan and 
 
 ## Develop
 
-The toolchain (Rust with the `wasm32-unknown-unknown` target, and trunk) comes from `mise.toml`:
+The crate is a member of the root Cargo workspace, so the root lint policy applies to it. rustup
+reads the Rust version and the `wasm32-unknown-unknown` target from the root `rust-toolchain.toml`.
+Trunk comes from `mise.toml`:
 
 ```sh
 mise install
 mise run dev    # web build with live reload on http://127.0.0.1:8080
 mise run run    # native desktop window
-mise run test
-mise run lint
+mise run test   # Worker and deploy script tests (bun)
 mise run build  # release web bundle in dist/
 ```
 
-On Linux, the native build also needs the udev, Wayland, and xkbcommon development packages.
+The Rust lints and tests run with the rest of the workspace: `mise run lint:rust` and
+`mise run test:rust` from the repo root. On Linux, the native build uses X11 only, without Wayland
+and gamepads, so it needs no system development packages.
 
 ## Deploy
 

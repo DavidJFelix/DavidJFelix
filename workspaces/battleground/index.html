@@ -4,7 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Battleground</title>
-    <link data-trunk rel="rust" data-wasm-opt="s" data-initializer="loader.js" />
+    <link
+      data-trunk
+      rel="rust"
+      data-cargo-profile-release="wasm-release"
+      data-wasm-opt="s"
+      data-initializer="loader.js"
+    />
     <style>
       html,
       body {

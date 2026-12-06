@@ -1,9 +1,6 @@
-# This file is beside the crate, not in .config/mise.toml, so the CI jobs for
-# the web apps do not install Rust.
+# Rust comes from rust-toolchain.toml at the repo root, with the wasm target.
+# Trunk is only for this game, so it is here and not in .config/mise.toml.
 [tools]
-# The lint task needs rustfmt and clippy. Name them: a minimal rustup profile
-# does not include them.
-rust = { version = "1.100.1", components = "rustfmt,clippy", targets = "wasm32-unknown-unknown" }
 # Trunk builds the wasm bundle and index.html. It fetches the matching
 # wasm-bindgen and wasm-opt binaries itself.
 "github:trunk-rs/trunk" = "0.22.2"
@@ -14,20 +11,16 @@ run = "trunk serve --open"
 
 [tasks.run]
 description = "Run the game as a native desktop app"
-run = "cargo run"
+run = "cargo run -p battleground"
 
 [tasks.build]
 description = "Build the release web bundle into dist/"
 run = ["trunk build --release", "bun bin/fix-wasm-size.ts"]
 
 [tasks.test]
-description = "Run the unit tests of the game, the Worker, and the deploy script"
-run = ["cargo test", "bun test"]
+description = "Run the unit tests of the Worker and the deploy script (cargo tests: mise run test:rust)"
+run = "bun test"
 
 [tasks.deploy]
 description = "Upload the release build to R2 and deploy the Worker (run build first)"
 run = "bun bin/deploy.ts"
-
-[tasks.lint]
-description = "Check formatting (rustfmt) and lints (clippy)"
-run = ["cargo fmt --check", "cargo clippy --all-targets -- -D warnings"]

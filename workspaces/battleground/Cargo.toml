@@ -1,13 +1,9 @@
 [package]
 name = "battleground"
 version = "0.1.0"
-edition = "2024"
-license = "MIT OR Apache-2.0"
-publish = false
-
-# A standalone workspace root: Bevy's dependency tree stays out of the repo-root
-# Cargo.lock, and the wasm release profile below applies only to this game.
-[workspace]
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
 
 [dependencies]
 # Only the Bevy features the game uses: a smaller wasm file loads faster in the
@@ -26,21 +22,24 @@ bevy = { version = "0.20.1", default-features = false, features = [
   "std",
 ] }
 
-# The web build renders with WebGL2. The native build keeps Bevy's desktop
-# platform features: X11, Wayland, and gamepads.
+# The web build renders with WebGL2.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 bevy = { version = "0.20.1", default-features = false, features = ["webgl2"] }
 
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# macOS and Windows get Bevy's full desktop platform, gamepads included.
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 bevy = { version = "0.20.1", default-features = false, features = ["default_platform"] }
 
-# Bevy is slow in debug builds. Optimize the dependencies, and keep this crate
-# quick to compile: https://bevy.org/learn/quick-start/getting-started/setup/
-[profile.dev.package."*"]
-opt-level = 3
+# On Linux, X11 only, without Wayland and gamepads: those link system libraries
+# at build time, and the workspace CI builds every crate without them.
+[target.'cfg(target_os = "linux")'.dependencies]
+bevy = { version = "0.20.1", default-features = false, features = [
+  "bevy_clipboard",
+  "custom_cursor",
+  "multi_threaded",
+  "sysinfo_plugin",
+  "x11",
+] }
 
-# A smaller wasm file loads faster in the browser.
-[profile.release]
-opt-level = "s"
-lto = true
-codegen-units = 1
+[lints]
+workspace = true

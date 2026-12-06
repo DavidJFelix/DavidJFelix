@@ -1,6 +1,6 @@
-// The caller sends the system prompt, the tool definitions and a callback with
-// each request. OpenCode shows the model only these tools, and the callback
-// runs each tool call on the side of the caller.
+// The caller sends the system prompt with each request, and can send tool
+// definitions and a callback. OpenCode shows the model only these tools, and
+// the callback runs each tool call on the side of the caller.
 
 type JsonSchema = Readonly<Record<string, unknown>>
 
@@ -24,24 +24,35 @@ export interface ReviewAgentRequest {
   prompt: string
   // Replaces the whole system prompt of OpenCode.
   system: string
-  tools: readonly ToolDefinition[]
+  // An OpenRouter model id. Without it, the default model of the harness
+  // answers.
+  model?: string
+  // A request without tools needs no callback and no step limit.
+  tools?: readonly ToolDefinition[]
   // A function stub of Workers RPC. Put the error of a failed tool in
   // `content`: a rejection ends the turn.
-  runTool: (call: ToolCall) => Promise<ToolResult>
+  runTool?: (call: ToolCall) => Promise<ToolResult>
   // The most model calls in one request.
-  maxSteps: number
+  maxSteps?: number
 }
 
-// A request while its caller waits for the answer. A prompt without tools has
-// no callback and no step limit.
-export type LiveRequest = Pick<ReviewAgentRequest, 'system' | 'tools'> &
-  Partial<Pick<ReviewAgentRequest, 'runTool' | 'maxSteps'>>
+// A request while its caller waits for the answer.
+export type LiveRequest = Omit<ReviewAgentRequest, 'prompt' | 'model'>
 
-type ToolSet = Pick<LiveRequest, 'tools' | 'maxSteps'>
+interface ToolSet {
+  tools: readonly ToolDefinition[]
+  maxSteps?: number
+}
 
 export const REVIEW_AGENT_ID = 'review'
 
-export const PROMPT_ONLY_SYSTEM = 'Answer the prompt.'
+// Throws when the harness cannot run the request.
+export function toLiveRequest({system, tools, runTool, maxSteps}: ReviewAgentRequest): LiveRequest {
+  if ((tools?.length ?? 0) > 0 && runTool === undefined) {
+    throw new Error('The request has tools but no runTool, so the harness cannot run a tool call.')
+  }
+  return {system, tools, runTool, maxSteps}
+}
 
 // OpenCode sets up one instance for each key, and the sessions with the same
 // key share it. A session without a live request gets the key without tools.

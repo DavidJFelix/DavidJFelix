@@ -1,7 +1,7 @@
 import {expect, test, vi} from 'vitest'
 import {type Chat, type ChatReply, OpenRouterError, type ToolCall} from './openrouter'
 import type {ReviewToolCall, ReviewTools, ToolOutput} from './review-tools'
-import {MAX_TOOL_ROUNDS, runToolLoop, SUBMIT_ANSWER_TOOL} from './tool-loop'
+import {createToolLoop, MAX_TOOL_ROUNDS, SUBMIT_ANSWER_TOOL} from './tool-loop'
 
 const usage = {promptTokens: 10, completionTokens: 5, costUsd: 0.01}
 
@@ -36,10 +36,10 @@ const submitAnswer = (id: string, answerJson: string): ToolCall => ({
   arguments: answerJson,
 })
 
-test('runToolLoop makes one call without tools', async () => {
+test('the tool loop makes one call without tools', async () => {
   const chat = vi.fn<Chat>(async () => answer('{"findings": []}'))
 
-  const result = await runToolLoop({...params, chat})
+  const result = await createToolLoop({chat})(params)
 
   expect(result).toEqual({text: '{"findings": []}', usage, reads: []})
   expect(chat).toHaveBeenCalledWith({
@@ -52,7 +52,7 @@ test('runToolLoop makes one call without tools', async () => {
   })
 })
 
-test('runToolLoop runs the tool calls, sends the results back, and records each path once', async () => {
+test('the tool loop runs the tool calls, sends the results back, and records each path once', async () => {
   const chat = vi
     .fn<Chat>()
     .mockResolvedValueOnce(callTools(readCall('1', 'a.ts'), readCall('2', 'b.ts')))
@@ -60,7 +60,7 @@ test('runToolLoop runs the tool calls, sends the results back, and records each 
     .mockResolvedValueOnce(answer('{"findings": []}'))
   const tools = fakeTools()
 
-  const result = await runToolLoop({...params, chat, tools})
+  const result = await createToolLoop({chat})({...params, tools})
 
   expect(result).toEqual({
     text: '{"findings": []}',
@@ -86,14 +86,14 @@ test('runToolLoop runs the tool calls, sends the results back, and records each 
   ])
 })
 
-test('runToolLoop sends the reasoning of a tool call reply back in the next request', async () => {
+test('the tool loop sends the reasoning of a tool call reply back in the next request', async () => {
   const reasoning = {text: 'I should read a.ts'}
   const chat = vi
     .fn<Chat>()
     .mockResolvedValueOnce({...callTools(readCall('1', 'a.ts')), reasoning})
     .mockResolvedValueOnce(answer('{"findings": []}'))
 
-  await runToolLoop({...params, chat, tools: fakeTools()})
+  await createToolLoop({chat})({...params, tools: fakeTools()})
 
   expect(chat.mock.calls[1][0].messages.at(-2)).toEqual({
     role: 'assistant',
@@ -103,11 +103,11 @@ test('runToolLoop sends the reasoning of a tool call reply back in the next requ
   })
 })
 
-test('runToolLoop asks for an answer without tools at the end of the last tool result', async () => {
+test('the tool loop asks for an answer without tools at the end of the last tool result', async () => {
   const chat = vi.fn<Chat>(async () => callTools(readCall('1', 'a.ts')))
   const tools = fakeTools()
 
-  const result = await runToolLoop({...params, chat, tools})
+  const result = await createToolLoop({chat})({...params, tools})
 
   expect(chat).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS + 1)
   expect(chat.mock.calls.at(-1)?.[0].toolChoice).toBe('required')
@@ -127,7 +127,7 @@ test('runToolLoop asks for an answer without tools at the end of the last tool r
   expect(tools.run).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS)
 })
 
-test('runToolLoop runs at most six calls in one round', async () => {
+test('the tool loop runs at most six calls in one round', async () => {
   const calls = Array.from({length: 8}, (_, index) => readCall(String(index), `${index}.ts`))
   const chat = vi
     .fn<Chat>()
@@ -135,7 +135,7 @@ test('runToolLoop runs at most six calls in one round', async () => {
     .mockResolvedValueOnce(answer('{}'))
   const tools = fakeTools()
 
-  await runToolLoop({...params, chat, tools})
+  await createToolLoop({chat})({...params, tools})
 
   expect(tools.run).toHaveBeenCalledTimes(6)
   expect(chat.mock.calls[1][0].messages.at(-1)).toEqual({
@@ -145,14 +145,14 @@ test('runToolLoop runs at most six calls in one round', async () => {
   })
 })
 
-test('runToolLoop cuts tool output past its budget and then asks for an answer', async () => {
+test('the tool loop cuts tool output past its budget and then asks for an answer', async () => {
   const chat = vi
     .fn<Chat>()
     .mockResolvedValueOnce(callTools(readCall('1', 'a.ts'), readCall('2', 'b.ts')))
     .mockResolvedValueOnce(answer('{}'))
   const tools = fakeTools((call) => ({...readOutput(call), content: 'x'.repeat(30_000)}))
 
-  const result = await runToolLoop({...params, chat, tools})
+  const result = await createToolLoop({chat})({...params, tools})
 
   expect(chat.mock.calls[1][0].messages.at(-1)).toEqual({
     role: 'tool',
@@ -164,7 +164,7 @@ test('runToolLoop cuts tool output past its budget and then asks for an answer',
   expect(result).toMatchObject({reads: [{path: 'a.ts'}, {path: 'b.ts'}]})
 })
 
-test('runToolLoop does not cut tool output between the halves of a surrogate pair', async () => {
+test('the tool loop does not cut tool output between the halves of a surrogate pair', async () => {
   const chat = vi
     .fn<Chat>()
     .mockResolvedValueOnce(callTools(readCall('1', 'a.ts'), readCall('2', 'b.ts')))
@@ -175,64 +175,64 @@ test('runToolLoop does not cut tool output between the halves of a surrogate pai
       call.arguments === JSON.stringify({path: 'a.ts'}) ? 'x'.repeat(47_997) : '\u{1f600}\u{1f600}',
   }))
 
-  await runToolLoop({...params, chat, tools})
+  await createToolLoop({chat})({...params, tools})
 
   expect(chat.mock.calls[1][0].messages.at(-1)?.content).toBe(
     `\u{1f600}\n(Cut: the tool output limit for this review is used up. Answer with what you have.)\n\n${ANSWER_NOW_NOTE}`,
   )
 })
 
-test('runToolLoop gives no output to calls after the budget is used up', async () => {
+test('the tool loop gives no output to calls after the budget is used up', async () => {
   const chat = vi
     .fn<Chat>()
     .mockResolvedValueOnce(callTools(readCall('1', 'a.ts'), readCall('2', 'b.ts')))
     .mockResolvedValueOnce(answer('{}'))
   const tools = fakeTools((call) => ({...readOutput(call), content: 'x'.repeat(50_000)}))
 
-  await runToolLoop({...params, chat, tools})
+  await createToolLoop({chat})({...params, tools})
 
   expect(chat.mock.calls[1][0].messages.at(-1)?.content).toBe(
     `\n(Cut: the tool output limit for this review is used up. Answer with what you have.)\n\n${ANSWER_NOW_NOTE}`,
   )
 })
 
-test('runToolLoop keeps no read for a call that looked nothing up', async () => {
+test('the tool loop keeps no read for a call that looked nothing up', async () => {
   const chat = vi
     .fn<Chat>()
     .mockResolvedValueOnce(callTools({id: '1', name: 'read_file', arguments: '{'}))
     .mockResolvedValueOnce(answer('{}'))
   const tools = fakeTools(() => ({content: 'Invalid arguments for read_file'}))
 
-  expect(await runToolLoop({...params, chat, tools})).toMatchObject({reads: []})
+  expect(await createToolLoop({chat})({...params, tools})).toMatchObject({reads: []})
 })
 
-test('runToolLoop stops and keeps the billed usage when a later model call fails', async () => {
+test('the tool loop stops and keeps the billed usage when a later model call fails', async () => {
   const failure = new Error('OpenRouter returned 400')
   const chat = vi
     .fn<Chat>()
     .mockResolvedValueOnce(callTools(readCall('1', 'a.ts')))
     .mockRejectedValueOnce(failure)
 
-  const result = await runToolLoop({...params, chat, tools: fakeTools()})
+  const result = await createToolLoop({chat})({...params, tools: fakeTools()})
 
   expect(result).toEqual({error: failure, usage})
 })
 
-test('runToolLoop stops and keeps the billed usage when a tool fails', async () => {
+test('the tool loop stops and keeps the billed usage when a tool fails', async () => {
   const failure = new Error('GitHub returned 403')
   const chat = vi.fn<Chat>(async () => callTools(readCall('1', 'a.ts')))
   const tools: ReviewTools = {...fakeTools(), run: async () => Promise.reject(failure)}
 
-  const result = await runToolLoop({...params, chat, tools})
+  const result = await createToolLoop({chat})({...params, tools})
 
   expect(result).toEqual({error: failure, usage})
   expect(chat).toHaveBeenCalledTimes(1)
 })
 
-test('runToolLoop fails when the token limit also cuts the answer without reasoning', async () => {
+test('the tool loop fails when the token limit also cuts the answer without reasoning', async () => {
   const chat = vi.fn<Chat>(async () => ({...answer(''), finishReason: 'length'}))
 
-  const result = await runToolLoop({...params, chat, tools: fakeTools()})
+  const result = await createToolLoop({chat})({...params, tools: fakeTools()})
 
   expect(result).toEqual({
     error: new OpenRouterError('Empty answer: finish reason length, 5 output tokens', false),
@@ -241,14 +241,14 @@ test('runToolLoop fails when the token limit also cuts the answer without reason
   expect(chat).toHaveBeenCalledTimes(2)
 })
 
-test('runToolLoop asks for the answer without reasoning after the token limit cuts a reply, with the files read so far', async () => {
+test('the tool loop asks for the answer without reasoning after the token limit cuts a reply, with the files read so far', async () => {
   const chat = vi
     .fn<Chat>()
     .mockResolvedValueOnce(callTools(readCall('1', 'a.ts')))
     .mockResolvedValueOnce({...answer(''), finishReason: 'length'})
     .mockResolvedValueOnce(callTools(submitAnswer('2', '{"findings": []}')))
 
-  const result = await runToolLoop({...params, chat, tools: fakeTools()})
+  const result = await createToolLoop({chat})({...params, tools: fakeTools()})
 
   expect(result).toEqual({
     text: '{"findings": []}',
@@ -269,37 +269,37 @@ test('runToolLoop asks for the answer without reasoning after the token limit cu
   })
 })
 
-test('runToolLoop asks for the answer without reasoning and without tools when the review has no tools', async () => {
+test('the tool loop asks for the answer without reasoning and without tools when the review has no tools', async () => {
   const chat = vi
     .fn<Chat>()
     .mockResolvedValueOnce({...answer(''), finishReason: 'length'})
     .mockResolvedValueOnce(answer('{"findings": []}'))
 
-  const result = await runToolLoop({...params, chat})
+  const result = await createToolLoop({chat})(params)
 
   expect(result).toMatchObject({text: '{"findings": []}'})
   expect(chat.mock.calls[1][0]).toEqual({...chat.mock.calls[0][0], reasoning: 'off'})
 })
 
-test('runToolLoop keeps the billed usage when the call without reasoning fails', async () => {
+test('the tool loop keeps the billed usage when the call without reasoning fails', async () => {
   const failure = new Error('OpenRouter returned 400')
   const chat = vi
     .fn<Chat>()
     .mockResolvedValueOnce({...answer(''), finishReason: 'length'})
     .mockRejectedValueOnce(failure)
 
-  const result = await runToolLoop({...params, chat, tools: fakeTools()})
+  const result = await createToolLoop({chat})({...params, tools: fakeTools()})
 
   expect(result).toEqual({error: failure, usage})
 })
 
-test('runToolLoop fails an empty answer without reasoning', async () => {
+test('the tool loop fails an empty answer without reasoning', async () => {
   const chat = vi
     .fn<Chat>()
     .mockResolvedValueOnce({...answer(''), finishReason: 'length'})
     .mockResolvedValueOnce({...answer(''), finishReason: 'stop'})
 
-  const result = await runToolLoop({...params, chat, tools: fakeTools()})
+  const result = await createToolLoop({chat})({...params, tools: fakeTools()})
 
   expect(result).toEqual({
     error: new OpenRouterError('Empty answer: finish reason stop, 5 output tokens', false),
@@ -307,10 +307,10 @@ test('runToolLoop fails an empty answer without reasoning', async () => {
   })
 })
 
-test('runToolLoop does not ask again after an empty answer that stopped for another reason', async () => {
+test('the tool loop does not ask again after an empty answer that stopped for another reason', async () => {
   const chat = vi.fn<Chat>(async () => ({...answer(''), finishReason: 'stop'}))
 
-  const result = await runToolLoop({...params, chat, tools: fakeTools()})
+  const result = await createToolLoop({chat})({...params, tools: fakeTools()})
 
   expect(result).toEqual({
     error: new OpenRouterError('Empty answer: finish reason stop, 5 output tokens', false),
@@ -319,14 +319,14 @@ test('runToolLoop does not ask again after an empty answer that stopped for anot
   expect(chat).toHaveBeenCalledTimes(1)
 })
 
-test('runToolLoop tells the logs the round of each model call', async () => {
+test('the tool loop tells the logs the round of each model call', async () => {
   const chat = vi
     .fn<Chat>()
     .mockResolvedValueOnce(callTools(readCall('1', 'a.ts')))
     .mockResolvedValueOnce({...answer(''), finishReason: 'length'})
     .mockResolvedValueOnce(answer('{"findings": []}'))
 
-  await runToolLoop({...params, chat, tools: fakeTools(), eventFields: {reviewer: 'security'}})
+  await createToolLoop({chat})({...params, tools: fakeTools(), eventFields: {reviewer: 'security'}})
 
   expect(chat.mock.calls.map(([request]) => request.eventFields)).toEqual([
     {reviewer: 'security', round: 0},
@@ -335,14 +335,14 @@ test('runToolLoop tells the logs the round of each model call', async () => {
   ])
 })
 
-test('runToolLoop takes the arguments of a submit_answer call as the answer', async () => {
+test('the tool loop takes the arguments of a submit_answer call as the answer', async () => {
   const chat = vi
     .fn<Chat>()
     .mockResolvedValueOnce(callTools(readCall('1', 'a.ts')))
     .mockResolvedValueOnce(callTools(readCall('2', 'b.ts'), submitAnswer('3', '{"findings": []}')))
   const tools = fakeTools()
 
-  const result = await runToolLoop({...params, chat, tools})
+  const result = await createToolLoop({chat})({...params, tools})
 
   expect(result).toEqual({
     text: '{"findings": []}',
@@ -352,76 +352,76 @@ test('runToolLoop takes the arguments of a submit_answer call as the answer', as
   expect(tools.run).toHaveBeenCalledTimes(1)
 })
 
-test('runToolLoop takes a submit_answer call on the last round as the answer', async () => {
+test('the tool loop takes a submit_answer call on the last round as the answer', async () => {
   const chat = vi.fn<Chat>(async (request) =>
     request.toolChoice === 'required'
       ? callTools(submitAnswer('9', '{"findings": []}'))
       : callTools(readCall('1', 'a.ts')),
   )
 
-  const result = await runToolLoop({...params, chat, tools: fakeTools()})
+  const result = await createToolLoop({chat})({...params, tools: fakeTools()})
 
   expect(chat).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS + 1)
   expect(result).toMatchObject({text: '{"findings": []}'})
 })
 
-test('runToolLoop takes a text answer on the last round when the provider does not force the tool call', async () => {
+test('the tool loop takes a text answer on the last round when the provider does not force the tool call', async () => {
   const chat = vi.fn<Chat>(async (request) =>
     request.toolChoice === 'required'
       ? answer('{"findings": []}')
       : callTools(readCall('1', 'a.ts')),
   )
 
-  const result = await runToolLoop({...params, chat, tools: fakeTools()})
+  const result = await createToolLoop({chat})({...params, tools: fakeTools()})
 
   expect(result).toMatchObject({text: '{"findings": []}'})
 })
 
-test('runToolLoop takes the text answer when submit_answer has empty arguments', async () => {
+test('the tool loop takes the text answer when submit_answer has empty arguments', async () => {
   const chat = vi.fn<Chat>(async () => ({
     ...answer('{"findings": []}'),
     toolCalls: [submitAnswer('1', '')],
   }))
 
-  const result = await runToolLoop({...params, chat, tools: fakeTools()})
+  const result = await createToolLoop({chat})({...params, tools: fakeTools()})
 
   expect(result).toMatchObject({text: '{"findings": []}'})
 })
 
-test('runToolLoop takes the text answer when submit_answer has an empty object', async () => {
+test('the tool loop takes the text answer when submit_answer has an empty object', async () => {
   const chat = vi.fn<Chat>(async () => ({
     ...answer('{"findings": []}'),
     toolCalls: [submitAnswer('1', ' { } ')],
   }))
 
-  const result = await runToolLoop({...params, chat, tools: fakeTools()})
+  const result = await createToolLoop({chat})({...params, tools: fakeTools()})
 
   expect(result).toMatchObject({text: '{"findings": []}'})
 })
 
-test('runToolLoop keeps an empty submit_answer object when the text has no JSON answer', async () => {
+test('the tool loop keeps an empty submit_answer object when the text has no JSON answer', async () => {
   const chat = vi.fn<Chat>(async () => ({
     ...answer('I found no problems.'),
     toolCalls: [submitAnswer('1', '{}')],
   }))
 
-  const result = await runToolLoop({...params, chat, tools: fakeTools()})
+  const result = await createToolLoop({chat})({...params, tools: fakeTools()})
 
   expect(result).toMatchObject({text: '{}'})
 })
 
-test('runToolLoop takes the submit_answer arguments over a JSON answer in the text', async () => {
+test('the tool loop takes the submit_answer arguments over a JSON answer in the text', async () => {
   const chat = vi.fn<Chat>(async () => ({
     ...answer('{"findings": []}'),
     toolCalls: [submitAnswer('1', '{"findings": [{"title": "A"}]}')],
   }))
 
-  const result = await runToolLoop({...params, chat, tools: fakeTools()})
+  const result = await createToolLoop({chat})({...params, tools: fakeTools()})
 
   expect(result).toMatchObject({text: '{"findings": [{"title": "A"}]}'})
 })
 
-test('runToolLoop asks again without reasoning when the token limit cuts a submit_answer call', async () => {
+test('the tool loop asks again without reasoning when the token limit cuts a submit_answer call', async () => {
   const chat = vi
     .fn<Chat>()
     .mockResolvedValueOnce({
@@ -430,20 +430,20 @@ test('runToolLoop asks again without reasoning when the token limit cuts a submi
     })
     .mockResolvedValueOnce(callTools(submitAnswer('2', '{"findings": []}')))
 
-  const result = await runToolLoop({...params, chat, tools: fakeTools()})
+  const result = await createToolLoop({chat})({...params, tools: fakeTools()})
 
   expect(chat).toHaveBeenCalledTimes(2)
   expect(chat.mock.calls[1][0].reasoning).toBe('off')
   expect(result).toMatchObject({text: '{"findings": []}'})
 })
 
-test('runToolLoop fails a submit_answer call that the token limit also cuts without reasoning', async () => {
+test('the tool loop fails a submit_answer call that the token limit also cuts without reasoning', async () => {
   const chat = vi.fn<Chat>(async () => ({
     ...callTools(submitAnswer('1', '{"findings": [')),
     finishReason: 'length',
   }))
 
-  const result = await runToolLoop({...params, chat, tools: fakeTools()})
+  const result = await createToolLoop({chat})({...params, tools: fakeTools()})
 
   expect(result).toEqual({
     error: new OpenRouterError('Answer cut at the output token limit: 5 output tokens', false),

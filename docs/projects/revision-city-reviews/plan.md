@@ -158,9 +158,12 @@ Steps, each a small PR:
    in the caller, so the harness does not know GitHub. The findings are the final text of the
    answer. A session whose caller is gone stops before its next model call. The revision.city probe
    sends the three read tools of the reviews for the head commit and asks the model to call one.
-   Done.
-4. **Reviews through the agent.** The Workflow sends each chunk review to `ReviewAgent`, behind a
-   setting.
+   Done. From 2026-12-03 to 2026-12-05, 14 probes in production got an answer after one tool call,
+   with a median cost of $0.00018 and a median time of 5.4 seconds.
+4. **Reviews through the agent.** A chunk review and a check of a finding ask the model through one
+   function type, `AskModel`. The tool loop is one maker of it. This part is done, and the keys of
+   the saved chunk reviews did not change. Next, a second maker asks `ReviewAgent`, and the setting
+   `REVIEW_ENGINE` (`tool-loop` or `harness`) selects the maker. The setting starts as `tool-loop`.
 5. **Comparison.** Findings, cost, and time for the harness and the tool loop on the same pull
    requests.
 6. **Delete the tool loop.**

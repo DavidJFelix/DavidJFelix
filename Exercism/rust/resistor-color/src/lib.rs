@@ -1,8 +1,7 @@
-use enum_iterator::Sequence;
 use int_enum::IntEnum;
 
 #[repr(usize)]
-#[derive(Clone, Copy, Debug, Sequence, IntEnum, PartialEq)]
+#[derive(Clone, Copy, Debug, IntEnum, PartialEq, Eq)]
 pub enum ResistorColor {
     Black = 0,
     Brown = 1,
@@ -16,17 +15,33 @@ pub enum ResistorColor {
     White = 9,
 }
 
+const ALL_COLORS: [ResistorColor; 10] = [
+    ResistorColor::Black,
+    ResistorColor::Brown,
+    ResistorColor::Red,
+    ResistorColor::Orange,
+    ResistorColor::Yellow,
+    ResistorColor::Green,
+    ResistorColor::Blue,
+    ResistorColor::Violet,
+    ResistorColor::Grey,
+    ResistorColor::White,
+];
+
+#[must_use]
 pub fn color_to_value(color: ResistorColor) -> usize {
-    color as usize
+    color.into()
 }
 
+#[must_use]
 pub fn value_to_color_string(value: usize) -> String {
-    match ResistorColor::try_from(value) {
-        Ok(color) => format!("{:?}", color),
-        _ => String::from("value out of range"),
-    }
+    ResistorColor::try_from(value).map_or_else(
+        |_| String::from("value out of range"),
+        |color| format!("{color:?}"),
+    )
 }
 
+#[must_use]
 pub fn colors() -> Vec<ResistorColor> {
-    enum_iterator::all::<ResistorColor>().collect()
+    ALL_COLORS.to_vec()
 }

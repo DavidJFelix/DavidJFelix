@@ -41,7 +41,8 @@ Move into `.config/` only if you are prepared to wire the flag through all three
 confirmed the editor still resolves it. Keeping a Tier-2 config at root needs **no** justification
 -- that IS its documented default. Tier-2 tools in this repo, kept at root deliberately: **Biome**
 (`biome.jsonc`), **Oxlint** (`.oxlintrc.jsonc`), **oxfmt** (`.oxfmtrc.json`), **Prettier**
-(`.prettierrc.json`), **zizmor** (`.github/zizmor.yml`), **actionlint** (`.github/actionlint.yaml`).
+(`.prettierrc.json`), **zizmor** (`.github/zizmor.yml`), **actionlint** (`.github/actionlint.yaml`),
+**clippy** (`clippy.toml`, relocatable only with the `CLIPPY_CONF_DIR` environment variable).
 
 ### Tier 3 -- pinned by design: its required spot, permanently
 
@@ -53,16 +54,18 @@ The file's location is load-bearing semantics, not a search path -- it cannot mo
 - **Cargo** (`Cargo.toml`): the manifest's directory _is_ the package/workspace root.
   `--manifest-path` repoints but cannot rename or nest it. (`.cargo/config.toml` is a separate Cargo
   settings file in its own `.cargo/` dot-directory -- also not XDG `.config/`.)
+- **rustup** (`rust-toolchain.toml`): like EditorConfig, rustup walks up from the working directory,
+  so the file's directory sets the scope of the toolchain pin. Permanent root file.
 - **Renovate** (`.github/renovate.json`): no `.config/` support at all; the off-root location it
   _does_ honor is `.github/`. Use that, not the root.
 
 ### The decision in one table
 
-| Tier | Meaning                   | What to do                                                        | Repo examples                                                 |
-| ---- | ------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------- |
-| 1    | Auto-discovers `.config/` | Put it in `.config/`                                              | cspell, mise                                                  |
-| 2    | `.config/` via flag only  | Default to root; move only if you wire CLI + CI + editor + verify | Biome, Oxlint, oxfmt, Prettier, zizmor, actionlint            |
-| 3    | Location is semantics     | Leave at its required spot                                        | EditorConfig (root), Cargo.toml (root), Renovate (`.github/`) |
+| Tier | Meaning                   | What to do                                                        | Repo examples                                                                             |
+| ---- | ------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| 1    | Auto-discovers `.config/` | Put it in `.config/`                                              | cspell, mise                                                                              |
+| 2    | `.config/` via flag only  | Default to root; move only if you wire CLI + CI + editor + verify | Biome, Oxlint, oxfmt, Prettier, zizmor, actionlint, clippy                                |
+| 3    | Location is semantics     | Leave at its required spot                                        | EditorConfig (root), Cargo.toml (root), rust-toolchain.toml (root), Renovate (`.github/`) |
 
 **Before adding any new top-level config, do the Tier check.** "I didn't look" is not Tier 3. Read
 the tool's config-resolution docs, then place the file.

@@ -1,4 +1,4 @@
-import type {ToolCall} from './lib/caller-tools'
+import type {ReviewAgentRequest, ToolCall, ToolDefinition} from './lib/caller-tools'
 import type {ReviewAgent, ReviewAgentEnv} from './review-agent'
 
 // The Durable Object class must be a named export of the main module.
@@ -11,6 +11,15 @@ interface Env extends ReviewAgentEnv {
 }
 
 const SMOKE_PROMPT = 'Reply with the one word: ready'
+
+const SMOKE_SYSTEM = 'You answer the smoke test.'
+
+// A model in the model list of OpenCode that is not the default model.
+const SMOKE_MODEL = 'deepseek/deepseek-v4-pro'
+
+const UNKNOWN_MODEL = 'smoke/no-such-model'
+
+const CONCURRENT_REQUESTS = 10
 
 // Each case is one request with one tool, and all of them run at the same time
 // in one Durable Object. The callback of the case without content fails, as the
@@ -28,32 +37,81 @@ const PATH_PARAMETERS = {
   additionalProperties: false,
 }
 
-const askWithTools = (agent: DurableObjectStub<ReviewAgent>) =>
+const smokeTool = (name: string): ToolDefinition => ({
+  name,
+  description: `The ${name} tool of the smoke test.`,
+  parameters: PATH_PARAMETERS,
+})
+
+const REVIEW_READ_TOOLS = ['list_directory', 'read_file', 'read_definition'].map(smokeTool)
+
+type Agent = DurableObjectStub<ReviewAgent>
+
+interface AskAndRecordCallsParams {
+  agent: Agent
+  request: Omit<ReviewAgentRequest, 'runTool'>
+  // The tool result. Without it, the callback fails.
+  content?: string
+}
+
+async function askAndRecordCalls({agent, request, content}: AskAndRecordCallsParams) {
+  const calls: ToolCall[] = []
+  const answer = await agent.ask({
+    ...request,
+    runTool: async (call) => {
+      calls.push(call)
+      if (content === undefined) {
+        throw new Error('The smoke test callback fails.')
+      }
+      return {content}
+    },
+  })
+  const tools = request.tools?.map(({name}) => name) ?? []
+  return {system: request.system, tools, content, calls, answer}
+}
+
+// Each request has its own system prompt, so the smoke test can tell the model
+// calls of the requests apart.
+const askWithoutTools = (agent: Agent, model?: string) => {
+  const system = `${SMOKE_SYSTEM} Model: ${model ?? 'default'}.`
+  return agent
+    .ask({prompt: SMOKE_PROMPT, system, model})
+    .then((answer) => ({system, model, answer}))
+}
+
+const askWithModels = (agent: Agent) =>
+  Promise.all([askWithoutTools(agent, SMOKE_MODEL), askWithoutTools(agent, UNKNOWN_MODEL)])
+
+const askWithTools = (agent: Agent) =>
   Promise.all(
-    SMOKE_TOOL_CASES.map(async ({tool, content}) => {
-      const system = `You review with the ${tool} tool.`
-      const calls: ToolCall[] = []
-      const answer = await agent.ask({
-        prompt: `Call ${tool} once, then answer.`,
-        system,
-        tools: [
-          {
-            name: tool,
-            description: `The ${tool} tool of the smoke test.`,
-            parameters: PATH_PARAMETERS,
-          },
-        ],
-        runTool: async (call) => {
-          calls.push(call)
-          if (content === undefined) {
-            throw new Error('The smoke test callback fails.')
-          }
-          return {content}
+    SMOKE_TOOL_CASES.map(({tool, content}) =>
+      askAndRecordCalls({
+        agent,
+        request: {
+          prompt: `Call ${tool} once, then answer.`,
+          system: `You review with the ${tool} tool.`,
+          tools: [smokeTool(tool)],
+          maxSteps: 4,
         },
-        maxSteps: 4,
-      })
-      return {tool, system, content, calls, answer}
-    }),
+        content,
+      }),
+    ),
+  )
+
+const askAtOnce = (agent: Agent) =>
+  Promise.all(
+    Array.from({length: CONCURRENT_REQUESTS}, (_, index) =>
+      askAndRecordCalls({
+        agent,
+        request: {
+          prompt: 'Call one tool once, then answer.',
+          system: `You review request ${index}.`,
+          tools: REVIEW_READ_TOOLS,
+          maxSteps: 4,
+        },
+        content: `result of request ${index}`,
+      }),
+    ),
   )
 
 // The Worker has no public host, so only the smoke test reaches this handler.
@@ -65,9 +123,13 @@ export default {
     const agent = env.REVIEW_AGENT.getByName('smoke')
     switch (new URL(request.url).pathname) {
       case '/smoke':
-        return Response.json(await agent.ask(SMOKE_PROMPT))
+        return Response.json(await askWithoutTools(agent))
+      case '/smoke/models':
+        return Response.json(await askWithModels(agent))
       case '/smoke/tools':
         return Response.json(await askWithTools(agent))
+      case '/smoke/concurrent':
+        return Response.json(await askAtOnce(agent))
       default:
         return new Response('Not found', {status: 404})
     }

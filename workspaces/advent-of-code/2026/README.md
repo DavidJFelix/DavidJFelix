@@ -8,7 +8,8 @@ This year I solve the puzzles with AI agents, in Rust.
    file. I tell it what I want and how the data flows, and it writes the code.
 2. After my solution gives the correct answer, I compare models on the same puzzle. Subagents in
    Claude Code each get the puzzle prompt. They do not get source code. They get only the clippy
-   rules. The subagent models are:
+   rules: the lint tables and policy in the root `Cargo.toml`, the root `clippy.toml`, and the
+   toolchain pin in `rust-toolchain.toml`. The subagent models are:
    - Claude Haiku 5.5 (`claude-haiku-5-5`)
    - Claude Sonnet 5.5 (`claude-sonnet-5-5`)
    - Claude Opus 5.5 (`claude-opus-5-5`)
@@ -44,7 +45,9 @@ Each `context/` folder keeps the session as Claude Code saves it: the JSONL tran
 the thinking blocks that the model returned.
 
 Each `solution/` folder is a member of the root Cargo workspace. Name the crate
-`<folder>-aoc2026-dayN`, for example `claude-opus-5-5-aoc2026-day1`, and copy `LICENSE.MIT.md` and `LICENSE.Apache-2.0.md` into it. Run a day from
+`<folder>-aoc2026-dayN`, for example `claude-opus-5-5-aoc2026-day1`, and copy `LICENSE.MIT.md` and `LICENSE.Apache-2.0.md` into it. Its
+`Cargo.toml` takes `edition`, `license`, and `publish` from the workspace and sets
+`[lints] workspace = true`, as the `davidjfelix/` crates do. Run a day from
 any directory with `cargo run -p davidjfelix-aoc2026-dayN`. The models do not get the
 `davidjfelix/` folder.
 

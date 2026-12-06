@@ -3,6 +3,7 @@ import type {ModelFinding} from './findings'
 import {type Chat, OpenRouterError} from './openrouter'
 import type {RepositorySnapshot} from './repository-snapshot'
 import {createReviewTools} from './review-tools'
+import {createToolLoop} from './tool-loop'
 import {MAX_VERIFIED_FINDINGS, verifyFindings} from './verify-findings'
 import type {LogWideEvent} from './wide-event'
 
@@ -31,7 +32,7 @@ const verify = (findings: ModelFinding[], chat: Chat) =>
     findings,
     prompt: 'File: src/a.ts',
     chunkPath: 'src/a.ts',
-    chat,
+    askModel: createToolLoop({chat}),
     model: 'vendor/model',
   })
 
@@ -77,7 +78,7 @@ test.each([
     findings: [finding({checked: false}), finding({severity: 'critical'})],
     prompt: 'File: src/a.ts',
     chunkPath: 'src/a.ts',
-    chat: answering(answer),
+    askModel: createToolLoop({chat: answering(answer)}),
     model: 'vendor/model',
     eventFields: {reviewer: 'correctness', path: 'a.ts'},
     log,
@@ -110,7 +111,7 @@ test('verifyFindings logs the verdicts of a failed check and of a finding past t
     findings,
     prompt: 'File: src/a.ts',
     chunkPath: 'src/a.ts',
-    chat,
+    askModel: createToolLoop({chat}),
     model: 'vendor/model',
     log,
   })
@@ -188,7 +189,9 @@ test('verifyFindings fails and does not post a finding whose proof names no file
     findings: [finding()],
     prompt: 'File: src/a.ts',
     chunkPath: 'src/a.ts',
-    chat: answering('{"confirmed": true, "proof": "Line 2 drops the value."}'),
+    askModel: createToolLoop({
+      chat: answering('{"confirmed": true, "proof": "Line 2 drops the value."}'),
+    }),
     model: 'vendor/model',
     log,
   })
@@ -224,7 +227,7 @@ test('verifyFindings takes a proof that names a file that the check read', async
     findings: [finding()],
     prompt: 'File: src/a.ts',
     chunkPath: 'src/a.ts',
-    chat,
+    askModel: createToolLoop({chat}),
     model: 'vendor/model',
     tools: createReviewTools(helperSnapshot),
   })

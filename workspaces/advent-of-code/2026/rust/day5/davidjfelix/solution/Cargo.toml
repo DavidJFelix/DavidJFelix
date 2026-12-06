@@ -1,7 +1,11 @@
 [package]
 name = "davidjfelix-aoc2026-day5"
 version = "0.1.0"
-edition = "2024"
-license = "MIT OR Apache-2.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
 
 [dependencies]
+
+[lints]
+workspace = true

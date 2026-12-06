@@ -7,6 +7,7 @@ import {
   type LiveRequest,
   REVIEW_AGENT_ID,
   type ReviewAgentRequest,
+  toLiveRequest,
   toToolSetKey,
 } from './caller-tools'
 
@@ -72,6 +73,24 @@ async function setUpPlugin(request: LiveRequest) {
   return {requests, tools, steps, callerTool, runHooks}
 }
 
+test('the live part of a request leaves out the prompt and the model', () => {
+  const live = liveRequest()
+
+  expect(toLiveRequest({...live, prompt: 'Review a.ts.', model: 'vendor/model'})).toEqual(live)
+})
+
+test('a request without tools needs no callback and no step limit', () => {
+  const live = toLiveRequest({prompt: 'Reply with ready.', system: 'Answer.'})
+
+  expect(toToolSetKey(live)).toBe(toToolSetKey())
+})
+
+test('a request with tools and no callback is refused', () => {
+  expect(() =>
+    toLiveRequest({prompt: 'Review a.ts.', system: 'Review.', tools: [LIST_DIRECTORY]}),
+  ).toThrow('The request has tools but no runTool, so the harness cannot run a tool call.')
+})
+
 test('a session without a live request shares the key of a request without tools', () => {
   expect(toToolSetKey()).toBe(toToolSetKey(liveRequest({tools: [], maxSteps: undefined})))
 })
@@ -102,7 +121,7 @@ test('the model sees only the tools of the caller, as direct tool calls', async 
 })
 
 test('a tool call runs the callback of its session with the arguments as JSON text', async () => {
-  const runTool = vi.fn<ReviewAgentRequest['runTool']>(async () => ({content: 'a.ts'}))
+  const runTool = vi.fn<NonNullable<ReviewAgentRequest['runTool']>>(async () => ({content: 'a.ts'}))
   const {callerTool} = await setUpPlugin(liveRequest({runTool}))
 
   const result = await callerTool('list_directory').execute({path: ''}, {sessionID: SESSION})

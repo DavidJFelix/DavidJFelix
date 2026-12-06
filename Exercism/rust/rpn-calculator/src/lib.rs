@@ -7,30 +7,29 @@ pub enum CalculatorInput {
     Value(i32),
 }
 
+// None if the expression has too few or too many operands, or if an operation overflows or
+// divides by zero.
+#[must_use]
 pub fn evaluate(inputs: &[CalculatorInput]) -> Option<i32> {
-    let mut input_stack: Vec<i32> = vec![];
-    for input in inputs.iter() {
-        match input {
-            CalculatorInput::Value(n) => input_stack.push(*n),
-            op => {
-                if input_stack.len() < 2 {
-                    return None;
-                }
-
-                let right = input_stack.pop().unwrap();
-                let left = input_stack.pop().unwrap();
-                match op {
-                    CalculatorInput::Add => input_stack.push(left + right),
-                    CalculatorInput::Subtract => input_stack.push(left - right),
-                    CalculatorInput::Multiply => input_stack.push(left * right),
-                    CalculatorInput::Divide => input_stack.push(left / right),
-                    _ => return None,
-                }
-            }
-        }
-    }
-    match input_stack.len() {
-        1 => input_stack.pop(),
+    let stack = inputs.iter().try_fold(Vec::new(), |mut stack, input| {
+        let value = match input {
+            CalculatorInput::Value(value) => *value,
+            CalculatorInput::Add => apply(&mut stack, i32::checked_add)?,
+            CalculatorInput::Subtract => apply(&mut stack, i32::checked_sub)?,
+            CalculatorInput::Multiply => apply(&mut stack, i32::checked_mul)?,
+            CalculatorInput::Divide => apply(&mut stack, i32::checked_div)?,
+        };
+        stack.push(value);
+        Some(stack)
+    })?;
+    match stack.as_slice() {
+        [result] => Some(*result),
         _ => None,
     }
+}
+
+fn apply(stack: &mut Vec<i32>, operation: fn(i32, i32) -> Option<i32>) -> Option<i32> {
+    let right = stack.pop()?;
+    let left = stack.pop()?;
+    operation(left, right)
 }

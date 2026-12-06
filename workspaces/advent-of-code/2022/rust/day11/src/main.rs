@@ -1,16 +1,12 @@
-#[macro_use]
-extern crate maplit;
-
 use std::{collections::HashMap, fmt::Error, num::ParseIntError};
 
 use nom::{
+    IResult, Parser,
     branch::alt,
     bytes::complete::{tag, tag_no_case},
     character::complete::{digit1, line_ending, multispace1, space1},
     combinator::map_res,
     multi::separated_list0,
-    sequence::tuple,
-    IResult, Parser,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -21,7 +17,7 @@ fn parse_monkey(input: &str) -> IResult<&str, Monkey> {
     let space = tag(" ");
     let number = map_res(digit1, |res: &str| res.parse::<u64>());
 
-    let (input, (_, _, number)) = tuple((monkey, space, number)).parse(input)?;
+    let (input, (_, _, number)) = (monkey, space, number).parse(input)?;
 
     Ok((input, Monkey(number)))
 }
@@ -41,7 +37,7 @@ fn parse_starting_items(input: &str) -> IResult<&str, Vec<ItemWorryLevel>> {
     );
     let items = separated_list0(comma, item);
 
-    let (input, (_, items)) = tuple((starting_items, items)).parse(input)?;
+    let (input, (_, items)) = (starting_items, items).parse(input)?;
     Ok((input, items))
 }
 
@@ -90,7 +86,7 @@ struct WorryLevelResponseEquation {
 fn parse_worry_level_response_equation(input: &str) -> IResult<&str, WorryLevelResponseEquation> {
     let operation_intro = tag("Operation: new =");
 
-    let (input, (_, _, left, _, operation, _, right)) = tuple((
+    let (input, (_, _, left, _, operation, _, right)) = (
         operation_intro,
         space1,
         parse_operand,
@@ -98,8 +94,8 @@ fn parse_worry_level_response_equation(input: &str) -> IResult<&str, WorryLevelR
         parse_operation,
         space1,
         parse_operand,
-    ))
-    .parse(input)?;
+    )
+        .parse(input)?;
 
     Ok((
         input,
@@ -126,7 +122,7 @@ fn parse_conditional_monkey_response(input: &str) -> IResult<&str, ConditionalMo
     let (
         input,
         (_, _, divisible_by, _, _, _, true_monkey_receiver, _, _, _, false_monkey_receiver),
-    ) = tuple((
+    ) = (
         conditional_intro,
         space1,
         divisor,
@@ -138,8 +134,8 @@ fn parse_conditional_monkey_response(input: &str) -> IResult<&str, ConditionalMo
         false_intro,
         space1,
         parse_monkey,
-    ))
-    .parse(input)?;
+    )
+        .parse(input)?;
     Ok((
         input,
         ConditionalMonkeyResponse {
@@ -158,14 +154,14 @@ struct MonkeyState {
 }
 
 fn parse_monkey_state(input: &str) -> IResult<&str, MonkeyState> {
-    let (input, (items, _, equation, _, conditional)) = tuple((
+    let (input, (items, _, equation, _, conditional)) = (
         parse_starting_items,
         multispace1,
         parse_worry_level_response_equation,
         multispace1,
         parse_conditional_monkey_response,
-    ))
-    .parse(input)?;
+    )
+        .parse(input)?;
     Ok((
         input,
         MonkeyState {
@@ -178,29 +174,29 @@ fn parse_monkey_state(input: &str) -> IResult<&str, MonkeyState> {
 
 fn parse_monkey_rule_hashmap(input: &str) -> IResult<&str, HashMap<Monkey, MonkeyState>> {
     let colon = tag(":");
-    let (input, (entries, _)) = tuple((
+    let (input, (entries, _)) = (
         separated_list0(
             multispace1,
             map_res(
-                tuple((parse_monkey, colon, multispace1, parse_monkey_state)),
+                (parse_monkey, colon, multispace1, parse_monkey_state),
                 |(monkey, _, _, monkey_state)| -> Result<(Monkey, MonkeyState), Error> {
                     Ok((monkey, monkey_state))
                 },
             ),
         ),
         line_ending,
-    ))
-    .parse(input)?;
+    )
+        .parse(input)?;
     let res: HashMap<Monkey, MonkeyState> = entries.into_iter().collect();
     Ok((input, res))
 }
 
 fn main() -> color_eyre::Result<()> {
-    color_eyre::install().unwrap();
+    color_eyre::install()?;
     let contents = include_str!("../../../inputs/day11.txt");
     let hashmap = parse_monkey_rule_hashmap(contents)?;
 
-    dbg!(hashmap);
+    println!("{hashmap:#?}");
     Ok(())
 }
 
@@ -209,13 +205,14 @@ mod test {
 
     use std::collections::HashMap;
 
+    use maplit::hashmap;
     use test_case::test_case;
 
     use crate::{
-        parse_conditional_monkey_response, parse_monkey, parse_monkey_rule_hashmap,
-        parse_monkey_state, parse_operand, parse_operation, parse_starting_items,
-        parse_worry_level_response_equation, ConditionalMonkeyResponse, ItemWorryLevel, Monkey,
-        MonkeyState, Operand, Operation, WorryLevelResponseEquation,
+        ConditionalMonkeyResponse, ItemWorryLevel, Monkey, MonkeyState, Operand, Operation,
+        WorryLevelResponseEquation, parse_conditional_monkey_response, parse_monkey,
+        parse_monkey_rule_hashmap, parse_monkey_state, parse_operand, parse_operation,
+        parse_starting_items, parse_worry_level_response_equation,
     };
 
     #[test_case("Monkey 0", Monkey(0); "uppercase 0")]
@@ -235,7 +232,7 @@ mod test {
     #[test_case("monkey 6", Monkey(6); "lowercase 6")]
     #[test_case("monkey 7", Monkey(7); "lowercase 7")]
     fn test_parse_monkey(input: &str, expect: Monkey) {
-        assert_eq!(parse_monkey(input), Ok(("", expect)))
+        assert_eq!(parse_monkey(input), Ok(("", expect)));
     }
 
     #[test_case("Starting items: 79, 98", vec![ItemWorryLevel(79), ItemWorryLevel(98)]; "monkey 0 sample")]
@@ -251,13 +248,13 @@ mod test {
     #[test_case("Starting items: 78, 68, 98, 88, 66", vec![ItemWorryLevel(78), ItemWorryLevel(68), ItemWorryLevel(98), ItemWorryLevel(88), ItemWorryLevel(66)]; "monkey 6 actual")]
     #[test_case("Starting items: 70", vec![ItemWorryLevel(70)]; "monkey 7 actual")]
     fn test_parse_starting_items(input: &str, expect: Vec<ItemWorryLevel>) {
-        assert_eq!(parse_starting_items(input), Ok(("", expect)))
+        assert_eq!(parse_starting_items(input), Ok(("", expect)));
     }
 
     #[test_case("+", Operation::Add; "add")]
     #[test_case("*", Operation::Multiply; "multiply")]
     fn test_parse_operation(input: &str, expect: Operation) {
-        assert_eq!(parse_operation(input), Ok(("", expect)))
+        assert_eq!(parse_operation(input), Ok(("", expect)));
     }
 
     #[test_case("old", Operand::Old; "old")]
@@ -270,7 +267,7 @@ mod test {
     #[test_case("7", Operand::Value(7); "value 7")]
     #[test_case("19", Operand::Value(19); "value 19")]
     fn test_parse_operand(input: &str, expect: Operand) {
-        assert_eq!(parse_operand(input), Ok(("", expect)))
+        assert_eq!(parse_operand(input), Ok(("", expect)));
     }
 
     #[test_case("Operation: new = old * 19", WorryLevelResponseEquation {left: Operand::Old, operation: Operation::Multiply, right: Operand::Value(19)}; "monkey 0 sample")]
@@ -286,39 +283,39 @@ mod test {
     #[test_case("Operation: new = old + 6", WorryLevelResponseEquation {left: Operand::Old, operation: Operation::Add, right: Operand::Value(6)}; "monkey 6 actual")]
     #[test_case("Operation: new = old + 7", WorryLevelResponseEquation {left: Operand::Old, operation: Operation::Add, right: Operand::Value(7)}; "monkey 7 actual")]
     fn test_parse_worry_level_response_equation(input: &str, expect: WorryLevelResponseEquation) {
-        assert_eq!(parse_worry_level_response_equation(input), Ok(("", expect)))
+        assert_eq!(parse_worry_level_response_equation(input), Ok(("", expect)));
     }
 
-    #[test_case(r#"Test: divisible by 23
+    #[test_case("Test: divisible by 23
     If true: throw to monkey 2
-    If false: throw to monkey 3"#,
+    If false: throw to monkey 3",
     ConditionalMonkeyResponse {
         divisible_by: 23,
         true_monkey_receiver: Monkey(2),
         false_monkey_receiver: Monkey(3)
     }; "monkey 0 sample"
     )]
-    #[test_case(r#"Test: divisible by 19
+    #[test_case("Test: divisible by 19
     If true: throw to monkey 2
-    If false: throw to monkey 0"#,
+    If false: throw to monkey 0",
     ConditionalMonkeyResponse {
         divisible_by: 19,
         true_monkey_receiver: Monkey(2),
         false_monkey_receiver: Monkey(0)
     }; "monkey 1 sample"
     )]
-    #[test_case(r#"Test: divisible by 13
+    #[test_case("Test: divisible by 13
     If true: throw to monkey 1
-    If false: throw to monkey 3"#,
+    If false: throw to monkey 3",
     ConditionalMonkeyResponse {
         divisible_by: 13,
         true_monkey_receiver: Monkey(1),
         false_monkey_receiver: Monkey(3)
     }; "monkey 2 sample"
     )]
-    #[test_case(r#"Test: divisible by 17
+    #[test_case("Test: divisible by 17
     If true: throw to monkey 0
-    If false: throw to monkey 1"#,
+    If false: throw to monkey 1",
     ConditionalMonkeyResponse {
         divisible_by: 17,
         true_monkey_receiver: Monkey(0),
@@ -326,14 +323,14 @@ mod test {
     }; "monkey 3 sample"
     )]
     fn test_parse_conditional_monkey_response(input: &str, expect: ConditionalMonkeyResponse) {
-        assert_eq!(parse_conditional_monkey_response(input), Ok(("", expect)))
+        assert_eq!(parse_conditional_monkey_response(input), Ok(("", expect)));
     }
 
-    #[test_case(r#"Starting items: 79, 98
+    #[test_case("Starting items: 79, 98
   Operation: new = old * 19
   Test: divisible by 23
     If true: throw to monkey 2
-    If false: throw to monkey 3"#,
+    If false: throw to monkey 3",
     MonkeyState {
         items: vec![ItemWorryLevel(79), ItemWorryLevel(98)],
         equation: WorryLevelResponseEquation {
@@ -347,11 +344,11 @@ mod test {
             false_monkey_receiver: Monkey(3)
         }
     }; "monkey 0 sample" )]
-    #[test_case(r#"Starting items: 54, 65, 75, 74
+    #[test_case("Starting items: 54, 65, 75, 74
   Operation: new = old + 6
   Test: divisible by 19
     If true: throw to monkey 2
-    If false: throw to monkey 0"#,
+    If false: throw to monkey 0",
     MonkeyState {
         items: vec![ItemWorryLevel(54), ItemWorryLevel(65), ItemWorryLevel(75), ItemWorryLevel(74)],
         equation: WorryLevelResponseEquation {
@@ -365,11 +362,11 @@ mod test {
             false_monkey_receiver: Monkey(0)
         }
     }; "monkey 1 sample" )]
-    #[test_case(r#"Starting items: 79, 60, 97
+    #[test_case("Starting items: 79, 60, 97
   Operation: new = old * old
   Test: divisible by 13
     If true: throw to monkey 1
-    If false: throw to monkey 3"#,
+    If false: throw to monkey 3",
     MonkeyState {
         items: vec![ItemWorryLevel(79), ItemWorryLevel(60), ItemWorryLevel(97)],
         equation: WorryLevelResponseEquation {
@@ -383,11 +380,11 @@ mod test {
             false_monkey_receiver: Monkey(3)
         }
     }; "monkey 2 sample" )]
-    #[test_case(r#"Starting items: 74
+    #[test_case("Starting items: 74
   Operation: new = old + 3
   Test: divisible by 17
     If true: throw to monkey 0
-    If false: throw to monkey 1"#,
+    If false: throw to monkey 1",
     MonkeyState {
         items: vec![ItemWorryLevel(74)],
         equation: WorryLevelResponseEquation {
@@ -402,10 +399,10 @@ mod test {
         }
     }; "monkey 3 sample" )]
     fn test_parse_monkey_state(input: &str, expect: MonkeyState) {
-        assert_eq!(parse_monkey_state(input), Ok(("", expect)))
+        assert_eq!(parse_monkey_state(input), Ok(("", expect)));
     }
 
-    #[test_case(r#"Monkey 0:
+    #[test_case("Monkey 0:
   Starting items: 79, 98
   Operation: new = old * 19
   Test: divisible by 23
@@ -432,7 +429,7 @@ Monkey 3:
   Test: divisible by 17
     If true: throw to monkey 0
     If false: throw to monkey 1
-"#, 
+", 
     hashmap!{
         Monkey(0) => MonkeyState {
             items: vec![ItemWorryLevel(79), ItemWorryLevel(98)],
@@ -488,7 +485,7 @@ Monkey 3:
         }
     }; "sample input")]
     #[test_case(
-        r#"Monkey 0:
+        "Monkey 0:
   Starting items: 84, 66, 62, 69, 88, 91, 91
   Operation: new = old * 11
   Test: divisible by 2
@@ -543,7 +540,7 @@ Monkey 7:
   Test: divisible by 5
     If true: throw to monkey 1
     If false: throw to monkey 3
-"#,
+",
     hashmap!{
         Monkey(0) => MonkeyState {
             items: vec![ItemWorryLevel(84), ItemWorryLevel(66), ItemWorryLevel(62), ItemWorryLevel(69), ItemWorryLevel(88), ItemWorryLevel(91), ItemWorryLevel(91)],
@@ -651,6 +648,6 @@ Monkey 7:
         }
     }; "actual input")]
     fn test_parse_monkey_rule_hashmap(input: &str, expect: HashMap<Monkey, MonkeyState>) {
-        assert_eq!(parse_monkey_rule_hashmap(input), Ok(("", expect)))
+        assert_eq!(parse_monkey_rule_hashmap(input), Ok(("", expect)));
     }
 }

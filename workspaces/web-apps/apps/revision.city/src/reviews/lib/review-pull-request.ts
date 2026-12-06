@@ -1,4 +1,5 @@
 import {z} from 'zod'
+import type {AskModel} from './ask-model'
 import {type ChunkReviewStore, chunkReviewKey} from './chunk-review-store'
 import {
   anchorFindings,
@@ -10,7 +11,6 @@ import {
 } from './findings'
 import {
   addUsage,
-  type Chat,
   type CompletionUsage,
   extractJson,
   findJsonSyntaxError,
@@ -31,14 +31,13 @@ import {
 } from './review-chunks'
 import {createReviewTools} from './review-tools'
 import {buildSystemPrompt, REVIEWERS, type Reviewer} from './reviewers'
-import {runToolLoop} from './tool-loop'
 import {verifyFindings} from './verify-findings'
 
 export interface ChunkReviewContext {
   model: string
   scope: string
   store: ChunkReviewStore
-  chat: Chat
+  askModel: AskModel
   // From renderPullRequestDescription.
   description: string
   fileList: string
@@ -74,7 +73,7 @@ export async function reviewChunk({
   model,
   scope,
   store,
-  chat,
+  askModel,
   description,
   fileList,
   guides = {},
@@ -109,7 +108,7 @@ export async function reviewChunk({
     chunk: chunkIndex + 1,
     chunkLines: chunk.hunks.reduce((total, hunk) => total + hunk.lines.length, 0),
   }
-  const result = await runToolLoop({chat, model, system, prompt, tools, eventFields})
+  const result = await askModel({model, system, prompt, tools, eventFields})
   // reviewChunk saves only an answer that fully parses and whose checks did not
   // fail, so the next run asks again after a failure. It still returns the usage
   // of each model call before the failure, because the provider bills those calls.
@@ -129,7 +128,7 @@ export async function reviewChunk({
     findings: answer.findings.filter((finding) => isInChunk({chunk, rendered, finding})),
     prompt,
     chunkPath: chunk.path,
-    chat,
+    askModel,
     model,
     tools,
     eventFields,

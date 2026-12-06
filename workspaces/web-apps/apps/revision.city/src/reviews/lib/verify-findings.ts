@@ -1,4 +1,5 @@
 import {z} from 'zod'
+import type {AskModel} from './ask-model'
 import {
   bySeverity,
   hasLetterOrDigit,
@@ -6,17 +7,9 @@ import {
   type ModelFinding,
   REPORT_SEVERITY,
 } from './findings'
-import {
-  addUsage,
-  type Chat,
-  type CompletionUsage,
-  extractJson,
-  isRetryable,
-  NO_USAGE,
-} from './openrouter'
+import {addUsage, type CompletionUsage, extractJson, isRetryable, NO_USAGE} from './openrouter'
 import type {FileRead} from './repository-snapshot'
 import type {ReviewTools} from './review-tools'
-import {runToolLoop} from './tool-loop'
 import {type LogWideEvent, logWideEvent} from './wide-event'
 
 const VERIFY_INSTRUCTIONS = `You check one finding that another reviewer reported on a piece of a pull request diff. The reviewer can be wrong: it can misread the code, or assume what a function does or whether a value can be missing. Your task is to find out whether the problem is real.
@@ -38,9 +31,9 @@ const verifyAnswerSchema = z.object({
   proof: z.string().refine(hasLetterOrDigit),
 })
 
-// Each finding gets its own tool loop, so one chunk review checks at most this
-// many, the most severe first. The reviewer's limits keep the list short; this
-// bounds the cost when they do not.
+// Each check of a finding pays for its own model calls, so one chunk review
+// checks at most this many, the most severe first. The reviewer's limits keep
+// the list short; this bounds the cost when they do not.
 export const MAX_VERIFIED_FINDINGS = 5
 
 export interface VerifyFindingsParams {
@@ -48,7 +41,7 @@ export interface VerifyFindingsParams {
   // The prompt of the chunk review that reported the findings.
   prompt: string
   chunkPath: string
-  chat: Chat
+  askModel: AskModel
   model: string
   tools?: ReviewTools
   eventFields?: Readonly<Record<string, string | number | boolean>>
@@ -75,7 +68,7 @@ export async function verifyFindings({
   findings,
   prompt,
   chunkPath,
-  chat,
+  askModel,
   model,
   tools,
   eventFields = {},
@@ -88,8 +81,7 @@ export async function verifyFindings({
   const checks = await Promise.all(
     findings.map(async (finding, index) =>
       toCheck.has(finding)
-        ? runToolLoop({
-            chat,
+        ? askModel({
             model,
             system,
             prompt: `${prompt}\n\nFinding to check:\n${JSON.stringify(findingForPrompt(finding))}`,

@@ -1,10 +1,11 @@
 [package]
-name = "semi_structured_logs"
+name = "semi-structured-logs"
 version = "0.1.0"
-edition = "2021"
-license = "MIT OR Apache-2.0"
-
-[features]
-add-a-variant = []
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
 
 [dependencies]
+
+[lints]
+workspace = true

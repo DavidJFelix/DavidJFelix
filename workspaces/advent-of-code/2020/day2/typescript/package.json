@@ -4,21 +4,20 @@
   "main": "./dist/index.js",
   "license": "(MIT OR Apache-2.0)",
   "devDependencies": {
-    "@types/lodash": "4.17.28",
-    "@types/node": "26.6.11",
-    "prettier": "3.10.2",
+    "@types/lodash": "catalog:",
+    "@types/node": "catalog:",
+    "oxlint-tsgolint": "catalog:",
     "typescript": "7.0.2"
   },
   "scripts": {
-    "build": "tsc"
-  },
-  "prettier": {
-    "trailingComma": "all",
-    "tabWidth": 2,
-    "semi": false,
-    "singleQuote": true
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check . && oxlint",
+    "lint:fix": "biome check --write . && oxlint --fix",
+    "format": "oxfmt --check .",
+    "format:fix": "oxfmt ."
   },
   "dependencies": {
-    "lodash": "^4.18.1"
+    "lodash": "catalog:"
   }
 }

@@ -94,16 +94,18 @@ jobs:
       - name: rustup
         run: rustup toolchain install
       # The workspace holds the Bevy game, and a cold Bevy build takes many
-      # minutes. The cache keeps the compiled dependencies between runs.
-      - name: cache cargo
+      # minutes. sccache fetches compiled crates from Depot Cache, and the
+      # cache below keeps the downloaded crate sources.
+      - name: sccache
+        uses: ./.depot/actions/setup-sccache
+      - name: cache cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            target
-          key: rust-clippy-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
-          restore-keys: rust-clippy-${{ runner.os }}-
+          key: cargo-registry-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-registry-${{ runner.os }}-
       - name: cargo clippy
         run: mise run lint:rust
 
@@ -125,15 +127,17 @@ jobs:
       - name: rustup
         run: rustup toolchain install
       # The workspace holds the Bevy game, and a cold Bevy build takes many
-      # minutes. The cache keeps the compiled dependencies between runs.
-      - name: cache cargo
+      # minutes. sccache fetches compiled crates from Depot Cache, and the
+      # cache below keeps the downloaded crate sources.
+      - name: sccache
+        uses: ./.depot/actions/setup-sccache
+      - name: cache cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            target
-          key: rust-test-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
-          restore-keys: rust-test-${{ runner.os }}-
+          key: cargo-registry-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-registry-${{ runner.os }}-
       - name: cargo test
         run: mise run test:rust

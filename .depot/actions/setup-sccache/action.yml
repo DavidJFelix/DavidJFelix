@@ -1,0 +1,30 @@
+# cSpell:words webdav
+name: Setup sccache
+description: >-
+  Compile Rust through sccache with Depot Cache as its store. When an earlier
+  job on any branch compiled a crate with the same inputs, sccache fetches the
+  result and does not compile it again. Depot CI puts a DEPOT_CACHE_TOKEN in
+  each job, and sccache uses it to reach Depot Cache over WebDAV:
+  https://depot.dev/docs/cache/integrations/sccache. Without the token, cargo
+  compiles as usual. The post step of sccache-action prints the hit rate.
+
+runs:
+  using: composite
+  steps:
+    - name: install sccache
+      uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      with:
+        version: v0.19.0
+
+    # Incremental builds are not cacheable, and CI never reuses them anyway.
+    # An I/O error from the cache falls back to a local compile.
+    - name: point cargo at sccache
+      shell: bash
+      run: |
+        if [ -z "${DEPOT_CACHE_TOKEN:-}" ]; then
+          echo "::warning::No DEPOT_CACHE_TOKEN in this job: cargo compiles without sccache."
+          exit 0
+        fi
+        echo "::add-mask::$DEPOT_CACHE_TOKEN"
+        printf '%s\n' RUSTC_WRAPPER=sccache CARGO_INCREMENTAL=0 SCCACHE_IGNORE_SERVER_IO_ERROR=1 \
+          SCCACHE_WEBDAV_ENDPOINT=https://cache.depot.dev "SCCACHE_WEBDAV_TOKEN=$DEPOT_CACHE_TOKEN" >> "$GITHUB_ENV"

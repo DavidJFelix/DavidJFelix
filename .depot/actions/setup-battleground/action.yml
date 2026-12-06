@@ -2,9 +2,10 @@ name: Setup battleground
 description: >-
   Install the battleground game's toolchain: the repo-root mise tools (bun for
   the scripts), Rust from rust-toolchain.toml (with the wasm32 target), and
-  trunk from workspaces/battleground/mise.toml. Restores the cargo registry and
-  the workspace target/ directory, keyed on the root Cargo.lock: a cold Bevy
-  build takes many minutes, a warm one builds only the game crate again.
+  trunk from workspaces/battleground/mise.toml. A cold Bevy build takes many
+  minutes, so sccache fetches compiled crates from Depot Cache
+  (setup-sccache), and actions/cache keeps the cargo registry, keyed on the
+  root Cargo.lock.
 
 runs:
   using: composite
@@ -23,12 +24,14 @@ runs:
       working-directory: workspaces/battleground
       run: mise install
 
-    - name: cache cargo
+    - name: sccache
+      uses: ./.depot/actions/setup-sccache
+
+    - name: cache cargo registry
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/.cargo/registry
           ~/.cargo/git
-          target
-        key: battleground-cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
-        restore-keys: battleground-cargo-${{ runner.os }}-
+        key: cargo-registry-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+        restore-keys: cargo-registry-${{ runner.os }}-

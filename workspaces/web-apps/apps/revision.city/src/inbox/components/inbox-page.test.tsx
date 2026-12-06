@@ -178,7 +178,13 @@ test('the header shows the login of the signed-in visitor', async () => {
 })
 
 const FILTER_ITEMS = [
-  item({number: 1, title: 'Add the inbox page', authorLogin: 'alice', assigneeLogins: ['carol']}),
+  item({
+    number: 1,
+    title: 'Add the inbox page',
+    authorLogin: 'alice',
+    assigneeLogins: ['carol', 'dave'],
+    reasons: ['review-requested', 'assigned'],
+  }),
   item({
     number: 2,
     repo: 'api',
@@ -274,6 +280,7 @@ test.each([
   {control: 'Repository', value: 'acme/api', expected: [2]},
   {control: 'Author', value: 'alice', expected: [1]},
   {control: 'Assignee', value: 'carol', expected: [1]},
+  {control: 'Reason', value: 'Review requested', expected: [1]},
   {control: 'Reason', value: 'Watching', expected: [3]},
 ])('a pick of $value in $control filters the rows', async ({control, value, expected}) => {
   await renderFilterInbox()

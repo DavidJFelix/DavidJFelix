@@ -15,6 +15,7 @@ import {
   runError,
   summarizeUsage,
 } from './lib/review-agent-answer'
+import {SessionCleanup} from './session-cleanup'
 
 const PROVIDER_ID = 'openrouter'
 
@@ -77,15 +78,22 @@ export class ReviewAgent extends DurableObject<ReviewAgentEnv> {
     defaults: {model: DEFAULT_MODEL, agent: REVIEW_AGENT_ID},
   })
 
+  private readonly sessionCleanup = new SessionCleanup(this.harness)
+
+  private readonly lifecycle: Lifecycle<ReviewAgentEnv>
+
   constructor(ctx: DurableObjectState, env: ReviewAgentEnv) {
     super(ctx, env)
-    // The Lifecycle starts the object again after an eviction, and OpenCode
-    // then continues the turn.
-    Lifecycle.install(this).use(this.harness)
+    // After an eviction, the Lifecycle starts the object again, and
+    // `SessionCleanup` removes the sessions of the evicted object.
+    this.lifecycle = Lifecycle.install(this).use(this.harness).use(this.sessionCleanup)
   }
 
   async ask(request: ReviewAgentRequest): Promise<ReviewAgentAnswer> {
     const live = toLiveRequest(request)
+    // A fetch or an alarm starts the Lifecycle, but a call through Workers RPC
+    // does not.
+    await this.lifecycle.start()
     const model = request.model ?? DEFAULT_MODEL.id
     const session = await this.harness.sessions.create()
     this.requests.set(session.id, live)
@@ -104,6 +112,21 @@ export class ReviewAgent extends DurableObject<ReviewAgentEnv> {
       }
     } finally {
       this.requests.delete(session.id)
+      await this.sessionCleanup.remove(session.id)
     }
+  }
+
+  // Only the smoke test calls this.
+  storageSize(): {databaseBytes: number; openCodeRows: number} {
+    const {sql} = this.ctx.storage
+    const tables = sql
+      .exec<{name: string}>("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .toArray()
+      .map(({name}) => name)
+      .filter((name) => name.startsWith('opencode_'))
+    const openCodeRows = tables
+      .map((name) => sql.exec<{rows: number}>(`SELECT count(*) AS rows FROM "${name}"`).one().rows)
+      .reduce((total, rows) => total + rows, 0)
+    return {databaseBytes: sql.databaseSize, openCodeRows}
   }
 }

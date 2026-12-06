@@ -40,8 +40,8 @@ const ANSWER = 'ready'
 const MODEL_DELAY_MS = 1_000
 const USAGE = {prompt_tokens: 1200, completion_tokens: 8, total_tokens: 1208, cost: 0.0001}
 
-// A new directory for the Durable Object storage of each run. A session that
-// an earlier run left open would continue in this run and call the model again.
+// A new directory for the Durable Object storage of each run, so that each run
+// starts with an empty database.
 const STATE_DIR = mkdtempSync(join(tmpdir(), 'harness-opencode-smoke-'))
 
 interface ModelCall {

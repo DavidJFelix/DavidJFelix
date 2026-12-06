@@ -9,20 +9,13 @@ const input = fs
 const passportsWithCorrectFields = input
   .map((passport) => _.fromPairs(passport.map((entry) => entry.split(':'))))
   .filter((passport) =>
-    _.every(
-      ['byr', 'iyr', 'eyr', 'hgt', 'hcl', 'ecl', 'pid'],
-      _.partial(_.has, passport),
-    ),
+    _.every(['byr', 'iyr', 'eyr', 'hgt', 'hcl', 'ecl', 'pid'], (field) => _.has(passport, field)),
   )
 
 // Part 1
 console.log(passportsWithCorrectFields.length)
 
-function isValidNumberInRange(
-  subject: string,
-  min: number,
-  max: number,
-): boolean {
+function isValidNumberInRange(subject: string, min: number, max: number): boolean {
   const maybeNum = Number(subject)
   if (isNaN(maybeNum)) {
     return false
@@ -32,10 +25,10 @@ function isValidNumberInRange(
 }
 
 const validPassports = passportsWithCorrectFields
-  .filter(({ byr }) => isValidNumberInRange(byr, 1920, 2002))
-  .filter(({ iyr }) => isValidNumberInRange(iyr, 2010, 2020))
-  .filter(({ eyr }) => isValidNumberInRange(eyr, 2020, 2030))
-  .filter(({ hgt }) => {
+  .filter(({byr}) => isValidNumberInRange(byr, 1920, 2002))
+  .filter(({iyr}) => isValidNumberInRange(iyr, 2010, 2020))
+  .filter(({eyr}) => isValidNumberInRange(eyr, 2020, 2030))
+  .filter(({hgt}) => {
     if (hgt.endsWith('cm')) {
       return isValidNumberInRange(hgt.slice(0, -2), 150, 193)
     } else if (hgt.endsWith('in')) {
@@ -44,11 +37,9 @@ const validPassports = passportsWithCorrectFields
       return false
     }
   })
-  .filter(({ hcl }) => hcl.match(/^#[0-9a-f]{6}$/))
-  .filter(({ ecl }) =>
-    _.includes(['amb', 'blu', 'brn', 'gry', 'grn', 'hzl', 'oth'], ecl),
-  )
-  .filter(({ pid }) => pid.match(/^[0-9]{9}$/))
+  .filter(({hcl}) => hcl.match(/^#[0-9a-f]{6}$/))
+  .filter(({ecl}) => _.includes(['amb', 'blu', 'brn', 'gry', 'grn', 'hzl', 'oth'], ecl))
+  .filter(({pid}) => pid.match(/^[0-9]{9}$/))
 
 // Part 2
 console.log(validPassports.length)

@@ -1,35 +1,50 @@
-import {cleanup, renderHook, waitFor} from '@testing-library/react'
+import {act, cleanup, renderHook, waitFor} from '@testing-library/react'
 import {HttpResponse, http} from 'msw'
 import {setupServer} from 'msw/node'
-import {expect, onTestFinished, test} from 'vitest'
+import {expect, type Mock, onTestFinished, test, vi} from 'vitest'
 
-import {SEARCH_PAGE_SIZE} from '@/diffs/lib/github-pull-request-search'
-import type {PullRequestGroup, PullRequestSummary} from '@/diffs/lib/github-pull-requests'
+import {FOCUS_RELOAD_GAP_MS, type InboxItemsState, useInboxItems} from './use-inbox-items'
 
-import {type InboxItemsState, useInboxItems} from './use-inbox-items'
-
-const ENDPOINT = '/api/diffs/pull-requests'
+const ENDPOINT = '/api/inbox'
 
 const server = setupServer()
 server.listen({onUnhandledFrame: 'error'})
 
-function serveGroups(groups: PullRequestGroup[]): void {
-  server.use(http.get(ENDPOINT, () => HttpResponse.json({groups})))
+type Respond = () => Response | Promise<Response>
+
+// Answers each request to the endpoint with the next response in line, so a test gives exactly the
+// requests that it expects. A request after the last response is an unhandled request.
+function serveInbox(...responses: Respond[]): Mock<Respond> {
+  const respond = vi.fn<Respond>()
+  for (const response of responses) {
+    respond.mockImplementationOnce(response)
+  }
+  server.use(http.get(ENDPOINT, () => respond()))
   onTestFinished(() => {
     server.resetHandlers()
   })
+  return respond
 }
 
-function pullRequest(number: number, fields: Partial<PullRequestSummary> = {}): PullRequestSummary {
-  return {owner: 'acme', repo: 'web', number, title: `Change ${number}`, draft: false, ...fields}
+function itemJson(fields: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    owner: 'acme',
+    repo: 'web',
+    number: 1,
+    title: 'Change 1',
+    draft: false,
+    assigneeLogins: [],
+    reasons: ['assigned'],
+    ...fields,
+  }
 }
 
-function group(
-  kind: PullRequestGroup['kind'],
-  pullRequests: PullRequestSummary[],
-  fields: Partial<PullRequestGroup> = {},
-): PullRequestGroup {
-  return {kind, pullRequests, totalCount: pullRequests.length, ...fields}
+function inboxBody(items: unknown[], isTruncated = false): Response {
+  return HttpResponse.json({items, isTruncated})
+}
+
+function titled(...itemTitles: string[]): Response {
+  return inboxBody(itemTitles.map((title, index) => itemJson({number: index + 1, title})))
 }
 
 async function loadInbox(): Promise<InboxItemsState> {
@@ -41,44 +56,61 @@ async function loadInbox(): Promise<InboxItemsState> {
   return result.current
 }
 
-test('a pull request in two groups is one item with both reasons, most direct first', async () => {
-  serveGroups([
-    group('member', [pullRequest(1)]),
-    group('assigned', [pullRequest(1, {owner: 'ACME'})]),
-  ])
-
-  const {items} = await loadInbox()
-
-  expect(items).toHaveLength(1)
-  expect(items[0]?.reasons).toEqual(['assigned', 'member'])
-})
-
-test('each group kind becomes the reason of the same name', async () => {
-  serveGroups([
-    group('assigned', [pullRequest(1)]),
-    group('owned', [pullRequest(2)]),
-    group('member', [pullRequest(3)]),
-    group('watched', [pullRequest(4)]),
-  ])
-
-  const {items} = await loadInbox()
-
-  expect(items.map(({number, reasons}) => ({number, reasons}))).toEqual([
-    {number: 1, reasons: ['assigned']},
-    {number: 2, reasons: ['owned']},
-    {number: 3, reasons: ['member']},
-    {number: 4, reasons: ['watched']},
-  ])
-})
-
-test('an item keeps the fields of its pull request and has no assignees yet', async () => {
-  const summary = pullRequest(7, {
-    author: 'maintainer',
-    draft: true,
-    title: 'Add the inbox',
-    updatedAt: '2026-11-18T10:00:00Z',
+async function mountLoaded() {
+  const hook = renderHook(() => useInboxItems(true))
+  onTestFinished(cleanup)
+  await waitFor(() => {
+    expect(hook.result.current.status).toBe('loaded')
   })
-  serveGroups([group('owned', [summary])])
+  return hook
+}
+
+// Puts the clock under test control, so that a test can move it past the focus reload gap without
+// fake timers, which waitFor and msw need.
+function controlClock(): {advance: (milliseconds: number) => void} {
+  let now = Date.now()
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  return {
+    advance: (milliseconds) => {
+      now += milliseconds
+    },
+  }
+}
+
+function refocusWindow(): void {
+  act(() => {
+    window.dispatchEvent(new Event('focus'))
+  })
+}
+
+// Lets a response that is on its way finish, for a test that expects no change, which waitFor
+// alone cannot wait for.
+async function settle(): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0)
+    })
+  })
+}
+
+function titles(state: InboxItemsState): string[] {
+  return state.items.map((item) => item.title)
+}
+
+test('an item keeps the fields of the endpoint, and its time becomes a date', async () => {
+  serveInbox(() =>
+    inboxBody([
+      itemJson({
+        number: 7,
+        title: 'Add the inbox',
+        authorLogin: 'maintainer',
+        updatedAt: '2026-11-18T10:00:00.000Z',
+        draft: true,
+        assigneeLogins: ['carol', 'dave'],
+        reasons: ['review-requested', 'assigned', 'member'],
+      }),
+    ]),
+  )
 
   const {items} = await loadInbox()
 
@@ -89,66 +121,199 @@ test('an item keeps the fields of its pull request and has no assignees yet', as
       number: 7,
       title: 'Add the inbox',
       authorLogin: 'maintainer',
-      updatedAt: new Date('2026-11-18T10:00:00Z'),
+      updatedAt: new Date('2026-11-18T10:00:00.000Z'),
       draft: true,
-      assigneeLogins: [],
-      reasons: ['owned'],
+      assigneeLogins: ['carol', 'dave'],
+      reasons: ['review-requested', 'assigned', 'member'],
     },
   ])
 })
 
-test('items are in the order of their last update, newest first, and an item with no time last', async () => {
-  serveGroups([
-    group('assigned', [pullRequest(1, {updatedAt: '2026-11-01T00:00:00Z'}), pullRequest(2)]),
-    group('watched', [pullRequest(3, {updatedAt: '2026-11-18T00:00:00Z'})]),
-    group('owned', [pullRequest(4, {updatedAt: '2026-11-10T00:00:00Z'})]),
-  ])
+test('the items keep the order of the endpoint', async () => {
+  serveInbox(() => titled('newest', 'older', 'oldest'))
 
-  const {items} = await loadInbox()
+  const inbox = await loadInbox()
 
-  expect(items.map(({number}) => number)).toEqual([3, 4, 1, 2])
+  expect(titles(inbox)).toEqual(['newest', 'older', 'oldest'])
 })
 
 test.each([
-  {name: 'every group is complete', fields: {}, truncated: false},
-  {name: 'a group is truncated', fields: {truncated: true}, truncated: true},
-  {
-    name: 'GitHub counts more than one search page',
-    fields: {totalCount: SEARCH_PAGE_SIZE + 1},
-    truncated: true,
-  },
-  {
-    name: 'GitHub counts one full search page',
-    fields: {totalCount: SEARCH_PAGE_SIZE},
-    truncated: false,
-  },
-  {
-    name: 'a group counts a pull request of an earlier group',
-    fields: {totalCount: 2},
-    truncated: false,
-  },
-])('the list is truncated when $name: $truncated', async ({fields, truncated}) => {
-  serveGroups([group('assigned', [pullRequest(1)]), group('watched', [pullRequest(2)], fields)])
+  {name: 'is not an object', value: 'item'},
+  {name: 'has no owner', value: itemJson({owner: undefined})},
+  {name: 'has a number that is text', value: itemJson({number: '1'})},
+  {name: 'has no title', value: itemJson({title: undefined})},
+  {name: 'has no draft flag', value: itemJson({draft: undefined})},
+  {name: 'has no assignee list', value: itemJson({assigneeLogins: undefined})},
+  {name: 'has an assignee that is not a login', value: itemJson({assigneeLogins: [{}]})},
+  {name: 'has no reasons', value: itemJson({reasons: []})},
+  {name: 'has only reasons that the client does not know', value: itemJson({reasons: ['other']})},
+])('an item that $name is dropped, and the other items stay', async ({value}) => {
+  serveInbox(() => inboxBody([value, itemJson({title: 'kept'})]))
 
   const inbox = await loadInbox()
 
-  expect(inbox.isTruncated).toBe(truncated)
+  expect(inbox.status).toBe('loaded')
+  expect(titles(inbox)).toEqual(['kept'])
 })
 
-test('a rejected sign-in has no items', async () => {
-  server.use(http.get(ENDPOINT, () => HttpResponse.json({}, {status: 401})))
-  onTestFinished(() => {
-    server.resetHandlers()
-  })
+test('an item drops a reason that the client does not know, and gives its reasons in order', async () => {
+  serveInbox(() => inboxBody([itemJson({reasons: ['watched', 'other', 'review-requested']})]))
+
+  const {items} = await loadInbox()
+
+  expect(items[0]?.reasons).toEqual(['review-requested', 'watched'])
+})
+
+test('an item with an empty author and a time that is not a date has neither', async () => {
+  serveInbox(() => inboxBody([itemJson({authorLogin: '', updatedAt: 'yesterday'})]))
+
+  const {items} = await loadInbox()
+
+  expect(items[0]?.authorLogin).toBeUndefined()
+  expect(items[0]?.updatedAt).toBeUndefined()
+})
+
+test.each([
+  {name: 'true', body: {items: [], isTruncated: true}, isTruncated: true},
+  {name: 'false', body: {items: [], isTruncated: false}, isTruncated: false},
+  {name: 'missing', body: {items: []}, isTruncated: false},
+])('isTruncated is $isTruncated when the endpoint says $name', async ({body, isTruncated}) => {
+  serveInbox(() => HttpResponse.json(body))
 
   const inbox = await loadInbox()
 
-  expect(inbox).toEqual({status: 'sign-in-again', items: [], isTruncated: false})
+  expect(inbox).toEqual({status: 'loaded', items: [], isTruncated})
 })
 
-test('a disabled inbox stays idle', () => {
+test.each<{name: string; respond: Respond; status: InboxItemsState['status']}>([
+  {
+    name: 'a 401 answer',
+    respond: () => HttpResponse.json({reason: 'sign-in-again'}, {status: 401}),
+    status: 'sign-in-again',
+  },
+  {name: 'a 429 answer', respond: () => HttpResponse.json({}, {status: 429}), status: 'error'},
+  {name: 'a 502 answer', respond: () => HttpResponse.json({}, {status: 502}), status: 'error'},
+  {name: 'a body with no item list', respond: () => HttpResponse.json({}), status: 'error'},
+  {name: 'a body that is not JSON', respond: () => HttpResponse.text('<html>'), status: 'error'},
+  {name: 'a failed request', respond: () => HttpResponse.error(), status: 'error'},
+])('$name gives the status $status and no items', async ({respond, status}) => {
+  serveInbox(respond)
+
+  const inbox = await loadInbox()
+
+  expect(inbox).toEqual({status, items: [], isTruncated: false})
+})
+
+test('a disabled inbox stays idle and sends no request', async () => {
+  const respond = serveInbox()
+
   const {result} = renderHook(() => useInboxItems(false))
   onTestFinished(cleanup)
 
+  await settle()
   expect(result.current).toEqual({status: 'idle', items: [], isTruncated: false})
+  expect(respond).not.toHaveBeenCalled()
+})
+
+test('the first load shows the loading status', async () => {
+  serveInbox(() => new Promise(() => {}))
+
+  const {result} = renderHook(() => useInboxItems(true))
+  onTestFinished(cleanup)
+
+  await waitFor(() => {
+    expect(result.current).toEqual({status: 'loading', items: [], isTruncated: false})
+  })
+})
+
+test('a focus before the reload gap ends sends no request', async () => {
+  const clock = controlClock()
+  const respond = serveInbox(() => titled('first'))
+  await mountLoaded()
+
+  clock.advance(FOCUS_RELOAD_GAP_MS - 1)
+  refocusWindow()
+
+  await settle()
+  expect(respond).toHaveBeenCalledTimes(1)
+})
+
+test('a focus after the reload gap loads the list again', async () => {
+  const clock = controlClock()
+  const respond = serveInbox(
+    () => titled('first'),
+    () => titled('second'),
+  )
+  const {result} = await mountLoaded()
+
+  clock.advance(FOCUS_RELOAD_GAP_MS)
+  refocusWindow()
+
+  await waitFor(() => {
+    expect(titles(result.current)).toEqual(['second'])
+  })
+  expect(respond).toHaveBeenCalledTimes(2)
+})
+
+test('during a reload the loaded list stays', async () => {
+  const clock = controlClock()
+  let finishReload!: (response: Response) => void
+  const reload = new Promise<Response>((resolve) => {
+    finishReload = resolve
+  })
+  const respond = serveInbox(
+    () => titled('first'),
+    () => reload,
+  )
+  const {result} = await mountLoaded()
+
+  clock.advance(FOCUS_RELOAD_GAP_MS)
+  refocusWindow()
+
+  await waitFor(() => {
+    expect(respond).toHaveBeenCalledTimes(2)
+  })
+  expect(result.current.status).toBe('loaded')
+  expect(titles(result.current)).toEqual(['first'])
+
+  finishReload(titled('second'))
+  await waitFor(() => {
+    expect(titles(result.current)).toEqual(['second'])
+  })
+})
+
+test('a failed reload keeps the loaded list', async () => {
+  const clock = controlClock()
+  const respond = serveInbox(
+    () => titled('first'),
+    () => HttpResponse.json({}, {status: 502}),
+  )
+  const {result} = await mountLoaded()
+
+  clock.advance(FOCUS_RELOAD_GAP_MS)
+  refocusWindow()
+
+  await waitFor(() => {
+    expect(respond).toHaveBeenCalledTimes(2)
+  })
+  await settle()
+  expect(result.current.status).toBe('loaded')
+  expect(titles(result.current)).toEqual(['first'])
+})
+
+test('a focus during a reload does not start another request', async () => {
+  const clock = controlClock()
+  const respond = serveInbox(
+    () => titled('first'),
+    () => new Promise(() => {}),
+  )
+  await mountLoaded()
+
+  clock.advance(FOCUS_RELOAD_GAP_MS)
+  refocusWindow()
+  clock.advance(FOCUS_RELOAD_GAP_MS)
+  refocusWindow()
+
+  await settle()
+  expect(respond).toHaveBeenCalledTimes(2)
 })

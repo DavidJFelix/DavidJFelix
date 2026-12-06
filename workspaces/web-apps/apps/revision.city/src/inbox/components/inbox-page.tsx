@@ -202,8 +202,8 @@ function InboxContent({session, inbox, now, filtersStore}: InboxContentProps) {
     return (
       <Panel title="No open pull requests">
         <p className={panelTextClass}>
-          Right now no pull request is assigned to you or open in your repositories, your
-          organizations or the repositories you watch.
+          Right now no pull request waits for your review, is assigned to you, or is open in your
+          repositories, your organizations or the repositories you watch.
         </p>
         <Button asChild variant="outline" size="sm" className={panelActionClass}>
           <Link to="/diffs">Open a diff URL</Link>
@@ -296,8 +296,8 @@ function SignedOutPanel() {
   return (
     <Panel title="Sign in to see your inbox">
       <p className={panelTextClass}>
-        The inbox lists the open pull requests that are assigned to you or that are in your
-        repositories, your organizations and the repositories you watch.
+        The inbox lists the open pull requests that wait for your review, that are assigned to you,
+        or that are in your repositories, your organizations and the repositories you watch.
       </p>
       <Button type="button" size="sm" className={panelActionClass} onClick={navigateToLogin}>
         <IconBrandGithub className={css({w: '3.5', h: '3.5', mr: '1.5'})} />

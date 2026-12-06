@@ -221,6 +221,31 @@ test('decideOutcome keeps findings on the same line of different files', () => {
   expect(outcome.reported).toHaveLength(2)
 })
 
+test.each([
+  {name: 'a placeholder title', title: '...', body: 'Details'},
+  {name: 'a placeholder body', title: 'Problem', body: '…'},
+  {name: 'an empty title', title: '', body: 'Details'},
+])('a finding with $name is malformed', ({title, body}) => {
+  const parsed = modelFindingSchema.safeParse({severity: 'high', title, body, label: 1})
+
+  expect(parsed.success).toBe(false)
+})
+
+test.each([
+  {name: 'dots', suggestion: '...'},
+  {name: 'blank lines', suggestion: '\n  \n'},
+])('anchorFindings drops a suggestion of $name and keeps the finding', ({suggestion}) => {
+  const [anchored] = anchorFindings({
+    reviewerId: 'correctness',
+    chunk,
+    rendered,
+    findings: [modelFinding({label: 2, suggestion})],
+  })
+
+  expect(anchored).toMatchObject({title: 'Problem', endLine: 21})
+  expect(anchored).not.toHaveProperty('suggestion')
+})
+
 test('anchorFindings keeps an empty suggestion, which deletes the flagged lines', () => {
   const [anchored] = anchorFindings({
     reviewerId: 'correctness',

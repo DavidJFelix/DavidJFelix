@@ -134,12 +134,12 @@ test.each([
   {
     tools: 'without tools',
     headSnapshot: undefined,
-    expectedKey: 'd7a4af2549ccbc56683fb66337933a095aaa3f0081dfcab7aacb69f7cf08d948',
+    expectedKey: 'ff18dd430ea9f9fb09487864a150506220204a20e96de24f500eb1d8e0cb5f82',
   },
   {
     tools: 'with tools',
     headSnapshot: createSnapshot({'a.ts': 'a'}),
-    expectedKey: 'de11176f692c188f88a6c6a63128c019c37a56a061743a1e67da9664022d05ae',
+    expectedKey: '18ddcc8fd5a3e6d42936105176926694e8f3c1d9f023a2660bcd12b49f273c15',
   },
 ])(
   'reviewPullRequest keeps the key of a saved chunk review $tools',
@@ -337,7 +337,7 @@ test('reviewPullRequest reads the answer after other JSON that the model quotes'
 test('reviewPullRequest checks the valid findings of an answer with a malformed one', async () => {
   const store = createMemoryChunkReviewStore()
   const chat = answering(
-    '{"findings": [{"severity": "high", "title": "Bug", "body": "Breaks", "checked": true, "label": 2}, {"severity": "high", "title": "", "body": "No title", "label": 0}], "confirmed": true, "proof": "Line 2 adds it."}',
+    '{"findings": [{"severity": "high", "title": "Bug", "body": "Breaks", "checked": true, "label": 2}, {"severity": "high", "title": "", "body": "No title", "label": 0}], "confirmed": true, "proof": "a.ts line 2 adds it."}',
   )
   const options = {
     files: files(5),
@@ -355,6 +355,33 @@ test('reviewPullRequest checks the valid findings of an answer with a malformed 
     {path: 'a.ts', reviewerId: 'security', error: 'Malformed findings in the answer: 1'},
   ])
   chat.mockClear()
+  await reviewPullRequest({...options, askModel: createToolLoop({chat})})
+  expect(chat).toHaveBeenCalledTimes(2)
+})
+
+// Seen on pull request 910: the model copied the placeholders of the answer
+// shape into a finding and its check.
+test('reviewPullRequest reports and does not save a chunk review whose finding is a placeholder', async () => {
+  const store = createMemoryChunkReviewStore()
+  const chat = answering(
+    '{"findings": [{"severity": "high", "title": "...", "body": "...", "checked": true, "label": 2, "suggestion": "..."}], "confirmed": true, "proof": "..."}',
+  )
+  const options = {
+    files: files(5),
+    model: 'vendor/model',
+    description: DESCRIPTION,
+    scope: 'test',
+    store,
+    reviewers: REVIEWERS.slice(0, 1),
+  }
+
+  const review = await reviewPullRequest({...options, askModel: createToolLoop({chat})})
+
+  expect(chat).toHaveBeenCalledTimes(1)
+  expect(review.findings).toEqual([])
+  expect(review.failures).toEqual([
+    {path: 'a.ts', reviewerId: 'security', error: 'Malformed findings in the answer: 1'},
+  ])
   await reviewPullRequest({...options, askModel: createToolLoop({chat})})
   expect(chat).toHaveBeenCalledTimes(2)
 })

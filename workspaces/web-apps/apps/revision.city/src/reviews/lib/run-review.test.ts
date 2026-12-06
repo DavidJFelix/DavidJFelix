@@ -150,7 +150,7 @@ const COST_LINES = [
 // The same answer serves the chunk review and the check of each finding.
 const answering = (findings: object[]) =>
   vi.fn<Chat>(async () => ({
-    content: JSON.stringify({findings, confirmed: true, proof: 'Line 2 adds it.'}),
+    content: JSON.stringify({findings, confirmed: true, proof: 'a.ts line 2 adds it.'}),
     toolCalls: [],
     usage,
   }))

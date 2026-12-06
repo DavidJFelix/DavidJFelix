@@ -127,6 +127,7 @@ export async function reviewChunk({
   const verified = await verifyFindings({
     findings: answer.findings.filter((finding) => isInChunk({chunk, rendered, finding})),
     prompt,
+    chunkPath: chunk.path,
     askModel,
     model,
     tools,

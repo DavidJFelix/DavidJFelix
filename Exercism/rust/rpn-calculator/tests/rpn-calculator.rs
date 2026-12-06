@@ -1,79 +1,85 @@
-use rpn_calculator::*;
+use std::num::ParseIntError;
 
-fn calculator_input(s: &str) -> Vec<CalculatorInput> {
-    s.split_whitespace()
-        .map(|s| match s {
-            "+" => CalculatorInput::Add,
-            "-" => CalculatorInput::Subtract,
-            "*" => CalculatorInput::Multiply,
-            "/" => CalculatorInput::Divide,
-            n => CalculatorInput::Value(n.parse().unwrap()),
+use rpn_calculator::{CalculatorInput, evaluate};
+
+fn calculator_input(expression: &str) -> Result<Vec<CalculatorInput>, ParseIntError> {
+    expression
+        .split_whitespace()
+        .map(|token| match token {
+            "+" => Ok(CalculatorInput::Add),
+            "-" => Ok(CalculatorInput::Subtract),
+            "*" => Ok(CalculatorInput::Multiply),
+            "/" => Ok(CalculatorInput::Divide),
+            number => number.parse().map(CalculatorInput::Value),
         })
         .collect()
 }
 
-#[test]
-fn test_empty_input_returns_none() {
-    let input = calculator_input("");
-    assert_eq!(evaluate(&input), None);
+fn evaluate_expression(expression: &str) -> Result<Option<i32>, ParseIntError> {
+    calculator_input(expression).map(|input| evaluate(&input))
 }
 
 #[test]
-fn test_simple_value() {
-    let input = calculator_input("10");
-    assert_eq!(evaluate(&input), Some(10));
+fn empty_input_returns_none() {
+    assert_eq!(evaluate_expression(""), Ok(None));
 }
 
 #[test]
-fn test_simple_addition() {
-    let input = calculator_input("2 2 +");
-    assert_eq!(evaluate(&input), Some(4));
+fn simple_value() {
+    assert_eq!(evaluate_expression("10"), Ok(Some(10)));
 }
 
 #[test]
-fn test_simple_subtraction() {
-    let input = calculator_input("7 11 -");
-    assert_eq!(evaluate(&input), Some(-4));
+fn simple_addition() {
+    assert_eq!(evaluate_expression("2 2 +"), Ok(Some(4)));
 }
 
 #[test]
-fn test_simple_multiplication() {
-    let input = calculator_input("6 9 *");
-    assert_eq!(evaluate(&input), Some(54));
+fn simple_subtraction() {
+    assert_eq!(evaluate_expression("7 11 -"), Ok(Some(-4)));
 }
 
 #[test]
-fn test_simple_division() {
-    let input = calculator_input("57 19 /");
-    assert_eq!(evaluate(&input), Some(3));
+fn simple_multiplication() {
+    assert_eq!(evaluate_expression("6 9 *"), Ok(Some(54)));
 }
 
 #[test]
-fn test_complex_operation() {
-    let input = calculator_input("4 8 + 7 5 - /");
-    assert_eq!(evaluate(&input), Some(6));
+fn simple_division() {
+    assert_eq!(evaluate_expression("57 19 /"), Ok(Some(3)));
 }
 
 #[test]
-fn test_too_few_operands_returns_none() {
-    let input = calculator_input("2 +");
-    assert_eq!(evaluate(&input), None);
+fn complex_operation() {
+    assert_eq!(evaluate_expression("4 8 + 7 5 - /"), Ok(Some(6)));
 }
 
 #[test]
-fn test_too_many_operands_returns_none() {
-    let input = calculator_input("2 2");
-    assert_eq!(evaluate(&input), None);
+fn too_few_operands_returns_none() {
+    assert_eq!(evaluate_expression("2 +"), Ok(None));
 }
 
 #[test]
-fn test_zero_operands_returns_none() {
-    let input = calculator_input("+");
-    assert_eq!(evaluate(&input), None);
+fn too_many_operands_returns_none() {
+    assert_eq!(evaluate_expression("2 2"), Ok(None));
 }
 
 #[test]
-fn test_intermediate_error_returns_none() {
-    let input = calculator_input("+ 2 2 *");
-    assert_eq!(evaluate(&input), None);
+fn zero_operands_returns_none() {
+    assert_eq!(evaluate_expression("+"), Ok(None));
+}
+
+#[test]
+fn intermediate_error_returns_none() {
+    assert_eq!(evaluate_expression("+ 2 2 *"), Ok(None));
+}
+
+#[test]
+fn division_by_zero_returns_none() {
+    assert_eq!(evaluate_expression("1 0 /"), Ok(None));
+}
+
+#[test]
+fn overflow_returns_none() {
+    assert_eq!(evaluate_expression("2147483647 1 +"), Ok(None));
 }

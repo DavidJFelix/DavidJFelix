@@ -1,38 +1,28 @@
+use std::{error::Error, fs};
+
 use itertools::Itertools;
-use std::fs::File;
-use std::io::{BufRead, BufReader};
 
-fn main() {
-    let file = File::open("./input.txt").expect("File could not be opened.");
-    let reader = BufReader::new(file);
+const INPUT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/input.txt");
+const TARGET_SUM: u64 = 2020;
 
-    let expenses: Vec<u64> = reader
+fn main() -> Result<(), Box<dyn Error>> {
+    let input = fs::read_to_string(INPUT_PATH)?;
+    let expenses = input
         .lines()
-        .map(|line| line.unwrap())
-        .map(|line| line.parse::<u64>())
-        .map(|expense| expense.unwrap())
-        .collect();
-
-    let pair_product = find_expense_combination(expenses.clone(), 2020, 2)
-        .iter()
-        .product::<u64>();
-    println!("{}", pair_product);
-    let trio_product = find_expense_combination(expenses.clone(), 2020, 3)
-        .iter()
-        .product::<u64>();
-    println!("{}", trio_product);
+        .map(str::parse)
+        .collect::<Result<Vec<u64>, _>>()?;
+    for count in [2, 3] {
+        let combination = find_expense_combination(&expenses, TARGET_SUM, count)
+            .ok_or("no expenses sum to the target")?;
+        println!("{}", combination.iter().product::<u64>());
+    }
+    Ok(())
 }
 
-fn find_expense_combination(expenses: Vec<u64>, target_sum: u64, count: usize) -> Vec<u64> {
-    let combos: Vec<Vec<u64>> = expenses
+fn find_expense_combination(expenses: &[u64], target_sum: u64, count: usize) -> Option<Vec<u64>> {
+    expenses
         .iter()
+        .copied()
         .combinations(count)
-        .map(|combo| combo.iter().map(|&&it| it.clone()).collect())
-        .collect();
-    let combo: Vec<u64> = combos
-        .iter()
-        .find(|combo| combo.iter().sum::<u64>() == target_sum)
-        .unwrap()
-        .to_vec();
-    return combo;
+        .find(|combination| combination.iter().sum::<u64>() == target_sum)
 }

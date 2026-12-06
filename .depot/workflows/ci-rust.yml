@@ -1,0 +1,117 @@
+name: CI rust
+# Gates for the root Cargo workspace, which holds every Rust crate. Clippy
+# runs without `-D warnings`. The root Cargo.toml denies each lint that it
+# enforces. A lint at warn is advisory: it does not fail the job, and
+# bin/lint-rust.ts shows it as a warning annotation on the PR's changed files.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**/*.rs'
+      - '**/Cargo.toml'
+      - 'Cargo.lock'
+      - 'clippy.toml'
+      - 'rust-toolchain.toml'
+      - 'bin/check-rust-lints.ts'
+      - 'bin/lint-rust.ts'
+      - '.config/mise.toml'
+      - '.config/mise.lock'
+      - 'package.json'
+      - 'bun.lock'
+      - '.depot/workflows/ci-rust.yml'
+  pull_request:
+    paths:
+      - '**/*.rs'
+      - '**/Cargo.toml'
+      - 'Cargo.lock'
+      - 'clippy.toml'
+      - 'rust-toolchain.toml'
+      - 'bin/check-rust-lints.ts'
+      - 'bin/lint-rust.ts'
+      - '.config/mise.toml'
+      - '.config/mise.lock'
+      - 'package.json'
+      - 'bun.lock'
+      - '.depot/workflows/ci-rust.yml'
+env:
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+jobs:
+  format:
+    name: rustfmt (every crate)
+    runs-on: depot-ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: mise
+        uses: ./.depot/actions/setup-mise
+      # With no argument, rustup installs the toolchain and the components
+      # that rust-toolchain.toml pins.
+      - name: rustup
+        run: rustup toolchain install
+      - name: cargo fmt
+        run: mise run format:rust
+
+  lint-policy:
+    name: lint policy (no inline overrides, every crate inherits the lints)
+    runs-on: depot-ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: mise
+        uses: ./.depot/actions/setup-mise
+      # With no argument, rustup installs the toolchain and the components
+      # that rust-toolchain.toml pins.
+      - name: rustup
+        run: rustup toolchain install
+      - name: check-rust-lints
+        run: mise run check:rust-lints
+
+  clippy:
+    name: clippy (every crate)
+    runs-on: depot-ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: mise
+        uses: ./.depot/actions/setup-mise
+      # With no argument, rustup installs the toolchain and the components
+      # that rust-toolchain.toml pins.
+      - name: rustup
+        run: rustup toolchain install
+      - name: cargo clippy
+        run: mise run lint:rust
+
+  test:
+    name: cargo test (every crate)
+    runs-on: depot-ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: mise
+        uses: ./.depot/actions/setup-mise
+      # With no argument, rustup installs the toolchain and the components
+      # that rust-toolchain.toml pins.
+      - name: rustup
+        run: rustup toolchain install
+      - name: cargo test
+        run: mise run test:rust

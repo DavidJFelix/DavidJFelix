@@ -78,10 +78,92 @@ dependencies = [
 ]
 
 [[package]]
+name = "davidjfelix-aoc2019-day1"
+version = "0.0.1"
+
+[[package]]
+name = "davidjfelix-aoc2019-day2"
+version = "0.1.0"
+
+[[package]]
+name = "davidjfelix-aoc2020-day1"
+version = "0.1.0"
+dependencies = [
+ "itertools",
+]
+
+[[package]]
 name = "davidjfelix-aoc2022-day1"
 version = "0.1.0"
 dependencies = [
  "itertools",
+]
+
+[[package]]
+name = "davidjfelix-aoc2022-day10"
+version = "0.1.0"
+dependencies = [
+ "color-eyre",
+]
+
+[[package]]
+name = "davidjfelix-aoc2022-day11"
+version = "0.1.0"
+dependencies = [
+ "color-eyre",
+ "maplit",
+ "nom",
+ "test-case",
+]
+
+[[package]]
+name = "davidjfelix-aoc2022-day2"
+version = "0.1.0"
+
+[[package]]
+name = "davidjfelix-aoc2022-day3"
+version = "0.1.0"
+dependencies = [
+ "itertools",
+]
+
+[[package]]
+name = "davidjfelix-aoc2022-day4"
+version = "0.1.0"
+
+[[package]]
+name = "davidjfelix-aoc2022-day5"
+version = "0.1.0"
+
+[[package]]
+name = "davidjfelix-aoc2022-day6"
+version = "0.1.0"
+dependencies = [
+ "itertools",
+]
+
+[[package]]
+name = "davidjfelix-aoc2022-day7"
+version = "0.1.0"
+dependencies = [
+ "camino",
+ "color-eyre",
+ "id_tree",
+ "nom",
+]
+
+[[package]]
+name = "davidjfelix-aoc2022-day8"
+version = "0.1.0"
+dependencies = [
+ "color-eyre",
+]
+
+[[package]]
+name = "davidjfelix-aoc2022-day9"
+version = "0.1.0"
+dependencies = [
+ "color-eyre",
 ]
 
 [[package]]
@@ -133,78 +215,6 @@ name = "davidjfelix-aoc2026-day9"
 version = "0.1.0"
 
 [[package]]
-name = "day10"
-version = "0.1.0"
-dependencies = [
- "color-eyre",
- "itertools",
-]
-
-[[package]]
-name = "day11"
-version = "0.1.0"
-dependencies = [
- "color-eyre",
- "maplit",
- "nom",
- "test-case",
-]
-
-[[package]]
-name = "day2"
-version = "0.1.0"
-
-[[package]]
-name = "day3"
-version = "0.1.0"
-dependencies = [
- "itertools",
-]
-
-[[package]]
-name = "day4"
-version = "0.1.0"
-
-[[package]]
-name = "day5"
-version = "0.1.0"
-dependencies = [
- "itertools",
-]
-
-[[package]]
-name = "day6"
-version = "0.1.0"
-dependencies = [
- "itertools",
-]
-
-[[package]]
-name = "day7"
-version = "0.1.0"
-dependencies = [
- "camino",
- "color-eyre",
- "id_tree",
- "nom",
-]
-
-[[package]]
-name = "day8"
-version = "0.1.0"
-dependencies = [
- "color-eyre",
-]
-
-[[package]]
-name = "day9"
-version = "0.1.0"
-dependencies = [
- "color-eyre",
- "nom",
-]
-
-[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -228,6 +238,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1033caf0b349c518623b5396bfb2cf0bddf44f0306d543a250e5743297aafd10"
 
 [[package]]
+name = "health-statistics"
+version = "0.1.0"
+
+[[package]]
 name = "id_tree"
 version = "1.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -241,6 +255,18 @@ name = "indenter"
 version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "964de6e86d545b246d84badc0fef527924ace5134f30641c203ef52ba83f58d5"
+
+[[package]]
+name = "int-enum"
+version = "1.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "98e2fe9fba0e74e6b4cbc96a06d473ee6f2dd675f4b26ef6391a4973060c7ed1"
+dependencies = [
+ "proc-macro2",
+ "proc-macro2-diagnostics",
+ "quote",
+ "syn",
+]
 
 [[package]]
 name = "itertools"
@@ -262,6 +288,14 @@ name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+
+[[package]]
+name = "low-power-embedded-game"
+version = "0.1.0"
+
+[[package]]
+name = "magazine-cutout"
+version = "0.1.0"
 
 [[package]]
 name = "maplit"
@@ -330,6 +364,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "proc-macro2-diagnostics"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df921e1ef974ebc8dd9effdb0c037a96928ae8cbf871438e02d6fd67204b595e"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
+]
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -339,10 +384,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "resistor-color"
+version = "1.0.0"
+dependencies = [
+ "int-enum",
+]
+
+[[package]]
+name = "role-playing-game"
+version = "0.1.0"
+
+[[package]]
+name = "rpn-calculator"
+version = "0.1.0"
+
+[[package]]
 name = "rustc-demangle"
 version = "0.1.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b74b56ffa8bb2830709a538c2cbcae9aa062db0d2a42563bfb09bdaae44020eb"
+
+[[package]]
+name = "semi-structured-logs"
+version = "0.1.0"
 
 [[package]]
 name = "sharded-slab"
@@ -352,6 +416,10 @@ checksum = "f40ca3c46823713e0d4209592e8d6e826aa57e928f09752619fc696c499637f6"
 dependencies = [
  "lazy_static",
 ]
+
+[[package]]
+name = "short-fibonacci"
+version = "0.1.0"
 
 [[package]]
 name = "snowflake"

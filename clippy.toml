@@ -1,0 +1,26 @@
+# Clippy reads this file from the crate directory or the nearest parent, so it
+# applies to every crate in the repo. It sets how lints behave; lint levels
+# are in the root Cargo.toml.
+
+# The no-panic lints and dbg_macro apply in tests too. A test asserts on the
+# Result or the Option, and does not unwrap it.
+allow-unwrap-in-tests = false
+allow-expect-in-tests = false
+allow-panic-in-tests = false
+allow-indexing-slicing-in-tests = false
+allow-dbg-in-tests = false
+
+# Lint the public API too: the crates are not published, so no caller depends
+# on it.
+avoid-breaking-exported-api = false
+
+# A prelude import (`use some_crate::prelude::*`) is a wildcard import too.
+# Clippy still allows `use super::*` in a test module, so
+# bin/check-rust-lints.ts rejects that one.
+warn-on-all-wildcard-imports = true
+
+allow-mixed-uninlined-format-args = false
+upper-case-acronyms-aggressive = true
+
+# Past three parameters, use a params struct (docs/contributing/code-style.md).
+too-many-arguments-threshold = 3

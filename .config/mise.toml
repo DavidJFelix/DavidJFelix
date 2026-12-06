@@ -104,6 +104,33 @@ description = "Verify agent persona frontmatter and the .claude/agents symlink m
 run = "bun bin/check-agents.ts"
 dir = "{{config_root}}"
 
+# Rust: one Cargo workspace at the repo root holds every crate. rustup reads
+# the toolchain from rust-toolchain.toml, so mise does not manage Rust.
+[tasks."lint:rust"]
+description = "Lint every Rust crate (clippy; in CI each finding is also a PR annotation)"
+run = "bun bin/lint-rust.ts"
+dir = "{{config_root}}"
+
+[tasks."check:rust-lints"]
+description = "Verify no Rust source overrides a lint inline and every crate inherits the workspace lints"
+run = "bun bin/check-rust-lints.ts"
+dir = "{{config_root}}"
+
+[tasks."format:rust"]
+description = "Check formatting of every Rust crate (rustfmt, unmodified)"
+run = "cargo fmt --all --check"
+dir = "{{config_root}}"
+
+[tasks."format:rust:fix"]
+description = "Apply rustfmt to every Rust crate"
+run = "cargo fmt --all"
+dir = "{{config_root}}"
+
+[tasks."test:rust"]
+description = "Run every Rust crate's tests"
+run = "cargo test --workspace --all-features --locked"
+dir = "{{config_root}}"
+
 # Workspace aggregators: turbo runs the web-apps task graph (all apps and
 # packages) with caching; bin/turbo-run.ts feeds repo-root config into the
 # cache key. These are the local "verify everything" commands and the same

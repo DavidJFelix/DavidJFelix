@@ -46,16 +46,9 @@ Have fun!
 
 ## 2. Optional further practice
 
-There is a feature-gated test in this suite.
-Feature gates disable compilation entirely for certain sections of your program.
-They will be covered later.
-For now just know that there is a test which is only built and run when you use a special testing invocation:
-
-```sh
-cargo test --features add-a-variant
-```
-
-This test is meant to show you how to add a variant to your enum.
+This solution adds the `Debug` variant to the enum.
+Exercism gated the `add_a_variant` test behind an `add-a-variant` feature until the variant exists.
+The variant exists now, so the feature is gone and the test runs in a plain `cargo test`.
 
 ## Source
 

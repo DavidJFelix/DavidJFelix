@@ -1,3 +1,4 @@
+#[derive(Debug)]
 pub struct User {
     name: String,
     age: u32,
@@ -5,31 +6,31 @@ pub struct User {
 }
 
 impl User {
-    pub fn new(name: String, age: u32, weight: f32) -> Self {
-        User {
-            name: name,
-            age: age,
-            weight: weight,
-        }
+    #[must_use]
+    pub const fn new(name: String, age: u32, weight: f32) -> Self {
+        Self { name, age, weight }
     }
 
-    pub fn name(&self) -> &str {
+    #[must_use]
+    pub const fn name(&self) -> &str {
         self.name.as_str()
     }
 
-    pub fn age(&self) -> u32 {
+    #[must_use]
+    pub const fn age(&self) -> u32 {
         self.age
     }
 
-    pub fn weight(&self) -> f32 {
+    #[must_use]
+    pub const fn weight(&self) -> f32 {
         self.weight
     }
 
-    pub fn set_age(&mut self, new_age: u32) {
-        self.age = new_age
+    pub const fn set_age(&mut self, new_age: u32) {
+        self.age = new_age;
     }
 
-    pub fn set_weight(&mut self, new_weight: f32) {
-        self.weight = new_weight
+    pub const fn set_weight(&mut self, new_weight: f32) {
+        self.weight = new_weight;
     }
 }

@@ -27,6 +27,7 @@ function Toast({children = '', variant = 'notice', onClose = () => {}}) {
         {children}
       </p>
       <button
+        type="button"
         className={styles.closeButton}
         onClick={onClose}
         aria-label="Dismiss message"

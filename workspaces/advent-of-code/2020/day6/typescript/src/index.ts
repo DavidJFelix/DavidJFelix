@@ -7,7 +7,7 @@ const input = fs
 
 const totalDeclaredItems = input
   .map((group) => group.join(''))
-  .map((group) => Array.from(new Set(group)).length)
+  .map((group) => new Set(group).size)
   .reduce((a, b) => a + b)
 
 // Part 1
@@ -18,9 +18,7 @@ const totalGroupDeclaredItems = input
     (group) =>
       group
         .map((person) => person.split(''))
-        .reduce((previous, current) =>
-          previous.filter((it) => current.includes(it)),
-        ).length,
+        .reduce((previous, current) => previous.filter((it) => current.includes(it))).length,
   )
   .reduce((a, b) => a + b)
 

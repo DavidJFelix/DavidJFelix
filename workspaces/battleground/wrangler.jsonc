@@ -1,6 +1,6 @@
 // Cloudflare serves the page and its scripts in dist/ as static assets. The
-// Worker serves the wasm module and assets/ from R2, because a static asset
-// can be at most 25 MiB: https://developers.cloudflare.com/workers/platform/limits/
+// Worker serves the wasm module and assets/ from R2, so they can grow past the
+// 25 MiB limit on a static asset: https://developers.cloudflare.com/workers/platform/limits/
 // Deploy with `mise run deploy`, which uploads to R2 first.
 {
   "name": "battleground",

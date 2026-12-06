@@ -53,13 +53,6 @@ intentionally small.
 
 **Status**: Real, minimal
 
-#### [battleground](./projects/battleground/plan.md)
-
-A very simple battleground game in Rust + Bevy. Web first (battleground.davidjfelix.com), then
-native macOS and Windows builds.
-
-**Status**: Placeholder
-
 ### Functional, gated
 
 #### [forzamonica.com](./projects/forzamonica-com/plan.md)
@@ -127,6 +120,13 @@ placeholder.
 A focusing-lens package manager: tree-shakes published ESM/TS packages into independent parts and
 republishes them so downstream users can ignore irrelevant alerts and upgrade types safely. Live
 placeholder on premium domains; the deep build is a research effort.
+
+**Status**: Placeholder
+
+#### [battleground](./projects/battleground/plan.md)
+
+A very simple battleground game in Rust + Bevy. Web first (battleground.davidjfelix.com), then
+native macOS and Windows builds.
 
 **Status**: Placeholder
 

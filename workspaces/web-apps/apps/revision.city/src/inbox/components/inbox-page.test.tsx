@@ -38,6 +38,14 @@ function loaded(items: InboxItem[], isTruncated = false): InboxItemsState {
   return {status: 'loaded', items, isTruncated}
 }
 
+// The pick lists place their menus with Floating UI, which needs a ResizeObserver that jsdom does
+// not have.
+class StubResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
 interface RenderedInbox {
   router: AnyRouter
   // Set it to give the view a new list, as a reload of the list does.
@@ -58,6 +66,7 @@ async function renderInbox(props: ComponentProps<typeof InboxView>): Promise<Ren
   ])
   // The router restores the scroll position after a navigation, and jsdom has no scrolling.
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+  vi.stubGlobal('ResizeObserver', StubResizeObserver)
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({initialEntries: ['/inbox']}),
@@ -169,13 +178,27 @@ test('the header shows the login of the signed-in visitor', async () => {
 })
 
 const FILTER_ITEMS = [
-  item({number: 1, title: 'Add the inbox page', authorLogin: 'alice'}),
-  item({number: 2, repo: 'api', title: 'Retry webhooks', authorLogin: 'bob', draft: true}),
-  item({number: 3, owner: 'labs', repo: 'docs', title: 'Fix a typo', draft: true}),
+  item({number: 1, title: 'Add the inbox page', authorLogin: 'alice', assigneeLogins: ['carol']}),
+  item({
+    number: 2,
+    repo: 'api',
+    title: 'Retry webhooks',
+    authorLogin: 'bob',
+    draft: true,
+    reasons: ['owned'],
+  }),
+  item({
+    number: 3,
+    owner: 'labs',
+    repo: 'docs',
+    title: 'Fix a typo',
+    draft: true,
+    reasons: ['watched'],
+  }),
 ]
 
-async function renderFilterInbox(): Promise<RenderedInbox> {
-  return renderInbox({session: SIGNED_IN, inbox: loaded(FILTER_ITEMS), now: NOW})
+async function renderFilterInbox(items: InboxItem[] = FILTER_ITEMS): Promise<RenderedInbox> {
+  return renderInbox({session: SIGNED_IN, inbox: loaded(items), now: NOW})
 }
 
 function shownPullRequestNumbers(): number[] {
@@ -197,6 +220,24 @@ function search(query: string): void {
 async function hideDrafts(): Promise<void> {
   await act(async () => {
     screen.getByText('Hide drafts').click()
+  })
+}
+
+async function togglePick(control: string, value: string): Promise<void> {
+  const trigger = screen.getByRole('button', {name: new RegExp(`^${control}`, 'u')})
+  if (trigger.getAttribute('aria-expanded') !== 'true') {
+    await act(async () => {
+      fireEvent.click(trigger)
+    })
+  }
+  await act(async () => {
+    screen.getByRole('menuitemcheckbox', {name: new RegExp(`^${value}`, 'u')}).click()
+  })
+}
+
+async function closeMenu(): Promise<void> {
+  await act(async () => {
+    fireEvent.keyDown(screen.getByRole('menu'), {key: 'Escape'})
   })
 }
 
@@ -229,10 +270,67 @@ test('the search box and the drafts switch filter together', async () => {
   expect(screen.getByRole('status')).toHaveTextContent('1 of 3 pull requests')
 })
 
+test.each([
+  {control: 'Repository', value: 'acme/api', expected: [2]},
+  {control: 'Author', value: 'alice', expected: [1]},
+  {control: 'Assignee', value: 'carol', expected: [1]},
+  {control: 'Reason', value: 'Watching', expected: [3]},
+])('a pick of $value in $control filters the rows', async ({control, value, expected}) => {
+  await renderFilterInbox()
+
+  await togglePick(control, value)
+
+  expect(shownPullRequestNumbers()).toEqual(expected)
+  expect(screen.getByRole('button', {name: `${control}, 1 picked`})).toBeInTheDocument()
+})
+
+test('a second value in one control adds its rows, and a second control narrows them', async () => {
+  await renderFilterInbox()
+
+  await togglePick('Repository', 'acme/web')
+  await togglePick('Repository', 'labs/docs')
+  expect(shownPullRequestNumbers()).toEqual([1, 3])
+  await togglePick('Reason', 'Watching')
+
+  expect(shownPullRequestNumbers()).toEqual([3])
+  expect(screen.getByRole('status')).toHaveTextContent('1 of 3 pull requests')
+})
+
+test('a pick keeps the other values of its control and their numbers of pull requests', async () => {
+  await renderFilterInbox([...FILTER_ITEMS, item({number: 4, repo: 'api'})])
+
+  await togglePick('Repository', 'acme/api')
+
+  const names = screen.getAllByRole('menuitemcheckbox').map((option) => option.textContent)
+  expect(names).toEqual(['acme/api2', 'acme/web1', 'labs/docs1'])
+})
+
+test('a control with no values is hidden', async () => {
+  await renderFilterInbox(FILTER_ITEMS.map((filterItem) => ({...filterItem, assigneeLogins: []})))
+
+  expect(screen.queryByRole('button', {name: /^Assignee/u})).not.toBeInTheDocument()
+  expect(screen.getByRole('button', {name: 'Repository'})).toBeInTheDocument()
+})
+
+test('a picked value that leaves the list stays in its control, so it can be turned off', async () => {
+  const {inboxAtom} = await renderFilterInbox()
+  await togglePick('Author', 'bob')
+  act(() => {
+    inboxAtom.set(loaded(FILTER_ITEMS.filter((filterItem) => filterItem.number !== 2)))
+  })
+  expect(screen.getByRole('menuitemcheckbox', {name: /^bob/u})).toHaveTextContent('bob0')
+
+  await togglePick('Author', 'bob')
+
+  expect(shownPullRequestNumbers()).toEqual([1, 3])
+})
+
 test('clear removes the filters and moves the focus to the search box', async () => {
   await renderFilterInbox()
   search('retry')
   await hideDrafts()
+  await togglePick('Author', 'alice')
+  await closeMenu()
   expect(screen.getByRole('status')).toHaveTextContent('0 of 3 pull requests')
 
   await act(async () => {
@@ -245,6 +343,7 @@ test('clear removes the filters and moves the focus to the search box', async ()
   expect(screen.getByRole('searchbox')).toHaveFocus()
   expect(screen.getByRole('searchbox')).toHaveValue('')
   expect(screen.getByRole('checkbox', {name: 'Hide drafts'})).not.toBeChecked()
+  expect(screen.getByRole('button', {name: 'Author'})).toBeInTheDocument()
 })
 
 test('when nothing matches, the page says so and offers a clear', async () => {
@@ -276,6 +375,7 @@ test('a filter does not change the address', async () => {
 
   search('inbox')
   await hideDrafts()
+  await togglePick('Repository', 'acme/web')
 
   expect(router.state.location.href).toBe('/inbox')
   expect(shownPullRequestNumbers()).toEqual([1])

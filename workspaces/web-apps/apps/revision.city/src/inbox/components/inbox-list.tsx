@@ -6,7 +6,7 @@ import {css, cx} from 'styled-system/css'
 import type {InboxItem, InboxReason} from '@/inbox/lib/inbox-item'
 import {formatRelativeTime} from '@/inbox/lib/relative-time'
 
-const REASON_LABELS: Record<InboxReason, string> = {
+export const REASON_LABELS: Record<InboxReason, string> = {
   'review-requested': 'Review requested',
   assigned: 'Assigned to you',
   owned: 'Your repository',

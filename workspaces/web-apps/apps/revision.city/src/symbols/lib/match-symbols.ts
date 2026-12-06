@@ -582,15 +582,24 @@ function createChange({
     kind: candidate.kind,
     name: candidate.name,
     qualifiedName: candidate.qualifiedName,
-    ...(previous.qualifiedName === candidate.qualifiedName
-      ? {}
-      : {previousQualifiedName: previous.qualifiedName}),
+    ...(isSameName({previous, candidate}) ? {} : {previousQualifiedName: previous.qualifiedName}),
     oldRange: previous.range,
     newRange: candidate.range,
     ...(similarity === undefined ? {} : {similarity}),
     ...(bodyChanged ? {bodyChanged} : {}),
     ...(detail === undefined ? {} : {detail}),
   }
+}
+
+interface IsSameNameParams {
+  previous: CodeSymbol
+  candidate: CodeSymbol
+}
+
+// A symbol keeps its name when only its occurrence number moved: `parse#3`
+// that became `parse#2` because an earlier overload was deleted.
+function isSameName({previous, candidate}: IsSameNameParams): boolean {
+  return previous.basePath === candidate.basePath
 }
 
 // Symbols are immutable, so the hash of each one is computed once.

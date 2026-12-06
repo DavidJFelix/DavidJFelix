@@ -2,6 +2,7 @@ import type {SymbolChange, SymbolDiff, SymbolDiffSummary} from './code-symbol'
 import {extractSymbols} from './extract-symbols'
 import {detectLanguage} from './language-registry'
 import {matchSymbols} from './match-symbols'
+import {groupOverloadChanges} from './overload-groups'
 
 // Report order: the buckets a reviewer scans first, and within a bucket the
 // order the symbols appear in the new file.
@@ -40,9 +41,13 @@ export async function diffSymbols({
     return createTooLargeSymbolDiff(path)
   }
 
-  const changes = matchSymbols({
+  const changes = groupOverloadChanges({
+    languageId: language.id,
     oldSymbols: oldExtraction.symbols,
     newSymbols: newExtraction.symbols,
+    oldSource,
+    newSource,
+    changes: matchSymbols({oldSymbols: oldExtraction.symbols, newSymbols: newExtraction.symbols}),
   }).toSorted(compareChanges)
   return {path, language: language.id, changes, summary: createSummary(changes)}
 }

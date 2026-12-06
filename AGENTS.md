@@ -23,7 +23,7 @@ Shared dev tooling is managed via mise (`.config/mise.toml`).
 | `docs/agents/`         | Agent workflow docs -- issue tracker, triage labels, domain docs, Depot CI triage                                                                                                       |
 | `docs/projects/`       | Active project plans and progress notes (ephemeral working notes)                                                                                                                       |
 | `docs/changelog/`      | Monthly change history (the durable record); PRs add fragments in `fragments/`                                                                                                          |
-| `workspaces/`          | Project trees: the web apps, the exercises, and the harnesses (each its own install root)                                                                                               |
+| `workspaces/`          | Project trees: the web apps and the exercises (root workspace members), and the harnesses (each its own install root)                                                                   |
 | `.agents/agents/`      | Agent personas -- the author-side team and the review bench (solid copies)                                                                                                              |
 | `.agents/skills/`      | Claude Code skills (solid copies)                                                                                                                                                       |
 | `.config/`             | Shared tooling config (mise, cspell)                                                                                                                                                    |

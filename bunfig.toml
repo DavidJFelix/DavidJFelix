@@ -19,9 +19,9 @@
 #   the tree holds exactly ONE physical effect. Mixed copies were the likely
 #   cause of the SchemaAST TypeError on 2026-06-11. @alchemy.run/cloudflare
 #   declares @effect/sql-d1 ^4.0.5, which resolves to a newer release whose
-#   peer range excludes the pinned effect. Renovate holds effect below 4.1,
-#   because alchemy 2.0.0-beta.84 still imports effect/Crypto, which effect 4.1
-#   removed (see the effect rule in .github/renovate.json).
+#   peer range excludes the pinned effect. Renovate moves effect, @effect/*,
+#   and alchemy in one group, so the pins stay aligned (see the "alchemy
+#   packages" rule in .github/renovate.json).
 
 # Astro app "devDependencies" context: each Astro app pins @astrojs/check
 # beside typescript 6.0.3, the same hold the Svelte and Nuxt apps carry for

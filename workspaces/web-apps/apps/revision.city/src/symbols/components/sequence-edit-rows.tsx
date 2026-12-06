@@ -107,7 +107,11 @@ function SequenceEditRow({edit, itemId, onSelectSymbol}: SequenceEditRowProps) {
       >
         <span className={css({srOnly: true})}>{edit.type} </span>
         {edit.preview}
-        <span className={css({color: 'diffs.muted.foreground'})}> at {edit.index}</span>
+        <span className={css({color: 'diffs.muted.foreground'})}>
+          {' '}
+          at {edit.index}
+          {!isNullish(edit.aheadOf) && ` · now before ${edit.aheadOf.join(', ')}`}
+        </span>
       </span>
     </button>
   )

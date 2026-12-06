@@ -94,18 +94,20 @@ jobs:
       - name: rustup
         run: rustup toolchain install
       # The workspace holds the Bevy game, and a cold Bevy build takes many
-      # minutes. sccache fetches compiled crates from Depot Cache, and the
-      # cache below keeps the downloaded crate sources.
+      # minutes. When Cargo.lock has not changed, the target/ cache below
+      # holds every compiled crate. When it has changed, sccache fetches from
+      # Depot Cache each crate that an earlier run compiled.
       - name: sccache
         uses: ./.depot/actions/setup-sccache
-      - name: cache cargo registry
+      - name: cache cargo
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: cargo-registry-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: cargo-registry-${{ runner.os }}-
+            target
+          key: rust-clippy-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: rust-clippy-${{ runner.os }}-
       - name: cargo clippy
         run: mise run lint:rust
 
@@ -127,17 +129,19 @@ jobs:
       - name: rustup
         run: rustup toolchain install
       # The workspace holds the Bevy game, and a cold Bevy build takes many
-      # minutes. sccache fetches compiled crates from Depot Cache, and the
-      # cache below keeps the downloaded crate sources.
+      # minutes. When Cargo.lock has not changed, the target/ cache below
+      # holds every compiled crate. When it has changed, sccache fetches from
+      # Depot Cache each crate that an earlier run compiled.
       - name: sccache
         uses: ./.depot/actions/setup-sccache
-      - name: cache cargo registry
+      - name: cache cargo
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: cargo-registry-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: cargo-registry-${{ runner.os }}-
+            target
+          key: rust-test-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: rust-test-${{ runner.os }}-
       - name: cargo test
         run: mise run test:rust

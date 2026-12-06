@@ -39,10 +39,10 @@ jobs:
           persist-credentials: false
       - name: mise
         uses: ./.depot/actions/setup-mise
-      # One bun install at the workspace root covers this app and the theme
+      # One bun install at the repo root covers this app and the theme
       # package it depends on -- they share a single bun.lock.
       - name: bun install
-        working-directory: workspaces/web-apps
+        working-directory: ${{ github.workspace }}
         run: bun install --frozen-lockfile
       # Alchemy's state lives in a versioned state-store Worker on the
       # account. The CLI refuses to create or upgrade it implicitly in CI, so

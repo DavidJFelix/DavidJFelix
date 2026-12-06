@@ -1,5 +1,5 @@
 import {z} from 'zod'
-import type {AskModel} from './ask-model'
+import {isRetryable, type ReviewEngine} from './ask-model'
 import {type ChunkReviewStore, chunkReviewKey} from './chunk-review-store'
 import {
   anchorFindings,
@@ -15,7 +15,6 @@ import {
   extractJson,
   findJsonSyntaxError,
   hasJsonObjectStart,
-  isRetryable,
   matchTopLevelJson,
   NO_USAGE,
 } from './openrouter'
@@ -37,7 +36,7 @@ export interface ChunkReviewContext {
   model: string
   scope: string
   store: ChunkReviewStore
-  askModel: AskModel
+  engine: ReviewEngine
   // From renderPullRequestDescription.
   description: string
   fileList: string
@@ -73,7 +72,7 @@ export async function reviewChunk({
   model,
   scope,
   store,
-  askModel,
+  engine,
   description,
   fileList,
   guides = {},
@@ -85,10 +84,13 @@ export async function reviewChunk({
   const system = buildSystemPrompt({
     reviewer,
     withTools: tools !== undefined,
+    engine: engine.name,
     guides: selectGuides({guides, path: chunk.path}),
   })
   const key = await chunkReviewKey({
-    scope,
+    // A review saved by one engine never answers for another. The keys of the
+    // tool loop are older than the engines, so they stay without the engine name.
+    scope: engine.name === 'tool-loop' ? scope : `${scope}:${engine.name}`,
     model,
     reviewerId: reviewer.id,
     systemPrompt: system,
@@ -108,7 +110,7 @@ export async function reviewChunk({
     chunk: chunkIndex + 1,
     chunkLines: chunk.hunks.reduce((total, hunk) => total + hunk.lines.length, 0),
   }
-  const result = await askModel({model, system, prompt, tools, eventFields})
+  const result = await engine.askModel({model, system, prompt, tools, eventFields})
   // reviewChunk saves only an answer that fully parses and whose checks did not
   // fail, so the next run asks again after a failure. It still returns the usage
   // of each model call before the failure, because the provider bills those calls.
@@ -127,7 +129,7 @@ export async function reviewChunk({
   const verified = await verifyFindings({
     findings: answer.findings.filter((finding) => isInChunk({chunk, rendered, finding})),
     prompt,
-    askModel,
+    askModel: engine.askModel,
     model,
     tools,
     eventFields,

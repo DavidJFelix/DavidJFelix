@@ -1,4 +1,5 @@
 import {expect, test, vi} from 'vitest'
+import type {AskModel, ReviewEngine} from './ask-model'
 import {createMemoryChunkReviewStore} from './chunk-review-store'
 import {type Chat, OpenRouterError} from './openrouter'
 import type {RepositoryEntry, RepositorySnapshot} from './repository-snapshot'
@@ -23,6 +24,11 @@ const files = (start: number): PullRequestFile[] => [
 
 const answering = (content: string) => vi.fn<Chat>(async () => ({content, toolCalls: [], usage}))
 
+const toolLoop = (chat: Chat): ReviewEngine => ({
+  name: 'tool-loop',
+  askModel: createToolLoop({chat}),
+})
+
 test('reviewPullRequest runs every reviewer on every chunk and anchors findings', async () => {
   const chat = answering(
     '{"findings": [{"severity": "high", "title": "Bug", "body": "Breaks", "label": 2}]}',
@@ -33,7 +39,7 @@ test('reviewPullRequest runs every reviewer on every chunk and anchors findings'
     model: 'vendor/model',
     description: DESCRIPTION,
     store: createMemoryChunkReviewStore(),
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
     scope: 'test',
   })
 
@@ -58,7 +64,7 @@ test('reviewChunks saves a finding that its check rejects as not checked', async
       model: 'vendor/model',
       description: DESCRIPTION,
       store,
-      askModel: createToolLoop({chat}),
+      engine: toolLoop(chat),
       scope: 'test',
     })
 
@@ -83,7 +89,7 @@ test('reviewChunks reports and does not save a chunk review whose check fails', 
       model: 'vendor/model',
       description: DESCRIPTION,
       store,
-      askModel: createToolLoop({chat}),
+      engine: toolLoop(chat),
       scope: 'test',
     })
 
@@ -108,7 +114,7 @@ test('reviewPullRequest answers a re-run from saved results without calling the 
     description: DESCRIPTION,
     store,
     scope: 'test',
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
   })
   chat.mockClear()
 
@@ -118,7 +124,7 @@ test('reviewPullRequest answers a re-run from saved results without calling the 
     description: DESCRIPTION,
     store,
     scope: 'test',
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
   })
 
   expect(chat).not.toHaveBeenCalled()
@@ -160,7 +166,7 @@ test.each([
           return store.put(key, result)
         },
       },
-      askModel: createToolLoop({chat: answering('{"findings": []}')}),
+      engine: toolLoop(answering('{"findings": []}')),
       scope: 'installation:1',
       headSnapshot,
     })
@@ -168,6 +174,54 @@ test.each([
     expect(keys).toEqual([expectedKey])
   },
 )
+
+test('reviewPullRequest does not answer a chunk review of one engine with the saved review of another', async () => {
+  const store = createMemoryChunkReviewStore()
+  const chat = answering('{"findings": []}')
+  const harness = vi.fn<AskModel>(async () => ({text: '{"findings": []}', usage, reads: []}))
+  const review = (engine: ReviewEngine) =>
+    reviewPullRequest({
+      files: files(5),
+      reviewers: REVIEWERS.slice(0, 1),
+      model: 'vendor/model',
+      description: DESCRIPTION,
+      store,
+      engine,
+      scope: 'installation:1',
+    })
+
+  const toolLoopFirst = await review(toolLoop(chat))
+  const harnessFirst = await review({name: 'harness', askModel: harness})
+  const toolLoopAgain = await review(toolLoop(chat))
+  const harnessAgain = await review({name: 'harness', askModel: harness})
+
+  expect(chat).toHaveBeenCalledTimes(1)
+  expect(harness).toHaveBeenCalledTimes(1)
+  expect(
+    [toolLoopFirst, harnessFirst, toolLoopAgain, harnessAgain].map((r) => r.cachedCount),
+  ).toEqual([0, 0, 1, 1])
+})
+
+test('reviewPullRequest tells a reviewer of the harness to answer in its last message, and not with submit_answer', async () => {
+  const harness = vi.fn<AskModel>(async () => ({text: '{"findings": []}', usage, reads: []}))
+
+  await reviewPullRequest({
+    files: files(5),
+    reviewers: REVIEWERS.slice(0, 1),
+    model: 'vendor/model',
+    description: DESCRIPTION,
+    store: createMemoryChunkReviewStore(),
+    engine: {name: 'harness', askModel: harness},
+    scope: 'test',
+    headSnapshot: createSnapshot({'a.ts': 'a'}),
+  })
+
+  const [{system}] = harness.mock.calls[0]
+  expect(system).toContain(
+    'When you are done, send your JSON answer as your last message, with nothing else.',
+  )
+  expect(system).not.toContain('submit_answer')
+})
 
 test('reviewPullRequest sends the list of changed files before the chunk', async () => {
   const chat = answering('{"findings": []}')
@@ -182,7 +236,7 @@ test('reviewPullRequest sends the list of changed files before the chunk', async
     model: 'vendor/model',
     description: DESCRIPTION,
     store: createMemoryChunkReviewStore(),
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
     scope: 'test',
   })
 
@@ -214,7 +268,7 @@ test('reviewPullRequest reviews each chunk again when a push adds a file', async
     description: DESCRIPTION,
     store,
     scope: 'test',
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
   })
   chat.mockClear()
 
@@ -224,7 +278,7 @@ test('reviewPullRequest reviews each chunk again when a push adds a file', async
     description: DESCRIPTION,
     store,
     scope: 'test',
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
   })
 
   expect(review.cachedCount).toBe(0)
@@ -240,7 +294,7 @@ test('reviewPullRequest reports a chunk the model answered badly and does not sa
     model: 'vendor/model',
     description: DESCRIPTION,
     store,
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
     scope: 'test',
     reviewers: REVIEWERS.slice(0, 1),
   })
@@ -261,7 +315,7 @@ test('reviewPullRequest reports a chunk the model answered badly and does not sa
     model: 'vendor/model',
     description: DESCRIPTION,
     store,
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
     scope: 'test',
     reviewers: REVIEWERS.slice(0, 1),
   })
@@ -307,7 +361,7 @@ test.each([
     model: 'vendor/model',
     description: DESCRIPTION,
     store: createMemoryChunkReviewStore(),
-    askModel: createToolLoop({chat: answering(answer)}),
+    engine: toolLoop(answering(answer)),
     scope: 'test',
     reviewers: REVIEWERS.slice(0, 1),
   })
@@ -325,7 +379,7 @@ test('reviewPullRequest reads the answer after other JSON that the model quotes'
     model: 'vendor/model',
     description: DESCRIPTION,
     store: createMemoryChunkReviewStore(),
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
     scope: 'test',
     reviewers: REVIEWERS.slice(0, 1),
   })
@@ -348,14 +402,14 @@ test('reviewPullRequest checks the valid findings of an answer with a malformed 
     reviewers: REVIEWERS.slice(0, 1),
   }
 
-  const review = await reviewPullRequest({...options, askModel: createToolLoop({chat})})
+  const review = await reviewPullRequest({...options, engine: toolLoop(chat)})
 
   expect(review.findings.map(({endLine, checked}) => [endLine, checked])).toEqual([[6, true]])
   expect(review.failures).toEqual([
     {path: 'a.ts', reviewerId: 'security', error: 'Malformed findings in the answer: 1'},
   ])
   chat.mockClear()
-  await reviewPullRequest({...options, askModel: createToolLoop({chat})})
+  await reviewPullRequest({...options, engine: toolLoop(chat)})
   expect(chat).toHaveBeenCalledTimes(2)
 })
 
@@ -373,7 +427,7 @@ test.each([
     model: 'vendor/model',
     description: DESCRIPTION,
     store: createMemoryChunkReviewStore(),
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
     scope: 'test',
   })
 
@@ -396,7 +450,7 @@ test('reviewPullRequest reviews and reports findings when the store fails', asyn
       get: async () => Promise.reject(new Error('D1 read failed')),
       put: async () => Promise.reject(new Error('D1 write failed')),
     },
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
     scope: 'test',
     reviewers: REVIEWERS.slice(0, 1),
   })
@@ -418,7 +472,7 @@ test('reviewPullRequest reports a chunk whose model call failed', async () => {
     model: 'vendor/model',
     description: DESCRIPTION,
     store: createMemoryChunkReviewStore(),
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
     scope: 'test',
     reviewers: REVIEWERS.slice(0, 1),
   })
@@ -437,7 +491,7 @@ test('reviewPullRequest makes no calls when no file is reviewable', async () => 
     model: 'vendor/model',
     description: DESCRIPTION,
     store: createMemoryChunkReviewStore(),
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
     scope: 'test',
   })
 
@@ -453,7 +507,7 @@ test('reviewPullRequest does not review a file over the line limit the caller se
     model: 'vendor/model',
     description: DESCRIPTION,
     store: createMemoryChunkReviewStore(),
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
     scope: 'test',
     maxPatchLinesPerFile: 2,
   })
@@ -470,7 +524,7 @@ test('reviewPullRequest still reviews every chunk when concurrency is below one'
     model: 'vendor/model',
     description: DESCRIPTION,
     store: createMemoryChunkReviewStore(),
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
     scope: 'test',
     concurrency: 0,
   })
@@ -527,7 +581,7 @@ test('reviewPullRequest gives reviewers tools and re-reviews a chunk when a file
     description: DESCRIPTION,
     scope: 'test',
     store,
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
     reviewers: REVIEWERS.slice(0, 1),
   }
 
@@ -582,7 +636,7 @@ test('reviewPullRequest keeps the billed usage of a chunk review that fails afte
     model: 'vendor/model',
     description: DESCRIPTION,
     store: createMemoryChunkReviewStore(),
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
     scope: 'test',
     reviewers: REVIEWERS.slice(0, 1),
     headSnapshot: createSnapshot({'a.ts': 'a', 'helper.ts': 'v1'}),
@@ -612,7 +666,7 @@ test('reviewPullRequest reports a chunk review that throws and runs the other ch
     model: 'vendor/model',
     description: DESCRIPTION,
     store: createMemoryChunkReviewStore(),
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
     scope: 'test',
     reviewers: REVIEWERS.slice(0, 2),
     concurrency: 1,
@@ -633,7 +687,7 @@ test('reviewPullRequest keys saved results by scope', async () => {
     model: 'vendor/model',
     description: DESCRIPTION,
     store,
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
     reviewers: REVIEWERS,
   }
 
@@ -679,7 +733,7 @@ test.each(
       description: DESCRIPTION,
       scope: 'test',
       store: createMemoryChunkReviewStore(),
-      askModel: createToolLoop({chat}),
+      engine: toolLoop(chat),
       fileList: '',
     })
 
@@ -730,7 +784,7 @@ test('reviewPullRequest tells the logs which reviewer and chunk each model call 
     model: 'vendor/model',
     description: DESCRIPTION,
     store: createMemoryChunkReviewStore(),
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
     scope: 'test',
   })
 
@@ -759,7 +813,7 @@ test('reviewPullRequest gives each chunk of a split file its own number in the l
     model: 'vendor/model',
     description: DESCRIPTION,
     store: createMemoryChunkReviewStore(),
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
     scope: 'test',
   })
 
@@ -782,7 +836,7 @@ test('reviewPullRequest takes one finding without a findings list as a list of o
     model: 'vendor/model',
     description: DESCRIPTION,
     store: createMemoryChunkReviewStore(),
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
     scope: 'test',
   })
 
@@ -799,7 +853,7 @@ const reviewWithOneReviewer = (chat: Chat) =>
     model: 'vendor/model',
     description: DESCRIPTION,
     store: createMemoryChunkReviewStore(),
-    askModel: createToolLoop({chat}),
+    engine: toolLoop(chat),
     scope: 'test',
   })
 

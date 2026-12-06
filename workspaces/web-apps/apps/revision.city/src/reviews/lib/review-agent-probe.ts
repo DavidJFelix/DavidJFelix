@@ -1,41 +1,7 @@
-import {z} from 'zod'
-import type {ToolDefinition} from './openrouter'
 import type {RepositorySnapshot} from './repository-snapshot'
-import {createReviewTools, type ReviewToolCall} from './review-tools'
+import {type ReviewAgent, reviewAgentAnswerSchema} from './review-agent'
+import {createReviewTools} from './review-tools'
 import type {LogWideEvent, WideEventFields} from './wide-event'
-
-// A request to the `ReviewAgent` Durable Object in the harness Worker
-// (workspaces/harnesses/opencode). The model sees only `system` and `tools`.
-export interface ReviewAgentRequest {
-  prompt: string
-  system: string
-  tools: readonly ToolDefinition[]
-  // The harness calls this function through Workers RPC for each tool call. A
-  // rejection ends the turn, so a tool puts its errors in `content`.
-  runTool: (call: ReviewToolCall) => Promise<{content: string}>
-  // The most model calls for the request.
-  maxSteps: number
-}
-
-// The method of the `ReviewAgent` Durable Object that a review calls.
-export interface ReviewAgent {
-  ask: (request: ReviewAgentRequest) => Promise<unknown>
-}
-
-// The harness Worker has its own deploy, so its answer can change before this
-// code does.
-const reviewAgentAnswerSchema = z.object({
-  status: z.enum(['done', 'unanswered']),
-  text: z.string().optional(),
-  reason: z.string().optional(),
-  model: z.string(),
-  toolCalls: z.number(),
-  inputTokens: z.number(),
-  outputTokens: z.number(),
-  reasoningTokens: z.number(),
-  cachedInputTokens: z.number(),
-  costUsd: z.number(),
-})
 
 const PROBE_SYSTEM = 'You check that the tools of a code review work.'
 

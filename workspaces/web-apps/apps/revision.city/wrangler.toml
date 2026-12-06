@@ -65,13 +65,21 @@ class_name = "ReviewWorkflow"
 subrequests = 150_000
 
 # The harness Worker `revision-city-harness-opencode`
-# (workspaces/harnesses/opencode) has the `ReviewAgent` Durable Object. Each
-# review run sends it one probe prompt (src/reviews/lib/review-agent-probe.ts).
-# A deploy of this Worker fails when that Worker or its class does not exist.
+# (workspaces/harnesses/opencode) has the `ReviewAgent` Durable Object. With
+# REVIEW_ENGINE "tool-loop", each review run sends it one probe prompt
+# (src/reviews/lib/review-agent-probe.ts). With "harness", each chunk review and
+# each check of a finding asks it. A deploy of this Worker fails when that
+# Worker or its class does not exist.
 [[durable_objects.bindings]]
 name = "REVIEW_AGENT"
 class_name = "ReviewAgent"
 script_name = "revision-city-harness-opencode"
+
+# Which engine asks the model for a review: "tool-loop" (src/reviews/lib/tool-loop.ts)
+# or "harness" (the `ReviewAgent` above). Environments do not inherit vars, so
+# `[env.dev.vars]` sets it again.
+[vars]
+REVIEW_ENGINE = "tool-loop"
 
 [[d1_databases]]
 binding = "DB"
@@ -127,6 +135,7 @@ binding = "CF_VERSION_METADATA"
 # Production has no value here, so it never proxies or runs sign-in for
 # previews.
 PREVIEW_AUTH_PROXY_URL = "https://revision-city-dev.nullserve.workers.dev"
+REVIEW_ENGINE = "tool-loop"
 
 # Same export as production. `observability` is inheritable,
 # but an environment that defines any of it replaces the top-level tables

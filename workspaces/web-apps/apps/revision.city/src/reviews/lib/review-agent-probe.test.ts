@@ -1,6 +1,7 @@
-import {expect, test, vi} from 'vitest'
+import {assert, expect, test, vi} from 'vitest'
 import type {RepositorySnapshot} from './repository-snapshot'
-import {probeReviewAgent, type ReviewAgent} from './review-agent-probe'
+import type {ReviewAgent} from './review-agent'
+import {probeReviewAgent} from './review-agent-probe'
 import {createReviewTools} from './review-tools'
 import type {LogWideEvent} from './wide-event'
 
@@ -57,6 +58,7 @@ test('probeReviewAgent runs the tool calls of the agent on the head and sends ba
   const {ask} = answering({status: 'done', text: '2', model, toolCalls: 2, ...usage})
   await probeReviewAgent({agent: {ask}, loadSnapshot, log: vi.fn<LogWideEvent>(), sharedFields})
   const [{runTool}] = ask.mock.calls[0]
+  assert.isDefined(runTool)
 
   await expect(
     Promise.all([

@@ -5,7 +5,7 @@ import {z} from 'zod'
 import {createMemoryChunkReviewStore} from './chunk-review-store'
 import {GitHubApiError, type GitHubRequest} from './github-api'
 import {type Chat, OpenRouterError} from './openrouter'
-import type {ReviewAgent} from './review-agent-probe'
+import type {ReviewAgent} from './review-agent'
 import {REVIEWERS} from './reviewers'
 import {type RunReviewParams, type RunStep, runReview} from './run-review'
 import {createMemorySummaryCommentLock} from './summary-comment-lock'
@@ -219,6 +219,7 @@ function runParams(changes: Partial<RunReviewParams> = {}): RunReviewParams {
     store: createMemoryChunkReviewStore(),
     summaryCommentLock: createMemorySummaryCommentLock(),
     model: 'vendor/model',
+    engine: 'tool-loop',
     log: () => {},
     ...changes,
   }
@@ -1133,6 +1134,106 @@ test('runReview passes the check when the probe step fails', async () => {
   await runReview(runParams({request: github.request, step, reviewAgent: readyAgent()}))
 
   expect(github.sent(CHECK_RUN).at(-1)?.body).toMatchObject({conclusion: 'success'})
+})
+
+// The same answer serves the chunk review and the check of each finding.
+const agentAnswering = (findings: object[]) => ({
+  ask: vi.fn<ReviewAgent['ask']>(async () => ({
+    status: 'done',
+    text: JSON.stringify({findings, confirmed: true, proof: 'a.ts line 2 adds it.'}),
+    model: 'vendor/agent-model',
+    toolCalls: 0,
+    inputTokens: 10,
+    outputTokens: 5,
+    reasoningTokens: 0,
+    cachedInputTokens: 0,
+    costUsd: 0.01,
+  })),
+})
+
+test('runReview with the harness asks the review agent for each chunk review and check, and sends no probe', async () => {
+  const github = fakeGitHub()
+  const {log, named} = recordingLog()
+  const {step, names} = recordingStep()
+  const chat = answering([])
+  const agent = agentAnswering([highFinding])
+
+  await runReview(
+    runParams({step, request: github.request, chat, log, engine: 'harness', reviewAgent: agent}),
+  )
+
+  expect(chat).not.toHaveBeenCalled()
+  expect(agent.ask).toHaveBeenCalledTimes(CALLS_WITH_CHECKED_FINDING)
+  expect(names).not.toContain('probe review agent')
+  expect(named('review agent probe')).toEqual([])
+  expect(named('agent call')).toEqual(
+    Array.from({length: CALLS_WITH_CHECKED_FINDING}, () =>
+      expect.objectContaining({
+        runId,
+        headSha,
+        checkRunId: 31,
+        step: 1,
+        attempt: 1,
+        outcome: 'success',
+      }),
+    ),
+  )
+  expect(github.sent(REVIEWS)).toHaveLength(1)
+  expect(github.sent(CHECK_RUN)[0].body).toMatchObject({conclusion: 'failure'})
+})
+
+test('runReview with the harness fails the check run when the Worker has no review agent', async () => {
+  const github = fakeGitHub()
+  const chat = answering([])
+
+  await expect(
+    runReview(runParams({request: github.request, chat, engine: 'harness'})),
+  ).rejects.toThrow('REVIEW_ENGINE is harness, but the Worker has no REVIEW_AGENT binding')
+
+  expect(chat).not.toHaveBeenCalled()
+  expect(github.sent(CHECK_RUN)[0].body).toMatchObject({
+    conclusion: 'failure',
+    output: {title: 'The review failed', summary: expect.stringContaining('REVIEW_AGENT')},
+  })
+})
+
+test('runReview with the harness tries a review step again when the call to the agent fails', async () => {
+  const github = fakeGitHub()
+  const agent = agentAnswering([])
+  agent.ask.mockRejectedValueOnce(new Error('Durable Object reset'))
+
+  await runReview(
+    runParams({step: retryingStep, request: github.request, engine: 'harness', reviewAgent: agent}),
+  )
+
+  expect(agent.ask).toHaveBeenCalledTimes(REVIEWERS.length + 1)
+  expect(github.sent(CHECK_RUN)[0].body).toMatchObject({conclusion: 'success'})
+})
+
+test('runReview with the harness does not try a review step again when the agent gives up', async () => {
+  const github = fakeGitHub()
+  const agent = agentAnswering([])
+  agent.ask.mockResolvedValueOnce({
+    status: 'unanswered',
+    reason: 'Model unavailable',
+    model: 'vendor/agent-model',
+    toolCalls: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    reasoningTokens: 0,
+    cachedInputTokens: 0,
+    costUsd: 0,
+  })
+
+  await runReview(
+    runParams({step: retryingStep, request: github.request, engine: 'harness', reviewAgent: agent}),
+  )
+
+  expect(agent.ask).toHaveBeenCalledTimes(REVIEWERS.length)
+  expect(github.sent(CHECK_RUN)[0].body).toMatchObject({
+    conclusion: 'failure',
+    output: {title: '1 failed chunk review'},
+  })
 })
 
 test.each<{name: string; outcome: string; routes: Record<string, Route>}>([

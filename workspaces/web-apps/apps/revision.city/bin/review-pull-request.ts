@@ -51,7 +51,10 @@ const review = await reviewPullRequest({
   model: REVIEW_MODEL,
   scope: 'local',
   store: createMemoryChunkReviewStore(),
-  askModel: createToolLoop({chat: createOpenRouterChat({apiKey: OPENROUTER_API_KEY})}),
+  engine: {
+    name: 'tool-loop',
+    askModel: createToolLoop({chat: createOpenRouterChat({apiKey: OPENROUTER_API_KEY})}),
+  },
   description: renderPullRequestDescription(details),
   guides: details.baseIsDefaultBranch
     ? await readBaseGuides({

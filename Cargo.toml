@@ -162,6 +162,11 @@ cargo = { level = "deny", priority = -1 }
 ### Custom lints
 arithmetic_side_effects = "deny"
 module_name_repetitions = "deny"
+# The cargo group denies this lint. A crate cannot choose the versions that
+# its dependencies use, and Bevy's tree alone has more than 30 duplicates,
+# most of them for other platforms (windows-sys, objc2). No change in our code
+# fixes it. Decided with Felix on 2026-12-06 (PR #1194).
+multiple_crate_versions = "allow"
 similar_names = "warn"
 # Prevent mod.rs files to improve consistency and file naming.
 # Example:

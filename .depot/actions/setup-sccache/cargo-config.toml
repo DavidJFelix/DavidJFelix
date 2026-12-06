@@ -1,0 +1,11 @@
+# setup-sccache appends this file to the runner's cargo config, so every cargo
+# command in the job compiles through sccache.
+[build]
+rustc-wrapper = "sccache"
+# Incremental builds are not cacheable, and CI never reuses them anyway.
+incremental = false
+
+[env]
+# An I/O error between cargo and the sccache server falls back to a local
+# compile.
+SCCACHE_IGNORE_SERVER_IO_ERROR = "1"

@@ -1,6 +1,8 @@
 # Rust toolchain names the bundled rust dictionary lacks. They appear in the
 # style guides (code-style, testing, tooling-standard, comment-style), the
-# comment-review skill, and the changelog.
+# comment-review skill, and the changelog. sccache is the compiler cache that
+# the Rust CI jobs use (.depot/actions/setup-sccache).
 clippy
 proptest
 rustdoc
+sccache

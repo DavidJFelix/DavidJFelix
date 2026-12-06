@@ -123,6 +123,13 @@ placeholder on premium domains; the deep build is a research effort.
 
 **Status**: Placeholder
 
+#### [battleground](./projects/battleground/plan.md)
+
+A very simple battleground game in Rust + Bevy. Web first (battleground.davidjfelix.com), then
+native macOS and Windows builds.
+
+**Status**: Placeholder
+
 ## Cross-cutting
 
 Span every deployed app.

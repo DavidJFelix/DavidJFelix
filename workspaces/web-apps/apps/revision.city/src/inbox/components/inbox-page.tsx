@@ -14,7 +14,11 @@ import {
 } from '@/diffs/components/hooks/use-github-session'
 import {Button} from '@/diffs/components/ui/button'
 import {type InboxItemsState, useInboxItems} from '@/inbox/components/hooks/use-inbox-items'
-import {countActiveInboxFilters, filterInboxItems} from '@/inbox/lib/inbox-filters'
+import {
+  countActiveInboxFilters,
+  filterInboxItems,
+  listInboxFilterOptions,
+} from '@/inbox/lib/inbox-filters'
 import {type InboxFiltersStore, inboxFiltersLogic} from '@/inbox/state/inbox-filters-store'
 
 import {InboxFilterBar} from './inbox-filter-bar'
@@ -218,6 +222,7 @@ interface FilteredInboxProps {
 
 function FilteredInbox({inbox, now, filtersStore}: FilteredInboxProps) {
   const filters = useSelector(filtersStore, ({context}) => context)
+  const options = useMemo(() => listInboxFilterOptions(inbox.items), [inbox.items])
   const shownItems = useMemo(
     () => filterInboxItems({items: inbox.items, filters}),
     [inbox.items, filters],
@@ -230,7 +235,12 @@ function FilteredInbox({inbox, now, filtersStore}: FilteredInboxProps) {
   }, [filtersStore])
   return (
     <>
-      <InboxFilterBar filters={filters} store={filtersStore} searchInputRef={searchInputRef} />
+      <InboxFilterBar
+        filters={filters}
+        options={options}
+        store={filtersStore}
+        searchInputRef={searchInputRef}
+      />
       <div className={summaryClass}>
         <output>{readSummary({inbox, shownCount: shownItems.length, isFiltered})}</output>
         {isFiltered ? (

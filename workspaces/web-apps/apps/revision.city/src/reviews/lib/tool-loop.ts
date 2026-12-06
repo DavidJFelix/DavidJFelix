@@ -18,10 +18,10 @@ import {cutText, type ReviewTools, type ToolOutput} from './review-tools'
 // Each round re-sends the whole conversation, so these limits also bound the
 // cost of one chunk review.
 export const MAX_TOOL_ROUNDS = 4
-const MAX_TOOL_CALLS_PER_ROUND = 6
-const MAX_TOOL_OUTPUT_CHARS = 48_000
+export const MAX_TOOL_CALLS_PER_ROUND = 6
+export const MAX_TOOL_OUTPUT_CHARS = 48_000
 
-const CUT_NOTE =
+export const CUT_NOTE =
   '\n(Cut: the tool output limit for this review is used up. Answer with what you have.)'
 
 const ANSWER_NOW_NOTE =

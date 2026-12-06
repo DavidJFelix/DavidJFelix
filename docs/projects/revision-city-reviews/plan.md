@@ -161,9 +161,15 @@ Steps, each a small PR:
    Done. From 2026-12-03 to 2026-12-05, 14 probes in production got an answer after one tool call,
    with a median cost of $0.00018 and a median time of 5.4 seconds.
 4. **Reviews through the agent.** A chunk review and a check of a finding ask the model through one
-   function type, `AskModel`. The tool loop is one maker of it. This part is done, and the keys of
-   the saved chunk reviews did not change. Next, a second maker asks `ReviewAgent`, and the setting
-   `REVIEW_ENGINE` (`tool-loop` or `harness`) selects the maker. The setting starts as `tool-loop`.
+   function type, `AskModel`, and the setting `REVIEW_ENGINE` selects its maker. With `tool-loop`,
+   the tool loop asks the model and the probe runs as in step 3. With `harness`, each review run
+   asks one `ReviewAgent`, which has the name of the Workflow instance, and the probe does not run.
+   A failed call to the agent makes the step try again. An answer that is missing, has the wrong
+   shape, or comes after 5 minutes is final. A chunk review that the harness saved does not answer
+   for the tool loop, and the keys of the tool loop did not change. The setting is `tool-loop` in
+   each environment. In a local run across the two Workers, the harness reviewed a small diff, and
+   its finding went through the check of findings. Done. Felix decides when production uses
+   `harness`.
 5. **Comparison.** Findings, cost, and time for the harness and the tool loop on the same pull
    requests.
 6. **Delete the tool loop.**

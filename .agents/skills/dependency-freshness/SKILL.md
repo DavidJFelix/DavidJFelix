@@ -9,7 +9,7 @@ This skill keeps the repo's packages and tools current. It runs in two modes: lo
 
 ## Ecosystems covered
 
-1. **npm** — every `package.json` outside `node_modules` (see Discovery below). The repo-root `package.json` (not a workspace; its own `bun.lock`) pins the npm CLIs the repo runs as tools -- biome, oxlint, oxfmt, prettier, cspell, pi. The web-apps workspace shares one `bun.lock`, and its shared dev tooling is pinned in the workspace root's `workspaces.catalog`, so bump the catalog entry, not the `catalog:` references.
+1. **npm** — every `package.json` outside `node_modules` (see Discovery below). The repo root is the one bun workspace, with one `bun.lock`. Its `package.json` pins the npm CLIs the repo runs as tools: biome, oxlint, oxfmt, prettier, cspell, pi, and turbo. Its `workspaces.catalog` pins the dev tooling that members share, so bump the catalog entry, not the `catalog:` references. Each harness under `workspaces/harnesses/` is its own install root with its own `bun.lock`.
 2. **mise** — runtimes and non-npm CLIs in `.config/mise.toml` (`mise.lock` is the source of truth for resolved versions).
 3. **Cargo** — Rust workspace at the repo root, members under `Advent-of-Code/2022/rust/*` plus standalone crates under `Exercism/rust/*`.
 
@@ -111,12 +111,12 @@ Open a separate follow-up issue (assigned to `@DavidJFelix`, following the human
 ## Discovery details
 
 - Treat all `package.json` files outside `node_modules`, `dist`, `build`, `.next`, `.astro` as in-scope.
-- Currently in scope: the repo-root `package.json` (tooling CLIs, its own `bun.lock`), the `workspaces/web-apps` bun workspace (one `bun.lock` covering every app and package), `workspaces/joy-of-react/project-wordle`, `workspaces/joy-of-react/project-toast` (pnpm, with tooling pins in each `pnpm-workspace.yaml` catalog).
+- Currently in scope: the repo-root bun workspace (one `bun.lock` covering the tooling CLIs, every web app and package, and the exercise packages under `workspaces/joy-of-react/` and `workspaces/advent-of-code/2020/`), and each harness under `workspaces/harnesses/` (its own `bun.lock`).
 - `Joy-of-React/*` projects are learning exercises — they are in scope for freshness but a failing verification there should be a low-priority issue, not a blocker.
 
 ## Lockfile hygiene
 
-While running, verify each project has exactly one lockfile. If both `pnpm-lock.yaml` and `bun.lock` exist, keep `pnpm-lock.yaml` and delete `bun.lock` — `pnpm` is the accepted Node-ecosystem default; `bun` is preferred only where no Node toolchain is needed. A `yarn.lock` is never acceptable (`yarn` is banned) — flag any project still on yarn for conversion.
+While running, verify each project has exactly one lockfile. If a `pnpm-lock.yaml` or `package-lock.json` appears beside a `bun.lock`, keep `bun.lock` and delete the other — `bun` is the package manager and `pnpm` is retired (see `docs/contributing/tooling-standard.md`). A `yarn.lock` is never acceptable (`yarn` is banned) — flag any project still on yarn for conversion.
 
 ## Triggers
 

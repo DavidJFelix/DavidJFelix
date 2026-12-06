@@ -6,7 +6,7 @@ The plans: [revision.city](../../../../docs/projects/revision-city/plan.md) and
 
 ## Set up
 
-1. Run `bun install` in `workspaces/web-apps`, then `bun run prepare` here (Panda codegen).
+1. Run `bun install` at the repo root, then `bun run prepare` here (Panda codegen).
 2. Copy `.dev.vars.example` to `.dev.vars` and fill in the values that you need. Each name is
    optional: without the two `GITHUB_APP_CLIENT_*` names the sign-in routes answer 503, and without
    `GITHUB_WEBHOOK_SECRET` the webhook answers 503. Placeholders for the two sign-in names are

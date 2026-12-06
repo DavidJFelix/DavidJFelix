@@ -5,8 +5,8 @@ concern, like-projects share one config.** Per-project overrides only when there
 documented reason.
 
 This document is the reference; the live config lives in `.config/`, `.oxfmtrc.json` /
-`.prettierrc.json` at the repo root, `biome.jsonc` / `.oxlintrc.jsonc` at the web-apps workspace
-root, and each project's own configs under `workspaces/web-apps/`.
+`.prettierrc.json` / `biome.jsonc` / `.oxlintrc.jsonc` at the repo root, and each project's own
+configs under `workspaces/`.
 
 For _where_ those config files live and _what format_ they take, see
 [configuration-style.md](configuration-style.md); for which language to write a script in, see
@@ -26,11 +26,11 @@ Applies to every JS/TS app (Astro, React, Vue, Svelte, TanStack Start, Nuxt, pla
 
 | Concern                                                                 | Tool                         | Config                                                                |
 | ----------------------------------------------------------------------- | ---------------------------- | --------------------------------------------------------------------- |
-| Lint, primary (JS/TS/JSX/TSX + astro/vue/svelte script blocks)          | Oxlint                       | workspace `.oxlintrc.jsonc`                                           |
-| Lint, residual (CSS lint + the JS rules oxlint lacks; pruned rule list) | Biome                        | workspace `biome.jsonc`, app `biome.json` extends it                  |
+| Lint, primary (JS/TS/JSX/TSX + astro/vue/svelte script blocks)          | Oxlint                       | root `.oxlintrc.jsonc`                                                |
+| Lint, residual (CSS lint + the JS rules oxlint lacks; pruned rule list) | Biome                        | root `biome.jsonc`, app `biome.json` extends it                       |
 | Format (JS/TS/JSX/TSX, JSON/JSONC, CSS, Vue)                            | oxfmt                        | root `.oxfmtrc.json`                                                  |
-| Format (`.astro` frontmatter, `.svelte` script blocks)                  | Biome                        | workspace `biome.jsonc` (`formatter.includes`)                        |
-| Import organizing                                                       | Biome assist                 | workspace `biome.jsonc`                                               |
+| Format (`.astro` frontmatter, `.svelte` script blocks)                  | Biome                        | root `biome.jsonc` (`formatter.includes`)                             |
+| Import organizing                                                       | Biome assist                 | root `biome.jsonc`                                                    |
 | Type checking                                                           | tsc (`typescript` 7, native) | per-app `tsconfig.json`                                               |
 | Markdown / MDX formatting                                               | Prettier (md/mdx only)       | root `.prettierrc.json` (`proseWrap: always`), root `.prettierignore` |
 
@@ -47,8 +47,8 @@ keep their framework checker -- `astro check`, `svelte-check`, `vue-tsc` (via `n
 and those embed the TypeScript JS compiler API that the native compiler no longer ships, so every
 framework-checked app pins `typescript` 6 outright, with `@astrojs/check` declared beside it in the
 Astro apps. (The Astro apps ran `typescript` 7 for a while by keeping `@astrojs/check` and a
-`typescript` 6 at the workspace root for `astro check` to walk up to; astro 7.3.4 closed that seam
-by resolving `typescript` from the app itself and refusing 7 -- rationale note in the workspace
+`typescript` 6 at the web-apps workspace root for `astro check` to walk up to; astro 7.3.4 closed
+that seam by resolving `typescript` from the app itself and refusing 7 -- rationale note in the root
 `bunfig.toml`.) Renovate holds the pinned spots below 7 until the checkers support TS 7, expected
 around 7.1.
 
@@ -83,55 +83,55 @@ The ownership map above covers quality tooling; this covers the rest of what age
   `mise install` and commit the resulting `mise.lock` change in the same PR -- CI fails on a stale
   lockfile. (If `mise install` hits the GitHub releases API rate limit, set `GITHUB_TOKEN` -- a
   no-scope PAT works -- and retry. Do not skip the lockfile update.)
-- **npm-distributed tools**: the repo-root `package.json` (not a workspace) pins every npm CLI the
-  repo runs as a tool -- `@biomejs/biome`, `oxlint`, `oxfmt`, `prettier`, `cspell` and its JUnit
-  reporter, the pi coding agent, `turbo` -- as exact-version devDependencies, locked by the root
-  `bun.lock` and installed by `bun install` at the repo root. The root `bunfig.toml` carries the
-  same release-age cooldown as the workspace and uses bun's isolated linker, so nothing but the
-  tools themselves is visible at the top of the root `node_modules` -- an app resolving a bare
-  specifier walks up past the workspace, and a transitive dependency of a root tool must never be
-  what it finds. Two things put those bins on PATH: mise's `[env] _.path` directive adds the root
-  `node_modules/.bin` to every activated shell and every `mise run` / `mise exec`, and `bun run`
-  walks up from any directory to the repo root on its own, so an app's `lint` / `format` scripts
-  find the same copies without activation, and `bin/turbo-run.ts` / `bin/plan-affected-apps.ts`
-  reach turbo with `bun run turbo` from the workspace (turbo still roots itself at the workspace's
-  `turbo.json`). Bump a tool by editing the root manifest, running `bun install` there, and
-  committing the lockfile with it.
-- **Catalogs**: shared dev tooling in the web-apps workspace (vitest and its coverage/browser
-  packages, Playwright, wrangler, vite and its React plugin, the oxlint plugins, `@types/bun` /
-  `@types/node` / React types, jsdom, Panda, the Cloudflare plugin and worker types, svelte-check)
-  is pinned once in the workspace root's `workspaces.catalog` and referenced as `catalog:` from
-  every app and package. The two legacy pnpm trees under `workspaces/joy-of-react/` do the same with
-  a `catalog:` block in their `pnpm-workspace.yaml`. Add a new shared tool to the catalog rather
-  than pinning it per app. Renovate's bun manager does not read bun catalogs. A JSONata custom
-  manager in `.github/renovate.json` tracks the web-apps catalog instead. A post-upgrade
+- **npm-distributed tools**: the repo-root `package.json` pins every npm CLI the repo runs as a tool
+  -- `@biomejs/biome`, `oxlint`, `oxfmt`, `prettier`, `cspell` and its JUnit reporter, the pi coding
+  agent, `turbo` -- as exact-version devDependencies of the root workspace package, locked by the
+  root `bun.lock`. The root `bunfig.toml` uses bun's isolated linker, so nothing but the tools
+  themselves is visible at the top of the root `node_modules` -- a member resolving a bare specifier
+  walks up to it, and a transitive dependency of a root tool must never be what it finds. Two things
+  put those bins on PATH: mise's `[env] _.path` directive adds the root `node_modules/.bin` to every
+  activated shell and every `mise run` / `mise exec`, and `bun run` walks up from any directory to
+  the repo root on its own, so a member's `lint` / `format` scripts find the same copies without
+  activation, and `bin/plan-affected-apps.ts` reaches turbo with `bun run turbo`. CI jobs that run
+  only the tools install them with `bun install --frozen-lockfile --filter ./`, which skips the
+  dependencies of every member. Bump a tool by editing the root manifest, running `bun install`
+  there, and committing the lockfile with it.
+- **Catalogs**: shared dev tooling (vitest and its coverage/browser packages, Playwright, wrangler,
+  vite and its React plugin, the oxlint plugins, `@types/bun` / `@types/node` / React types, jsdom,
+  Panda, the Cloudflare plugin and worker types, svelte-check) and the dependencies the exercise
+  packages share (Parcel, lodash) are pinned once in the root `package.json`'s `workspaces.catalog`
+  and referenced as `catalog:` from every member. Add a new shared tool to the catalog rather than
+  pinning it per app. Renovate's bun manager does not read bun catalogs. A JSONata custom manager in
+  `.github/renovate.json` tracks the root catalog instead. A post-upgrade
   `bun install --lockfile-only` refreshes `bun.lock` after each catalog update. When a Renovate
   release reads bun catalogs, delete the custom manager and its post-upgrade task.
 - **JS/TS package manager**: `bun` -- installer (`bun install`), script runner (`bun run`), and
   local-bin runner (`bun x`). Node stays the toolchain runtime: vitest, Playwright, wrangler, and
   the framework CLIs all run on the mise-pinned node, and `bun test` does not replace vitest. `npm`
-  projects should be converted unless there's a good reason; `yarn` and `pnpm` are retired (the two
-  legacy `workspaces/joy-of-react` trees still carry pnpm lockfiles and migrate when next touched).
-  The web apps and their shared packages form one bun workspace rooted at `workspaces/web-apps/`, so
-  a single `bun install` there covers every project and shared code resolves through workspace links
-  -- no per-project install ordering, and no `file:` dependency to install first. The workspace root
-  owns the settings that used to be copied per project: one `bunfig.toml` with
-  `minimumReleaseAge = 86400` (bun's release-age cooldown is off by default and the file is not
-  inherited from parent directories), and one `trustedDependencies` allowlist for native build
-  scripts -- note that declaring the field replaces bun's default trust list, so it must name
-  everything any project relies on (esbuild, workerd, sharp, and friends), not just additions.
-  Dependency `overrides` also apply workspace-wide and live in the root package.json.
-- **Lockfiles**: one per package-manager root. That is one `bun.lock` for the whole
-  `workspaces/web-apps/` workspace, plus one for each isolated tree under `workspaces/`. If a root
-  has both `pnpm-lock.yaml` and `bun.lock`, keep `bun.lock` and delete `pnpm-lock.yaml`.
+  projects should be converted unless there's a good reason; `yarn` and `pnpm` are retired. The repo
+  root is one bun workspace: the web apps, their shared packages, and the exercise packages under
+  `workspaces/joy-of-react/` and `workspaces/advent-of-code/2020/` are its members, so a single
+  `bun install` at the root covers every project and shared code resolves through workspace links --
+  no per-project install ordering, and no `file:` dependency to install first. The root owns the
+  settings that used to be copied per project: one `bunfig.toml` with `minimumReleaseAge = 86400`
+  (bun's release-age cooldown is off by default and the file is not inherited from parent
+  directories), and one `trustedDependencies` allowlist for native build scripts -- note that
+  declaring the field replaces bun's default trust list, so it must name everything any project
+  relies on (esbuild, workerd, sharp, and friends), not just additions. Dependency `overrides` also
+  apply workspace-wide and live in the root package.json. That is why the OpenCode harness
+  (`workspaces/harnesses/opencode`) keeps its own install root: the root overrides pin `effect` to
+  4.2.0 for every member, `@opencode/sdk` depends on `effect` 4.1.0 exactly, and a bun override
+  cannot be scoped to one member.
+- **Lockfiles**: one per package-manager root. That is one `bun.lock` at the repo root for the whole
+  workspace, plus one for each harness under `workspaces/harnesses/`. If a root has both
+  `pnpm-lock.yaml` and `bun.lock`, keep `bun.lock` and delete `pnpm-lock.yaml`.
 - **Python**: `uv`. `pip` is banned -- never invoke it directly. `poetry` is banned.
 - **Rust**: `cargo`. **Go**: `go mod`.
 - **Tasks & scripts**: prefer `mise` tasks; Turborepo (a repo-root devDependency) fans them out
-  across the web-apps workspace and owns the caching. If a task is too complex for a mise task,
-  write it as a `bun` script in a `bin/` directory -- the full language-choice order and the
-  `sed`/`perl` ban (which includes CI) live in [scripting-style.md](scripting-style.md). Remove
-  `justfile`s when found. Do not introduce new task tooling (moon, Taskfile, etc.) without an
-  explicit ask.
+  across the root workspace and owns the caching. If a task is too complex for a mise task, write it
+  as a `bun` script in a `bin/` directory -- the full language-choice order and the `sed`/`perl` ban
+  (which includes CI) live in [scripting-style.md](scripting-style.md). Remove `justfile`s when
+  found. Do not introduce new task tooling (moon, Taskfile, etc.) without an explicit ask.
 - **Deployment**: Cloudflare. (Vercel has been dropped -- remove references when encountered.)
   Pulumi / SST / Alchemy may come in later; not needed yet.
 
@@ -147,13 +147,13 @@ The ownership map above covers quality tooling; this covers the rest of what age
   do **not** carry their own cspell dependency or `spell` script; the root gate covers them.
 - **Oxlint + Biome + oxfmt + typecheck + tests** are per-project scripts in each project's
   package.json, mirrored as mise tasks in its `mise.toml` for working inside one app. Turborepo
-  orchestrates them across the workspace: `mise run check` at the repo root runs the whole graph
-  through `bin/turbo-run.ts`, and one `ci-web-apps.yml` workflow does the same in CI. What actually
+  orchestrates them across the workspace from the root `turbo.json`: `mise run check` at the repo
+  root runs the whole graph, and one `ci-web-apps.yml` workflow does the same in CI. What actually
   executes is decided by the dependency graph and the cache, not by path filters -- a change to a
   shared package re-runs its consumers because they depend on it.
-- **Root config files** (the root `package.json`, `.oxfmtrc.json`, `.prettierrc.json`, the
-  workspace's `biome.jsonc` and `.oxlintrc.jsonc`, etc.) are formatted by the root `mise run format`
-  task (oxfmt, plus a Biome lint of Biome's own configs) and gated by `ci-repo.yml`.
+- **Root config files** (`package.json`, `turbo.json`, `biome.jsonc`, `.oxlintrc.jsonc`,
+  `.oxfmtrc.json`, `.prettierrc.json`, etc.) are formatted by the root `mise run format` task
+  (oxfmt, plus a Biome lint of Biome's own configs) and gated by `ci-repo.yml`.
 - **Repo-owned Markdown** (`docs/`, root `*.md`, `.github/`) is format-gated by the root
   `mise run format:md` task (a bare `prettier --check .`, scope set by `.prettierignore`) and
   `ci-docs.yml`. Apps are excluded — their per-app format gates own their markdown, and djf.io's
@@ -162,9 +162,11 @@ The ownership map above covers quality tooling; this covers the rest of what age
 
 ## Known caveats / open decisions
 
-- **Legacy directories and the isolated workspace trees are out of scope.** `Exercism/` and the
-  non-`web-apps` trees under `workspaces/` are excluded from the spell gate and have no root-owned
-  lint/format CI. They own their own tooling blast radius and can opt into checks later. The
-  exception is Rust: every crate in those trees is a member of the root Cargo workspace, and the
-  `CI rust` workflow lints, formats, and tests it (see [Rust](#rust)). `workspaces/web-apps/` is the
-  exception: it is fully in scope, gated by `ci-web-apps.yml`.
+- **Exercise trees are partly out of scope.** The spell gate and the root Markdown gate skip
+  `Exercism/` and the exercise trees under `workspaces/`. Their code is in scope. The JavaScript and
+  TypeScript exercises under `workspaces/joy-of-react/` and `workspaces/advent-of-code/2020/` are
+  members of the root bun workspace, and `ci-web-apps.yml` runs their lint, format, typecheck, and
+  build scripts with the web apps. Every Rust crate is a member of the root Cargo workspace, which
+  the `CI rust` workflow lints, formats, and tests (see [Rust](#rust)). Two trees stay outside every
+  workspace and every gate on purpose, as non-compiling one-offs: `workspaces/daily-ui/` (no
+  manifest) and the Zig day of Advent of Code 2023.

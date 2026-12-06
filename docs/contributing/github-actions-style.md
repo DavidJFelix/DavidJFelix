@@ -117,34 +117,42 @@ For `uses:` steps, name the action by its tool (`wrangler deploy`, `actions/chec
 
 ## Path filters: coarse gates, not a hand-maintained dependency graph
 
-The web apps and their shared packages live in one bun workspace at `workspaces/web-apps/`, and
-**Turborepo decides what actually runs**. A task hashes its own package's files plus the hashes of
-the packages it depends on, so editing `packages/theme` re-runs its consumers and leaves everything
-else on a cache hit. Do not reintroduce per-app `paths:` lists to express that -- the dependency
-graph already knows, and a hand-copied list goes stale silently. (It did: extracting one shared
-package meant adding `packages/theme/**` to 27 workflow files, none of them checked by anything.)
+The web apps, their shared packages, and the exercise packages are members of one bun workspace at
+the repo root, and **Turborepo decides what actually runs**. A task hashes its own package's files
+plus the hashes of the packages it depends on, so editing `packages/theme` re-runs its consumers and
+leaves everything else on a cache hit. Do not reintroduce per-app `paths:` lists to express that --
+the dependency graph already knows, and a hand-copied list goes stale silently. (It did: extracting
+one shared package meant adding `packages/theme/**` to 27 workflow files, none of them checked by
+anything.)
 
 What a `paths:` filter is still for is keeping a workflow from starting at all when it obviously
 cannot be affected -- a docs-only change should not boot a runner. So the workspace workflows carry
-**one coarse glob over the whole workspace**, plus the repo-root config that feeds their cache key:
+**one coarse glob for each workspace tree**, plus the repo-root config that feeds their cache key
+(`turbo.json`, `bun.lock`, and the files `turbo.json` lists as `globalDependencies`):
 
 ```yaml
 on:
   pull_request:
     paths:
       - 'workspaces/web-apps/**'
+      - 'workspaces/joy-of-react/**'
+      - 'workspaces/advent-of-code/2020/*/typescript/**'
       - '.config/mise.toml'
       - '.config/mise.lock'
       - 'package.json'
       - 'bun.lock'
+      - 'bunfig.toml'
+      - 'turbo.json'
+      - 'biome.jsonc'
+      - '.oxlintrc.jsonc'
       - '.oxfmtrc.json'
       - '.prettierrc.json'
-      - 'bin/**'
       - '.depot/workflows/ci-web-apps.yml'
 ```
 
-That glob cannot rot the way per-app lists did: a new app or package under the workspace is covered
-the day it lands, with no filter edit.
+Those globs cannot rot the way per-app lists did: a new app or package under a workspace tree is
+covered the day it lands, with no filter edit. A new workspace tree needs its glob in this filter
+and in the `workspaces.packages` list of the root `package.json`.
 
 A workflow outside the workspace (`ci-repo.yml`, `ci-docs.yml`) still scopes to the files it
 exercises, and `Run` / `Cron` workflows need no filter at all. A deliberately repo-wide gate is the
@@ -155,8 +163,8 @@ header comment.
 
 Per-app preview and deploy workflows are gone. A plan job asks turbo which apps a change affects and
 emits a matrix; the fan-out job deploys exactly those. When a change affects no app (a change to
-repo-root tooling, which turbo cannot see), the plan takes every app in the matrix, because that
-change can change every build:
+repo-root tooling such as `bin/`, which belongs to no workspace package), the plan takes every app
+in the matrix, because that change can change every build:
 
 ```yaml
 jobs:

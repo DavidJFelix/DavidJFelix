@@ -5,22 +5,25 @@ from this file.
 
 ## Repository overview
 
-Personal monorepo containing web applications, exercises, and configuration. No repo-root package
-workspace -- the web apps and the packages they share live in one bun workspace at
-`workspaces/web-apps/`, driven by Turborepo, and other conflict-prone workspace trees keep their own
-roots alongside it under `workspaces/`. Shared dev tooling is managed via mise
-(`.config/mise.toml`).
+Personal monorepo containing web applications, exercises, and configuration. The repo root is the
+one bun workspace, driven by Turborepo from the root `turbo.json`: its members are the web apps and
+the packages they share (`workspaces/web-apps/`) and the JavaScript and TypeScript exercises
+(`workspaces/joy-of-react/`, `workspaces/advent-of-code/2020/*/typescript`), all on one `bun.lock`.
+Every Rust crate is a member of the root Cargo workspace. The harnesses under
+`workspaces/harnesses/` keep their own install roots. Two trees stay outside every workspace on
+purpose, as non-compiling one-offs: `workspaces/daily-ui/` and the Zig day of Advent of Code 2023.
+Shared dev tooling is managed via mise (`.config/mise.toml`).
 
 ## Key paths
 
 | Path                   | Description                                                                                                                                                                             |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `workspaces/web-apps/` | The bun workspace: `apps/` (one directory per app, see [docs/projects.md](docs/projects.md)), `packages/` (shared code apps import as workspace deps), one `bun.lock`, and `turbo.json` |
+| `workspaces/web-apps/` | The web apps, all members of the root bun workspace: `apps/` (one directory per app, see [docs/projects.md](docs/projects.md)), `packages/` (shared code apps import as workspace deps) |
 | `docs/contributing/`   | Style mini guides -- naming, testing, linting, config, scripting, tooling, CI, project docs                                                                                             |
 | `docs/agents/`         | Agent workflow docs -- issue tracker, triage labels, domain docs, Depot CI triage                                                                                                       |
 | `docs/projects/`       | Active project plans and progress notes (ephemeral working notes)                                                                                                                       |
 | `docs/changelog/`      | Monthly change history (the durable record); PRs add fragments in `fragments/`                                                                                                          |
-| `workspaces/`          | Workspace trees with their own package-manager roots, kept from colliding with each other                                                                                               |
+| `workspaces/`          | Project trees: the web apps and the exercises (root workspace members), and the harnesses (each its own install root)                                                                   |
 | `.agents/agents/`      | Agent personas -- the author-side team and the review bench (solid copies)                                                                                                              |
 | `.agents/skills/`      | Claude Code skills (solid copies)                                                                                                                                                       |
 | `.config/`             | Shared tooling config (mise, cspell)                                                                                                                                                    |

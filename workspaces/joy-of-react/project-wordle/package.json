@@ -11,10 +11,6 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@biomejs/biome": "catalog:",
-    "@cspell/dict-typescript": "catalog:",
-    "cspell": "catalog:",
-    "oxlint": "catalog:",
     "parcel": "catalog:",
     "rimraf": "catalog:"
   },
@@ -24,12 +20,11 @@
     "build": "parcel build public/index.html",
     "new-component": "new-component",
     "lint": "biome check . && oxlint",
-    "lint:fix": "biome check --write .",
-    "format": "biome format --write .",
-    "spell": "cspell --config ../../../.config/cspell.jsonc \"**\""
+    "lint:fix": "biome check --write . && oxlint --fix",
+    "format": "oxfmt --check .",
+    "format:fix": "oxfmt ."
   },
   "browserslist": "> 0.5%, last 2 versions, not dead",
-  "packageManager": "pnpm@12.26.0",
   "engines": {
     "node": ">=22"
   }

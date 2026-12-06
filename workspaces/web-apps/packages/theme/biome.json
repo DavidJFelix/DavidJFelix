@@ -1,7 +1,7 @@
 {
   "root": false,
   "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
-  "extends": ["../../biome.jsonc"],
+  "extends": "//",
   "files": {
     "includes": ["**", "!node_modules"]
   },

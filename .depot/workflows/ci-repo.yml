@@ -10,8 +10,10 @@ on:
   push:
     branches: [main]
     paths:
-      - 'workspaces/web-apps/biome.jsonc'
-      - 'workspaces/web-apps/.oxlintrc.jsonc'
+      - 'turbo.json'
+      - 'biome.jsonc'
+      - '.oxlintrc.jsonc'
+      - 'workspaces/joy-of-react/.oxlintrc.jsonc'
       - '.oxfmtrc.json'
       - '.prettierrc.json'
       - '.config/cspell.jsonc'
@@ -28,8 +30,10 @@ on:
       - '.depot/workflows/ci-repo.yml'
   pull_request:
     paths:
-      - 'workspaces/web-apps/biome.jsonc'
-      - 'workspaces/web-apps/.oxlintrc.jsonc'
+      - 'turbo.json'
+      - 'biome.jsonc'
+      - '.oxlintrc.jsonc'
+      - 'workspaces/joy-of-react/.oxlintrc.jsonc'
       - '.oxfmtrc.json'
       - '.prettierrc.json'
       - '.config/cspell.jsonc'

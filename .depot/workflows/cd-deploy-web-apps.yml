@@ -3,7 +3,7 @@ name: CD Deploy web-apps
 # affects. The plan job asks turbo which workspace packages changed -- a
 # packages/theme edit marks every app that depends on it -- and the matrix
 # deploys exactly those. When a push affects no app (repo-root tooling such as
-# bin/, the actions and the tool pins, which turbo cannot see), the plan deploys
+# bin/ and the actions, which belong to no workspace package), the plan deploys
 # every app in the matrix, because that change can change every build. Adding
 # an app means adding a registry entry in bin/plan-affected-apps.ts, not
 # another workflow file.
@@ -19,6 +19,8 @@ on:
       - '.config/mise.lock'
       - 'package.json'
       - 'bun.lock'
+      - 'bunfig.toml'
+      - 'turbo.json'
       - 'bin/**'
       - '.depot/workflows/cd-deploy-web-apps.yml'
       - '.depot/actions/setup-web-apps/**'
@@ -132,7 +134,7 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
           if [ -z "$CLOUDFLARE_ENV" ]; then unset CLOUDFLARE_ENV; fi
-          bun bin/turbo-run.ts build --filter=./apps/${{ matrix.app.dir }}
+          bun run turbo run build --filter=./workspaces/web-apps/apps/${{ matrix.app.dir }}
 
       # Apply pending D1 migrations before the new code goes live, so code that
       # reads a new table never runs against a database without it. Only

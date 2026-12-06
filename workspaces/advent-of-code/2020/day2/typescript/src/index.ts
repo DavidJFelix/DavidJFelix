@@ -12,7 +12,7 @@ const part1 = input
     letter,
     password,
   }))
-  .filter(({ min, max, letter, password }) => {
+  .filter(({min, max, letter, password}) => {
     const letterCount = password.split('').filter((it) => it === letter).length
     return letterCount >= min && letterCount <= max
   }).length
@@ -26,7 +26,7 @@ const part2 = input
     letter,
     password,
   }))
-  .filter(({ position1, position2, letter, password }) => {
+  .filter(({position1, position2, letter, password}) => {
     const hasPosition1 = password[position1 - 1] === letter
     const hasPosition2 = password[position2 - 1] === letter
 

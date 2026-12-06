@@ -27,6 +27,8 @@ function runProgram(instructions: [string, number][]): ProgramResult {
     switch (operation) {
       case 'acc':
         accumulator += value
+        instructionCursor += 1
+        break
       case 'nop':
         instructionCursor += 1
         break
@@ -34,15 +36,15 @@ function runProgram(instructions: [string, number][]): ProgramResult {
         instructionCursor += value
     }
   }
-  return { accumulator, didTerminate: isProgramNormal }
+  return {accumulator, didTerminate: isProgramNormal}
 }
 
-const { accumulator } = runProgram(input)
+const {accumulator} = runProgram(input)
 
 // Part 1
 console.log(accumulator)
 
-const { accumulator: accumulator2 } = input
+const {accumulator: accumulator2} = input
   .map(([operation, value], index, program) =>
     operation === 'nop'
       ? [
@@ -51,16 +53,16 @@ const { accumulator: accumulator2 } = input
           ...program.slice(index + 1),
         ]
       : operation === 'jmp'
-      ? [
-          ...program.slice(0, index),
-          ['nop', value] as [string, number],
-          ...program.slice(index + 1),
-        ]
-      : [],
+        ? [
+            ...program.slice(0, index),
+            ['nop', value] as [string, number],
+            ...program.slice(index + 1),
+          ]
+        : [],
   )
   .filter((program) => !_.isEmpty(program))
   .map((program) => runProgram(program))
-  .find(({ didTerminate }) => didTerminate) as ProgramResult
+  .find(({didTerminate}) => didTerminate) as ProgramResult
 
 // Part 2
 console.log(accumulator2)

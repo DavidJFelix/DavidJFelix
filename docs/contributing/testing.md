@@ -64,7 +64,7 @@ it (`djf.io`):
   unit task with `--coverage` so CI enforces it. f311x and djf.io are wired (100% on their logic);
   calendar-visualizer and forzamonica.com follow the same recipe. (Under Astro's `getViteConfig` the
   per-file `text` table renders empty -- cosmetic; `text-summary` and threshold enforcement work.)
-- **`mise run test` / `mise run check` at the repo root** fan the task out to every app
-  (`bin/turbo-run.ts`), for a one-command "verify the whole monorepo" -- complementing the per-app,
+- **`mise run test` / `mise run check` at the repo root** fan the task out to every workspace member
+  (`turbo run`), for a one-command "verify the whole monorepo" -- complementing the per-app,
   path-filtered CI. They run each app with `CI=true` so tools behave CI-faithfully (no watch modes
   or TTY prompts).

@@ -1,27 +1,30 @@
 name: CI web-apps
-# One workflow for every app and package in the web-apps workspace. Turborepo
-# decides what actually executes: each task hashes its package's files plus the
-# hashes of the packages it depends on, so a change to packages/theme re-runs
-# only its consumers and everything else restores from cache. That replaces the
-# per-app `paths:` lists this repo used to hand-maintain -- adding an app or a
-# package needs no edit here, because the filter below is one glob over the
-# whole workspace and the dependency graph does the rest.
-#
-# Repo-root config that turbo cannot hash (it sits above the workspace root)
-# feeds the cache key through bin/turbo-run.ts, which is why those files appear
-# in the filter but not in turbo.json.
+# One workflow for every member of the repo-root bun workspace: the web apps,
+# their shared packages, and the exercise packages (joy-of-react, Advent of
+# Code 2020 TypeScript). Turborepo decides what executes. Each task hashes its
+# package's files plus the hashes of the packages it depends on, so a change to
+# packages/theme re-runs only its consumers and everything else restores from
+# cache. A new app or package needs no edit here: the filter below has one glob
+# for each workspace tree, and the dependency graph does the rest. The root
+# files in the filter are turbo.json, bun.lock, and the globalDependencies that
+# turbo.json lists.
 on:
   push:
     branches: [main]
     paths:
       - 'workspaces/web-apps/**'
+      - 'workspaces/joy-of-react/**'
+      - 'workspaces/advent-of-code/2020/*/typescript/**'
       - '.config/mise.toml'
       - '.config/mise.lock'
       - 'package.json'
       - 'bun.lock'
+      - 'bunfig.toml'
+      - 'turbo.json'
+      - 'biome.jsonc'
+      - '.oxlintrc.jsonc'
       - '.oxfmtrc.json'
       - '.prettierrc.json'
-      - 'bin/**'
       - '.depot/workflows/ci-web-apps.yml'
       - '.depot/actions/setup-web-apps/**'
       - '.depot/actions/setup-mise/**'
@@ -29,13 +32,18 @@ on:
   pull_request:
     paths:
       - 'workspaces/web-apps/**'
+      - 'workspaces/joy-of-react/**'
+      - 'workspaces/advent-of-code/2020/*/typescript/**'
       - '.config/mise.toml'
       - '.config/mise.lock'
       - 'package.json'
       - 'bun.lock'
+      - 'bunfig.toml'
+      - 'turbo.json'
+      - 'biome.jsonc'
+      - '.oxlintrc.jsonc'
       - '.oxfmtrc.json'
       - '.prettierrc.json'
-      - 'bin/**'
       - '.depot/workflows/ci-web-apps.yml'
       - '.depot/actions/setup-web-apps/**'
       - '.depot/actions/setup-mise/**'
@@ -72,7 +80,7 @@ jobs:
         uses: ./.depot/actions/setup-playwright
       - name: turbo run
         working-directory: ${{ github.workspace }}
-        run: bun bin/turbo-run.ts typecheck lint format build test --continue
+        run: bun run turbo run typecheck lint format build test --continue
 
   # Never cached (turbo.json sets cache: false): the smoke boot is the gate
   # that proves a deployable app still serves. The build it depends on does
@@ -121,7 +129,7 @@ jobs:
         uses: ./.depot/actions/setup-playwright
       - name: turbo run
         working-directory: ${{ github.workspace }}
-        run: bun bin/turbo-run.ts test:e2e --filter=@davidjfelix/djf.io
+        run: bun run turbo run test:e2e --filter=@davidjfelix/djf.io
       # The Playwright web server is `wrangler dev`; the job output carries only
       # its stderr, while its debug log lands under ~/.config/.wrangler/logs.
       # When the local worker dies mid-suite (seen once on #575: a bare

@@ -8,10 +8,10 @@ import {join, resolve} from 'node:path'
 //
 // A fresh web container ships with neither the mise toolchain nor any
 // node_modules, so it cannot run a single mise task or boot an app. This hook
-// bootstraps all of it: the mise-pinned runtimes (node, bun), the repo-root
-// package.json's linters, formatters, and turbo, and the web-apps workspace
-// dependencies, so checks (typecheck / lint / format / test / build) and
-// smoke boots work the same way they do in CI.
+// bootstraps all of it: the mise-pinned runtimes (node, bun), and the
+// repo-root workspace (the linters, formatters, and turbo, plus every app and
+// package), so checks (typecheck / lint / format / test / build) and smoke
+// boots work the same way they do in CI.
 //
 // Local sessions only need shell activation persisted for later tool calls.
 // Remote web sessions also need the toolchain and app dependencies installed.
@@ -73,42 +73,33 @@ for (const legacy of ['apps', 'packages']) {
   rmSync(legacyDir, {recursive: true, force: true})
 }
 
-// 4. Install the repo-root package.json (biome, oxlint, oxfmt, prettier,
-//    cspell, pi -- what the root mise tasks and every app's lint/format
-//    scripts run) and the web-apps workspace, where one bun install covers
-//    every app and package (they share the workspace root's single bun.lock).
-//    Always frozen so the session sees the same tree CI does and never
-//    rewrites a lockfile behind the agent's back -- an unfrozen fallback once
-//    re-resolved unrelated packages into a branch's lock. Retry frozen once to
-//    ride out a transient registry blip. Keep going on failure -- a broken
-//    install shouldn't block the session, and lockfile drift is for the agent
-//    to see and fix deliberately.
+// 4. Install the repo-root workspace. One bun install covers the root tools
+//    (biome, oxlint, oxfmt, prettier, cspell, pi, turbo) and every app and
+//    package, which share the root bun.lock. The install is always frozen, so
+//    the session gets the same tree as CI and never rewrites a lockfile
+//    silently: an unfrozen fallback once re-resolved unrelated packages into a
+//    branch's lock. A registry error can be transient, so retry once. If the
+//    install still fails, keep going: a broken install must not block the
+//    session, and the agent must see lockfile drift and fix it on purpose.
 const installEnv = {...process.env, CI: 'true'}
-const installRoots = [
-  {label: 'repo root', dir: repo},
-  {label: 'workspaces/web-apps', dir: join(repo, 'workspaces', 'web-apps')},
-]
-const frozenInstall = (dir: string) =>
-  $`bun install --frozen-lockfile`.cwd(dir).env(installEnv).nothrow().quiet()
-for (const {label, dir} of installRoots) {
-  console.log(`==> bun install: ${label}`)
-  let install = await frozenInstall(dir)
-  if (install.exitCode !== 0) {
-    install = await frozenInstall(dir)
-  }
-  if (install.exitCode !== 0) {
-    console.error(`WARN: bun install failed in ${label}`)
-    console.error(install.stdout.toString())
-    console.error(install.stderr.toString())
-  }
+const frozenInstall = () =>
+  $`bun install --frozen-lockfile`.cwd(repo).env(installEnv).nothrow().quiet()
+console.log('==> bun install: repo root')
+let install = await frozenInstall()
+if (install.exitCode !== 0) {
+  install = await frozenInstall()
 }
-const workspace = join(repo, 'workspaces', 'web-apps')
+if (install.exitCode !== 0) {
+  console.error('WARN: bun install failed in the repo root')
+  console.error(install.stdout.toString())
+  console.error(install.stderr.toString())
+}
 
 // 5. Install the Playwright chromium browser that djf.io's e2e suite and
 //    f311x's visual-regression tests need. The binary is shared across apps via
 //    ~/.cache/ms-playwright, so one install covers the repo. Best-effort: a
 //    failure here shouldn't abort the session.
-const playwrightApp = join(workspace, 'apps', 'djf.io')
+const playwrightApp = join(repo, 'workspaces', 'web-apps', 'apps', 'djf.io')
 if (existsSync(join(playwrightApp, 'node_modules', '@playwright', 'test'))) {
   console.log('==> playwright install: chromium')
   await $`bun x playwright install --with-deps chromium`

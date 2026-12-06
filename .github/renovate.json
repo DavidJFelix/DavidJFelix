@@ -17,10 +17,10 @@
   },
   "customManagers": [
     {
-      "description": "the bun manager does not read bun catalogs (renovatebot/renovate#42909 adds it), so it never saw the web-apps workspaces.catalog that pins the shared dev tooling; read the catalog here, and delete this manager and its bun.lock packageRule once a Renovate release extracts bun catalogs",
+      "description": "the bun manager does not read bun catalogs (renovatebot/renovate#42909 adds it), so it never sees the repo-root workspaces.catalog that pins the shared dev tooling; read the catalog here, and delete this manager and its bun.lock packageRule once a Renovate release extracts bun catalogs",
       "customType": "jsonata",
       "fileFormat": "json",
-      "managerFilePatterns": ["/^workspaces/web-apps/package\\.json$/"],
+      "managerFilePatterns": ["/^package\\.json$/"],
       "matchStrings": [
         "$each(workspaces.catalog, function($v, $k) { {\"depName\": $k, \"currentValue\": $v} })"
       ],
@@ -40,19 +40,14 @@
   ],
   "packageRules": [
     {
-      "matchUpdateTypes": ["patch", "minor"],
-      "matchManagers": ["npm"],
-      "groupName": "npm patch/minor"
-    },
-    {
-      "description": "the catalog custom manager changes only package.json, so refresh workspaces/web-apps/bun.lock after each catalog update: lockfile-only (no downloads) with lifecycle scripts off, as the bun manager does for its own lockfile updates. The command must match RENOVATE_ALLOWED_COMMANDS in .depot/workflows/cron-renovate.yml, and the bun constraint must match the bun pin in .config/mise.toml",
+      "description": "the catalog custom manager changes only package.json, so refresh the root bun.lock after each catalog update: lockfile-only (no downloads) with lifecycle scripts off, as the bun manager does for its own lockfile updates. The command must match RENOVATE_ALLOWED_COMMANDS in .depot/workflows/cron-renovate.yml, and the bun constraint must match the bun pin in .config/mise.toml",
       "matchManagers": ["custom.jsonata"],
-      "matchFileNames": ["workspaces/web-apps/package.json"],
+      "matchFileNames": ["package.json"],
       "constraints": { "bun": "1.4.5" },
       "postUpgradeTasks": {
         "installTools": { "bun": {} },
-        "commands": ["bun install --cwd workspaces/web-apps --lockfile-only --ignore-scripts"],
-        "fileFilters": ["workspaces/web-apps/bun.lock"],
+        "commands": ["bun install --lockfile-only --ignore-scripts"],
+        "fileFilters": ["bun.lock"],
         "executionMode": "update"
       }
     },
@@ -70,7 +65,7 @@
       "allowedVersions": "<7"
     },
     {
-      "description": "the bun manager supersedes npm for every package.json at or below a bun.lock (the repo root and the web-apps workspace), and the catalog custom manager reads the web-apps workspaces.catalog, so the npm rule above reaches only the pnpm exercise trees; batch these patch/minor updates into a separate weekly PR, so a web-app breakage does not hold back the exercise bumps. The named groups below override this groupName for their packages, so keep this rule above them",
+      "description": "every package.json is a member of a bun install root (the repo-root workspace, or a harness), so the bun manager and the catalog custom manager find every dependency; batch their patch/minor updates into one weekly PR. The named groups below override this groupName for their packages, so keep this rule above them",
       "matchUpdateTypes": ["patch", "minor"],
       "matchManagers": ["bun", "custom.jsonata"],
       "groupName": "bun patch/minor"
@@ -96,7 +91,7 @@
       "groupName": "mise patch/minor"
     },
     {
-      "description": "bun is pinned in three places with different datasources -- the mise tool (.config/mise.toml and mise.lock) and the catalog rule's bun constraint above read GitHub releases, while the packageManager fields (repo-root and web-apps package.json) read npm, which config:best-practices holds for 3 days -- so one bun release used to arrive as several PRs days apart, with the packageManager pins left behind. Group every bun pin into one PR and hold the whole group for the same 3 days so all pins move together. @types/bun publishes on its own schedule, so it stays in the weekly bun batch. Keep this rule below the per-manager batches so its groupName wins",
+      "description": "bun is pinned in three places with different datasources -- the mise tool (.config/mise.toml and mise.lock) and the catalog rule's bun constraint above read GitHub releases, while the packageManager fields (repo-root and harness package.json) read npm, which config:best-practices holds for 3 days -- so one bun release used to arrive as several PRs days apart, with the packageManager pins left behind. Group every bun pin into one PR and hold the whole group for the same 3 days so all pins move together. @types/bun publishes on its own schedule, so it stays in the weekly bun batch. Keep this rule below the per-manager batches so its groupName wins",
       "matchUpdateTypes": ["patch", "minor"],
       "matchPackageNames": ["bun"],
       "minimumReleaseAge": "3 days",
@@ -220,17 +215,17 @@
       "groupName": "earendil pi packages"
     },
     {
-      "description": "oxlint and oxfmt (repo-root package.json, plus oxlint in the legacy exercise workspaces) and the oxlint plugins (web-apps catalog) all track the oxc project's release train, so group every update type into a single PR that moves every manifest together",
+      "description": "oxlint and oxfmt (repo-root package.json) and the oxlint plugins (the root catalog) all track the oxc project's release train, so group every update type into a single PR that moves every manifest together",
       "matchPackageNames": ["oxlint", "oxfmt", "oxlint-tailwindcss", "oxlint-tsgolint"],
       "groupName": "oxc packages"
     },
     {
-      "description": "@biomejs/biome is pinned in the repo-root package.json for the toolchain and again in the legacy exercise workspaces, so group every update type into a single PR to keep the versions aligned",
+      "description": "@biomejs/biome is pinned in the repo-root package.json for the toolchain, and the regex manager above reads the same version from the $schema URL of every Biome config, so group every update type into a single PR to keep the versions aligned",
       "matchPackageNames": ["@biomejs/biome"],
       "groupName": "biome packages"
     },
     {
-      "description": "cspell and its JUnit reporter are pinned in the repo-root package.json for the repo-wide spell task, and cspell with @cspell dictionaries again in the exercise workspaces, so group every update type into a single PR to keep the versions aligned",
+      "description": "cspell and its JUnit reporter are pinned in the repo-root package.json for the repo-wide spell task and release together, so group every update type into a single PR to keep the versions aligned",
       "matchPackageNames": ["cspell", "@cspell/**"],
       "groupName": "cspell packages"
     },
@@ -241,7 +236,7 @@
       "groupName": "node major"
     },
     {
-      "description": "the bun runtime (mise), the packageManager pins (repo-root and web-apps package.json), and @types/bun track the same major, so group major updates across both managers",
+      "description": "the bun runtime (mise), the packageManager pins (repo-root and harness package.json), and @types/bun track the same major, so group major updates across both managers",
       "matchUpdateTypes": ["major"],
       "matchPackageNames": ["bun", "@types/bun"],
       "groupName": "bun major"

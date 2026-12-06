@@ -1,10 +1,11 @@
-name: Setup web-apps workspace
+name: Setup root workspace
 description: >-
-  Install the mise toolchain (node, bun, turbo, linters) and the web-apps
-  workspace dependencies. One `bun install` at the workspace root covers every
-  app and package -- they share a single bun.lock. Every run step here sets an
-  explicit working-directory: run steps in a composite action do not inherit
-  the caller job's default, so relying on it would install at the repo root.
+  Install the mise toolchain (node, bun, turbo, linters) and the dependencies
+  of every member of the repo-root bun workspace: the web apps, their shared
+  packages, and the exercise packages. One `bun install` at the repo root
+  covers all of them -- they share the root bun.lock. Every run step here sets
+  an explicit working-directory: run steps in a composite action do not inherit
+  the caller job's default.
 
 runs:
   using: composite
@@ -14,5 +15,5 @@ runs:
 
     - name: bun install
       shell: bash
-      working-directory: workspaces/web-apps
+      working-directory: ${{ github.workspace }}
       run: bun install --frozen-lockfile

@@ -15,12 +15,15 @@
 //   Writes `apps=<json>` to GITHUB_OUTPUT when running under Actions.
 
 import {appendFileSync} from 'node:fs'
-import {join, resolve} from 'node:path'
+import {resolve} from 'node:path'
 import type {SmokeProbe} from './smoke-url'
 
+// Where the apps live, as a path from the repo root: the prefix of every app
+// path turbo reports.
+export const APPS_DIR = 'workspaces/web-apps/apps'
+
 export type WebAppTarget = {
-  // Directory under workspaces/web-apps/apps, and the tail of the package
-  // path turbo reports.
+  // Directory under APPS_DIR, and the tail of the package path turbo reports.
   readonly dir: string
   // wrangler.toml `name`: the deploy target and the preview alias's base.
   readonly worker: string
@@ -250,7 +253,8 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
 ]
 
 export type PlanAffectedParams = {
-  // Package paths turbo reported as affected, e.g. ['apps/djf.io'].
+  // Package paths turbo reported as affected, e.g.
+  // ['workspaces/web-apps/apps/djf.io'].
   readonly affectedPaths: readonly string[]
   readonly kind: 'preview' | 'deploy'
   readonly targets?: readonly WebAppTarget[]
@@ -263,7 +267,7 @@ export const planAffected = ({
 }: PlanAffectedParams): WebAppMatrixEntry[] => {
   const affected = new Set(affectedPaths)
   return targets
-    .filter((target) => target[kind] !== 'none' && affected.has(`apps/${target.dir}`))
+    .filter((target) => target[kind] !== 'none' && affected.has(`${APPS_DIR}/${target.dir}`))
     .flatMap((target) => {
       const production = {
         ...target,
@@ -289,21 +293,21 @@ export const planAffected = ({
     })
 }
 
-// Turbo cannot see repo-root tooling (bin/, the composite actions, the tool
-// pins), so a change to it affects no app. That change can still change every
-// build, so the plan then takes every app in the matrix for that kind: the
-// preview tests the change on every app before it merges, and the deploy ships
-// every app built with it. A change to an app outside the matrix (f311x) is not
-// a tooling change, so it plans nothing here.
+// Repo-root tooling (bin/, the composite actions) belongs to no workspace
+// package, so a change to it affects no app in turbo's graph. That change can
+// still change every build, so the plan then takes every app in the matrix for
+// that kind: the preview tests the change on every app before it merges, and
+// the deploy ships every app built with it. A change to an app outside the
+// matrix (f311x) is not a tooling change, so it plans nothing here.
 export const planAffectedOrAll = ({
   affectedPaths,
   kind,
   targets = WEB_APP_TARGETS,
 }: PlanAffectedParams): {readonly apps: WebAppMatrixEntry[]; readonly all: boolean} => {
-  if (affectedPaths.some((path) => path.startsWith('apps/'))) {
+  if (affectedPaths.some((path) => path.startsWith(`${APPS_DIR}/`))) {
     return {apps: planAffected({affectedPaths, kind, targets}), all: false}
   }
-  const everyApp = targets.map((target) => `apps/${target.dir}`)
+  const everyApp = targets.map((target) => `${APPS_DIR}/${target.dir}`)
   return {apps: planAffected({affectedPaths: everyApp, kind, targets}), all: true}
 }
 
@@ -328,14 +332,13 @@ if (import.meta.main) {
     process.exit(1)
   }
 
-  const workspace = join(resolve(import.meta.dir, '..'), 'workspaces', 'web-apps')
+  const repo = resolve(import.meta.dir, '..')
   // Drop an unusable base rather than letting turbo fail on it: without one,
   // turbo compares against its own default and the matrix still plans.
   const {TURBO_SCM_BASE, ...rest} = process.env
   const env = isUsableScmBase(TURBO_SCM_BASE) ? process.env : rest
-  // `bun run` resolves the repo-root turbo bin from the workspace on its own.
   const turbo = Bun.spawnSync(['bun', 'run', 'turbo', 'ls', '--affected', '--output', 'json'], {
-    cwd: workspace,
+    cwd: repo,
     env,
   })
   if (!turbo.success) {

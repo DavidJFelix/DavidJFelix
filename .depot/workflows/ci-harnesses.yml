@@ -1,15 +1,15 @@
 name: CI harnesses
 # One job for each harness in workspaces/harnesses/. Each harness is its own
 # install root with its own bun.lock, so the versions of one harness do not
-# move with another harness or with the web-apps workspace. A new harness adds
+# move with another harness or with the repo-root workspace. A new harness adds
 # its directory name to the matrix here and in cd-deploy-harnesses.yml.
 on:
   push:
     branches: [main]
     paths:
       - 'workspaces/harnesses/**'
-      - 'workspaces/web-apps/biome.jsonc'
-      - 'workspaces/web-apps/.oxlintrc.jsonc'
+      - 'biome.jsonc'
+      - '.oxlintrc.jsonc'
       - '.oxfmtrc.json'
       - '.config/mise.toml'
       - '.config/mise.lock'
@@ -20,8 +20,8 @@ on:
   pull_request:
     paths:
       - 'workspaces/harnesses/**'
-      - 'workspaces/web-apps/biome.jsonc'
-      - 'workspaces/web-apps/.oxlintrc.jsonc'
+      - 'biome.jsonc'
+      - '.oxlintrc.jsonc'
       - '.oxfmtrc.json'
       - '.config/mise.toml'
       - '.config/mise.lock'

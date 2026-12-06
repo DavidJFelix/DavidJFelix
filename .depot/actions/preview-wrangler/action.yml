@@ -5,7 +5,7 @@ description: >-
   preview URL, no production routes touched, nothing to tear down), smokes the
   preview URL, runs the app's Playwright screenshot suite against it, and upserts
   a sticky PR comment. The caller runs checkout + setup-web-apps first (one
-  bun install at the workspace root covers every app and package); this action
+  bun install at the repo root covers every app and package); this action
   does the rest in the app directory.
 
 inputs:

@@ -8,7 +8,7 @@ use chumsky::primitive::{any, choice};
 use chumsky::text;
 use eyre::{Result, WrapErr, eyre};
 
-const INPUT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/input.txt");
+const INPUT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../inputs/day1.txt");
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Token {
@@ -59,6 +59,11 @@ mod tests {
     #[test_case("abc\ndef\n", &[id("abc"), Token::Newline, id("def"), Token::Newline]; "lf newlines")]
     #[test_case("abc\r\ndef", &[id("abc"), Token::Newline, id("def")]; "crlf newline")]
     #[test_case("\n\n", &[Token::Newline, Token::Newline]; "blank lines")]
+    #[test_case(
+        include_str!("../fixtures/placeholder.txt"),
+        &[id("placeholder-a"), id("placeholder-b"), Token::Newline, id("placeholder-c"), Token::Newline];
+        "placeholder fixture"
+    )]
     fn lexer_tokenizes(input: &str, expected: &[Token]) {
         assert_eq!(
             lexer().parse(input).into_result(),

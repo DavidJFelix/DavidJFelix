@@ -1,8 +1,14 @@
 # Rust toolchain names the bundled rust dictionary lacks. They appear in the
 # style guides (code-style, testing, tooling-standard, comment-style), the
 # comment-review skill, and the changelog. sccache is the compiler cache that
-# the Rust CI jobs use (.depot/actions/setup-sccache).
+# the Rust CI jobs use (.depot/actions/setup-sccache). chumsky (parser
+# combinators), itertools, and thiserror are crates that Advent of Code
+# solutions use or discuss. A newtype is a one-field struct that wraps a type.
+chumsky
 clippy
+itertools
+newtype
 proptest
 rustdoc
 sccache
+thiserror

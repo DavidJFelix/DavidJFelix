@@ -18,6 +18,12 @@ This year I solve the puzzles with AI agents, in Rust.
 All the solutions for a day stay in the Advent of Code folder for that day. Each solution names the
 exact model that wrote it, my own solution included.
 
+## Days
+
+| Day | Agent for my solution                                     |
+| --- | --------------------------------------------------------- |
+| 1   | Claude Opus 5.5 (`claude-opus-5-5`), in Claude Code       |
+
 ## Layout
 
 ```text

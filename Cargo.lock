@@ -2554,6 +2554,7 @@ dependencies = [
  "chumsky",
  "eyre",
  "test-case",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

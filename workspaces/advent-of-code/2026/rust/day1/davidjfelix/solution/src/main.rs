@@ -7,13 +7,26 @@ use chumsky::Parser;
 use chumsky::error::Rich;
 use chumsky::extra;
 use chumsky::text;
-use eyre::{Result, WrapErr, eyre};
+use eyre::{Result, WrapErr};
+use thiserror::Error;
 
 const INPUT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../inputs/day1.txt");
-const MOST_COMMON_COUNT: usize = 1;
+const MOST_COMMON_COUNT: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 struct ContainerId(u64);
+
+#[derive(Debug, Error, PartialEq, Eq)]
+#[error("parse container ids: {messages}")]
+struct ParseError {
+    messages: String,
+}
+
+#[derive(Debug, Error, PartialEq, Eq)]
+enum MostCommonError {
+    #[error("the top {count} is ambiguous: ids inside and outside it were each seen {times} times")]
+    TiedAtCutoff { count: usize, times: usize },
+}
 
 fn container_ids_parser<'src>()
 -> impl Parser<'src, &'src str, Vec<ContainerId>, extra::Err<Rich<'src, char>>> {
@@ -31,18 +44,24 @@ fn container_ids_parser<'src>()
         .collect()
 }
 
-fn parse(input: &str) -> Result<Vec<ContainerId>> {
+fn parse(input: &str) -> Result<Vec<ContainerId>, ParseError> {
     container_ids_parser()
         .parse(input)
         .into_result()
-        .map_err(|errors| {
-            let messages: Vec<String> = errors.iter().map(ToString::to_string).collect();
-            eyre!("parse container ids: {}", messages.join("; "))
+        .map_err(|errors| ParseError {
+            messages: errors
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("; "),
         })
 }
 
-fn calc_most_common(count: usize, container_ids: &[ContainerId]) -> Vec<ContainerId> {
-    container_ids
+fn calc_most_common(
+    count: usize,
+    container_ids: &[ContainerId],
+) -> Result<Vec<ContainerId>, MostCommonError> {
+    let ranked: Vec<(ContainerId, usize)> = container_ids
         .iter()
         .fold(
             HashMap::new(),
@@ -59,15 +78,28 @@ fn calc_most_common(count: usize, container_ids: &[ContainerId]) -> Vec<Containe
         .into_sorted_vec()
         .into_iter()
         .rev()
+        .map(|(times, Reverse(container_id))| (container_id, times))
+        .collect();
+    let tied_times = count
+        .checked_sub(1)
+        .and_then(|last_kept| ranked.get(last_kept))
+        .zip(ranked.get(count))
+        .filter(|((_, kept_times), (_, next_times))| kept_times == next_times)
+        .map(|((_, kept_times), _)| *kept_times);
+    if let Some(times) = tied_times {
+        return Err(MostCommonError::TiedAtCutoff { count, times });
+    }
+    Ok(ranked
+        .into_iter()
         .take(count)
-        .map(|(_, Reverse(container_id))| container_id)
-        .collect()
+        .map(|(container_id, _)| container_id)
+        .collect())
 }
 
 fn main() -> Result<()> {
     let input = fs::read_to_string(INPUT_PATH).wrap_err_with(|| format!("read {INPUT_PATH}"))?;
     let container_ids = parse(&input).wrap_err_with(|| format!("parse {INPUT_PATH}"))?;
-    println!("{:?}", calc_most_common(MOST_COMMON_COUNT, &container_ids));
+    println!("{:?}", calc_most_common(MOST_COMMON_COUNT, &container_ids)?);
     Ok(())
 }
 
@@ -75,7 +107,7 @@ fn main() -> Result<()> {
 mod tests {
     use test_case::test_case;
 
-    use super::{ContainerId, calc_most_common, parse};
+    use super::{ContainerId, MostCommonError, calc_most_common, parse};
 
     const PLACEHOLDER: &str = include_str!("../fixtures/placeholder.txt");
 
@@ -92,7 +124,7 @@ mod tests {
     #[test_case(PLACEHOLDER, &[30, 10, 30, 20, 30, 10]; "placeholder fixture")]
     fn parse_reads_container_ids(input: &str, expected: &[u64]) {
         assert_eq!(
-            parse(input).map_err(|error| error.to_string()),
+            parse(input),
             Ok(ids(expected)),
             "container ids of {input:?}"
         );
@@ -101,9 +133,22 @@ mod tests {
     #[test_case("abc"; "letters")]
     #[test_case("1 x 2"; "letter between ids")]
     #[test_case("-1"; "negative number")]
+    #[test_case("1.5"; "decimal")]
     #[test_case("18446744073709551616"; "past u64 max")]
     fn parse_rejects(input: &str) {
         assert_eq!(parse(input).ok(), None, "{input:?} must not parse");
+    }
+
+    #[test]
+    fn parse_error_says_what_failed() {
+        let message = parse("1 x").err().map(|error| error.to_string());
+        assert_eq!(
+            message
+                .as_deref()
+                .map(|text| text.starts_with("parse container ids: ")),
+            Some(true),
+            "{message:?} must say that container ids failed to parse"
+        );
     }
 
     #[test_case(0, &[30, 10, 30], &[]; "count zero")]
@@ -111,12 +156,40 @@ mod tests {
     #[test_case(1, &[30, 10, 30, 20, 30, 10], &[30]; "most common first")]
     #[test_case(2, &[30, 10, 30, 20, 30, 10], &[30, 10]; "top two")]
     #[test_case(9, &[30, 10, 30, 20, 30, 10], &[30, 10, 20]; "count past distinct ids")]
-    #[test_case(3, &[5, 3, 4], &[3, 4, 5]; "ties go to the smaller id")]
+    #[test_case(3, &[5, 3, 4], &[3, 4, 5]; "all tied ids fit in count")]
+    #[test_case(3, &[1, 1, 1, 2, 2, 2, 3, 3, 4], &[1, 2, 3]; "tie inside the top three")]
+    #[test_case(2, &[1, 1, 1, 2, 2, 2, 3, 3, 4], &[1, 2]; "tie fills the top two")]
+    #[test_case(3, &[1, 1, 2, 2, 3, 3, 4], &[1, 2, 3]; "tie below the cutoff")]
     fn calc_most_common_ranks_by_times_seen(count: usize, input: &[u64], expected: &[u64]) {
         assert_eq!(
             calc_most_common(count, &ids(input)),
-            ids(expected),
+            Ok(ids(expected)),
             "{count} most common of {input:?}"
+        );
+    }
+
+    #[test_case(1, &[1, 1, 1, 2, 2, 2, 3, 3, 4], 3; "two ids tie for the top one")]
+    #[test_case(2, &[1, 1, 1, 2, 2, 2, 3, 3, 3, 4], 3; "three ids tie for the top two")]
+    #[test_case(3, &[1, 1, 1, 2, 2, 3, 4, 5], 1; "tie across the third place")]
+    #[test_case(1, &[5, 6], 1; "every id seen once")]
+    fn calc_most_common_rejects_a_tie_at_the_cutoff(count: usize, input: &[u64], times: usize) {
+        assert_eq!(
+            calc_most_common(count, &ids(input)),
+            Err(MostCommonError::TiedAtCutoff { count, times }),
+            "{count} most common of {input:?}"
+        );
+    }
+
+    #[test]
+    fn tie_error_message_names_count_and_times() {
+        assert_eq!(
+            MostCommonError::TiedAtCutoff {
+                count: 1,
+                times: 10
+            }
+            .to_string(),
+            "the top 1 is ambiguous: ids inside and outside it were each seen 10 times",
+            "tie error message"
         );
     }
 }

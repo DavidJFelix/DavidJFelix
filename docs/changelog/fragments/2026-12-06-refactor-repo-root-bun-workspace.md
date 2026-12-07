@@ -6,7 +6,9 @@ every workspace (the two joy-of-react projects and the 8 Advent of Code 2020 Typ
 one `package.json`, one catalog, and one `bun.lock`. `turbo.json`, `biome.jsonc`, `.oxlintrc.jsonc`
 and `bunfig.toml` moved up from `workspaces/web-apps/`, and every nested Biome config now extends
 the root with `"extends": "//"`. The merged lockfile keeps every version that the two old lockfiles
-had resolved, with one exception: the web apps' Prettier 3.10.2 copy became the root's 3.10.1 pin.
+had resolved, with three exceptions. The web apps' Prettier 3.10.2 copy became the root's 3.10.1
+pin. Two transitive packages of the root tools moved inside their ranges: safe-buffer from 5.2.1 to
+5.1.2, and brace-expansion from 5.0.12 to 5.1.2.
 
 Turbo now sees the root, so the root config that shapes a task result is in `turbo.json`'s
 `globalDependencies`, and `bin/turbo-run.ts` and its `REPO_CONFIG_HASH` variable are gone. Biome

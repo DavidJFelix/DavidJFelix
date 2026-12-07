@@ -1,0 +1,16 @@
+// Cloudflare serves the page and its scripts in dist/ as static assets. The
+// Worker serves the wasm module and assets/ from R2, so they can grow past the
+// 25 MiB limit on a static asset: https://developers.cloudflare.com/workers/platform/limits/
+// Deploy with `mise run deploy`, which uploads to R2 first.
+{
+  "name": "battleground",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+  },
+  // bin/deploy.ts creates the bucket if it does not exist.
+  "r2_buckets": [{"binding": "GAME_FILES", "bucket_name": "battleground-game-files"}],
+  // Cloudflare creates the DNS record and the certificate on the first deploy.
+  "routes": [{"pattern": "battleground.davidjfelix.com", "custom_domain": true}],
+}

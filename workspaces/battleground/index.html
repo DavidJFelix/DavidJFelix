@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Battleground</title>
+    <link
+      data-trunk
+      rel="rust"
+      data-cargo-profile-release="wasm-release"
+      data-wasm-opt="s"
+      data-initializer="loader.js"
+    />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #0e1013;
+      }
+      canvas {
+        display: block;
+        outline: none;
+      }
+      #loading {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        gap: 12px;
+        background: #0e1013;
+        color: #d8dde3;
+        font: 15px/1.4 system-ui, sans-serif;
+        font-variant-numeric: tabular-nums;
+        text-align: center;
+      }
+      #loading h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+      }
+      #loading progress {
+        width: min(320px, 80vw);
+        height: 6px;
+        accent-color: #f2733a;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="loading" role="status">
+      <h1>Battleground</h1>
+      <progress id="loading-progress" max="1" value="0" aria-label="Download progress"></progress>
+      <p id="loading-label">Loading</p>
+    </div>
+  </body>
+</html>

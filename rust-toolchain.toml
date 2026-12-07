@@ -2,3 +2,5 @@
 channel = "1.100.1"
 profile = "minimal"
 components = ["clippy", "rustfmt"]
+# The battleground game also builds for the web.
+targets = ["wasm32-unknown-unknown"]

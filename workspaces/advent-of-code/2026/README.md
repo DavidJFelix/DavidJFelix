@@ -20,9 +20,9 @@ exact model that wrote it, my own solution included.
 
 ## Days
 
-| Day | Agent for my solution                                     |
-| --- | --------------------------------------------------------- |
-| 1   | Claude Opus 5.5 (`claude-opus-5-5`), in Claude Code       |
+| Day | Agent for my solution                               |
+| --- | --------------------------------------------------- |
+| 1   | Claude Opus 5.5 (`claude-opus-5-5`), in Claude Code |
 
 ## Layout
 
@@ -42,19 +42,19 @@ exact model that wrote it, my own solution included.
     claude-opus-5-5/         (same as claude-haiku-5-5)
 ```
 
-There are folders for days 1 to 12. Each folder name under `rust/dayN/` is the exact model name, except
-`davidjfelix/`, which names its model in `prompt.md`. For an open model, add a folder with the same
-contents, named with the model name.
+There are folders for days 1 to 12. Each folder name under `rust/dayN/` is the exact model name,
+except `davidjfelix/`, which names its model in `prompt.md`. For an open model, add a folder with
+the same contents, named with the model name.
 
 Each `context/` folder keeps the session as Claude Code saves it: the JSONL transcript from
 `~/.claude/projects/`, and the `/export` output. The transcript has the prompts, the tool calls, and
 the thinking blocks that the model returned.
 
 Each `solution/` folder is a member of the root Cargo workspace. Name the crate
-`<folder>-aoc2026-dayN`, for example `claude-opus-5-5-aoc2026-day1`, and copy `LICENSE.MIT.md` and `LICENSE.Apache-2.0.md` into it. Its
-`Cargo.toml` takes `edition`, `license`, and `publish` from the workspace and sets
-`[lints] workspace = true`, as the `davidjfelix/` crates do. Run a day from
-any directory with `cargo run -p davidjfelix-aoc2026-dayN`. The models do not get the
-`davidjfelix/` folder.
+`<folder>-aoc2026-dayN`, for example `claude-opus-5-5-aoc2026-day1`, and copy `LICENSE.MIT.md` and
+`LICENSE.Apache-2.0.md` into it. Its `Cargo.toml` takes `edition`, `license`, and `publish` from the
+workspace and sets `[lints] workspace = true`, as the `davidjfelix/` crates do. Run a day from any
+directory with `cargo run -p davidjfelix-aoc2026-dayN`. The models do not get the `davidjfelix/`
+folder.
 
 Git ignores `inputs/`, because Advent of Code asks that users do not share their inputs.

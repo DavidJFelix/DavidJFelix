@@ -10,8 +10,8 @@ out.
 
 ## 1. Dependencies
 
-> ok let's start a new thread for advent of code 2026, day 1. do not research anything about this,
-> i will be solving it myself. wait for my instructions in this thread. you may begin by bringing in
+> ok let's start a new thread for advent of code 2026, day 1. do not research anything about this, i
+> will be solving it myself. wait for my instructions in this thread. you may begin by bringing in
 > the chumsky library for parsing as well as eyre for errors and test_case for tests. I will
 > instruct from there
 
@@ -31,8 +31,8 @@ I haven't opened a PR yet. I'll open one once day 1 builds cleanly.
 
 > Okay - let's make the program a binary and the main will load a file, parse it using our chumsky
 > parser and use a result type. you can create a placeholder file like input.txt for now. The
-> chumsky parser will have two main tokens, "containerId" and "newline". containerid can be a
-> string since we wont be doing math on any numerical identifiers.
+> chumsky parser will have two main tokens, "containerId" and "newline". containerid can be a string
+> since we wont be doing math on any numerical identifiers.
 
 **Agent:** The day 1 binary now reads a file, runs it through the chumsky lexer, and prints the
 tokens. Clippy passes with every workspace lint, and so do 8 `test_case` tests.
@@ -64,8 +64,8 @@ gitignored `inputs/day1.txt` again.
 > use strong type safety so we can't just call this arbitrarily with a list of numbers. I'd like for
 > you to create the list of most common ids by iterating over the input and reducing into a hashmap
 > where the key is the container id and the value is the number of times it's been seen, then the
-> hashmap by highest value key and take "count" items. This should be a chained function call
-> style, no for loops.
+> hashmap by highest value key and take "count" items. This should be a chained function call style,
+> no for loops.
 
 **Agent:** Container ids are now `u64` numbers, and `calc_most_common` is written as one chain of
 calls with no loops.
@@ -97,9 +97,9 @@ errors use `thiserror`, `main` passes a count of 3, and I added tests for the er
 - **Errors:** `ParseError` covers a failed parse. `MostCommonError::TiedAtCutoff { count, times }`
   covers a tie and returns `Result<Vec<ContainerId>, MostCommonError>`. `main` still returns
   `eyre::Result`, so `?` wraps both.
-- **Tie rule:** it's an error only when the item in last place and the first item left out were
-  seen the same number of times. In your example, count 3 gives `[1, 2, 3]` and count 2 gives
-  `[1, 2]`. Count 1 is an error, since 1 and 2 were each seen 10 times.
+- **Tie rule:** it's an error only when the item in last place and the first item left out were seen
+  the same number of times. In your example, count 3 gives `[1, 2, 3]` and count 2 gives `[1, 2]`.
+  Count 1 is an error, since 1 and 2 were each seen 10 times.
 - **Tests:** ties that do or don't cross the cut-off, bad input (letters, negative numbers,
   decimals, a number bigger than a `u64` can hold), and the text of both error messages.
 
@@ -112,10 +112,11 @@ doesn't raise an error.
 > something like rayon for speed or is the fanout fanin to expensive here
 
 **Agent:** **Why the BinaryHeap:** I used it so the whole function could stay one chain. Std
-iterators have no `sorted()` adaptor. Sorting a `Vec` means `let mut ranked = ...; ranked.sort_by(...)`,
-which is a mutable step outside the chain. Collecting `(times, Reverse(id))` into a `BinaryHeap`
-builds the heap in O(n), and `into_sorted_vec()` then sorts it. `.rev()` turns that into most-seen
-first. `Reverse(id)` makes the smaller id win a tie, so the order doesn't depend on the HashMap.
+iterators have no `sorted()` adaptor. Sorting a `Vec` means
+`let mut ranked = ...; ranked.sort_by(...)`, which is a mutable step outside the chain. Collecting
+`(times, Reverse(id))` into a `BinaryHeap` builds the heap in O(n), and `into_sorted_vec()` then
+sorts it. `.rev()` turns that into most-seen first. `Reverse(id)` makes the smaller id win a tie, so
+the order doesn't depend on the HashMap.
 
 It isn't the fastest option. `into_sorted_vec` sorts every distinct id, O(d log d), even though only
 the top `count + 1` matter. That's one more than count, so the tie check can see the first id left
@@ -132,11 +133,11 @@ With a few thousand ids, the difference is microseconds.
 ids into its own `HashMap`, and then the maps get merged:
 `par_iter().fold(HashMap::new, ...).reduce(HashMap::new, merge)`. The ranking stays sequential.
 
-- **Fan-out:** handing work to the thread pool costs microseconds, and it's negligible once you
-  have a few hundred thousand ids.
-- **Fan-in:** each merge costs about the number of distinct ids each thread saw. With a few
-  distinct ids repeated many times, merging is almost free and rayon could win. With mostly unique
-  ids, each thread's map is nearly as big as the input, and the merges eat the gain.
+- **Fan-out:** handing work to the thread pool costs microseconds, and it's negligible once you have
+  a few hundred thousand ids.
+- **Fan-in:** each merge costs about the number of distinct ids each thread saw. With a few distinct
+  ids repeated many times, merging is almost free and rayon could win. With mostly unique ids, each
+  thread's map is nearly as big as the input, and the merges eat the gain.
 
 For an input file this size, rayon is a net loss or a wash. Reading the file and parsing with
 chumsky almost certainly cost more than counting, and both are sequential. To try it, give it a
@@ -147,8 +148,8 @@ numeric goal and measure it with a criterion bench against a generated input of 
 > let's also error if there are fewer distinct ids than the count
 
 **Agent:** `calc_most_common` now returns `MostCommonError::TooFewDistinct { count, distinct }` when
-there are fewer distinct ids than the count. It checks this before the tie check. New tests cover
-no ids, a count one more than the distinct ids, a single id seen many times, and the error message
+there are fewer distinct ids than the count. It checks this before the tie check. New tests cover no
+ids, a count one more than the distinct ids, a single id seen many times, and the error message
 text. A count exactly equal to the number of distinct ids still succeeds, and so does a count of 0
 on empty input.
 
@@ -162,6 +163,6 @@ overflow.
 
 - **`multiply_ids(&[ContainerId]) -> Result<u64, ProductOverflowError>`:** it runs `try_fold` with
   `checked_mul`. The `thiserror` error lists the ids that overflowed.
-- **Tests:** products right up to the `u64` limit, a zero id, an empty list (which gives 1),
-  inputs that overflow (including one where a later 0 would have brought the result back down),
-  the error message text, and an end-to-end run on the fixture, where 30 × 10 × 20 = 6000.
+- **Tests:** products right up to the `u64` limit, a zero id, an empty list (which gives 1), inputs
+  that overflow (including one where a later 0 would have brought the result back down), the error
+  message text, and an end-to-end run on the fixture, where 30 × 10 × 20 = 6000.

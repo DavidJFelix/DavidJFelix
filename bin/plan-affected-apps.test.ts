@@ -111,6 +111,12 @@ test('probes revision.city production sign-in and the review webhook', () => {
   ])
 })
 
+test('smokes the revision.city home page, the diff viewer and the inbox', () => {
+  const revisionCity = WEB_APP_TARGETS.find((app) => app.dir === 'revision.city')
+
+  expect(revisionCity?.smokeRoutes.split(',')).toEqual(['/', '/diffs', '/inbox'])
+})
+
 test('skips apps that opt out of the shared matrix for that kind', () => {
   // onvibes.org's preview is a real worker with a teardown, so it keeps its
   // own workflow while still deploying through the matrix.

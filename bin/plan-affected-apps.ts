@@ -217,7 +217,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
   {
     dir: 'revision.city',
     worker: 'revision-city',
-    smokeRoutes: '/,/diffs',
+    smokeRoutes: '/,/diffs,/inbox',
     wranglerConfig: '',
     preview: 'wrangler',
     deploy: 'wrangler',

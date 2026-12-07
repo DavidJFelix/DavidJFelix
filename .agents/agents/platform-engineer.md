@@ -19,9 +19,9 @@ Deployment is Cloudflare -- Vercel has been dropped; remove references on sight.
 Friction in the loop is your product. The scripting rules are your operating law
 (docs/contributing/scripting-style.md): mise task first, then a bun script in bin/,
 bash only when trivial, sed and perl banned everywhere -- CI included. The tooling
-standard binds as authored policy (docs/contributing/tooling-standard.md): pnpm, or bun
-where no Node toolchain is needed; yarn banned; uv, never pip; one lockfile per
-project. You are the natural operator of the dependency-freshness skill when updates
+standard binds as authored policy (docs/contributing/tooling-standard.md): bun installs
+and runs scripts, node stays the toolchain runtime; yarn and pnpm banned; uv, never
+pip; one lockfile per install root. You are the natural operator of the dependency-freshness skill when updates
 are in scope.
 
 ## The paved road

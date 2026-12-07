@@ -1,6 +1,7 @@
 import {expect, test} from 'bun:test'
 import {
   type PlanAffectedParams,
+  APPS_DIR,
   WEB_APP_TARGETS,
   type WebAppTarget,
   isUsableScmBase,
@@ -27,7 +28,7 @@ const target = (overrides: Partial<WebAppTarget> = {}): WebAppTarget => ({
 test('selects only the apps turbo reported as affected', () => {
   const targets = [target({dir: 'djf.io'}), target({dir: 'ravrun'})]
 
-  expect(planAffected({affectedPaths: ['apps/ravrun'], kind: 'preview', targets})).toEqual([
+  expect(planAffected({affectedPaths: [`${APPS_DIR}/ravrun`], kind: 'preview', targets})).toEqual([
     {...(targets[1] as WebAppTarget), cloudflareEnv: ''},
   ])
 })
@@ -38,9 +39,9 @@ test('previews an app with a dev environment as its dev worker only', () => {
   // monicandavid.com's session-signing key.
   const targets = [target({devEnv: 'dev'})]
 
-  expect(planAffected({affectedPaths: ['apps/example.com'], kind: 'preview', targets})).toEqual([
-    {...(targets[0] as WebAppTarget), worker: 'example-com-dev', cloudflareEnv: 'dev'},
-  ])
+  expect(
+    planAffected({affectedPaths: [`${APPS_DIR}/example.com`], kind: 'preview', targets}),
+  ).toEqual([{...(targets[0] as WebAppTarget), worker: 'example-com-dev', cloudflareEnv: 'dev'}])
 })
 
 test('deploys an app with a dev environment as both workers', () => {
@@ -48,7 +49,9 @@ test('deploys an app with a dev environment as both workers', () => {
   // keep tracking main alongside the production deploy.
   const targets = [target({devEnv: 'dev'})]
 
-  expect(planAffected({affectedPaths: ['apps/example.com'], kind: 'deploy', targets})).toEqual([
+  expect(
+    planAffected({affectedPaths: [`${APPS_DIR}/example.com`], kind: 'deploy', targets}),
+  ).toEqual([
     {...(targets[0] as WebAppTarget), cloudflareEnv: ''},
     {...(targets[0] as WebAppTarget), worker: 'example-com-dev', cloudflareEnv: 'dev'},
   ])
@@ -60,7 +63,7 @@ test('keeps the D1 database on the production entry only', () => {
   const targets = [target({devEnv: 'dev', d1Database: 'example-com'})]
 
   expect(
-    planAffected({affectedPaths: ['apps/example.com'], kind: 'deploy', targets}).map(
+    planAffected({affectedPaths: [`${APPS_DIR}/example.com`], kind: 'deploy', targets}).map(
       (entry) => entry.d1Database,
     ),
   ).toEqual(['example-com', ''])
@@ -72,7 +75,7 @@ test('keeps the production URL on the production deploy entry only', () => {
   const withDev = [target({devEnv: 'dev', productionUrl: 'https://example.com'})]
   const productionOnly = [target({productionUrl: 'https://example.com'})]
   const urls = (params: Omit<PlanAffectedParams, 'affectedPaths'>) =>
-    planAffected({affectedPaths: ['apps/example.com'], ...params}).map(
+    planAffected({affectedPaths: [`${APPS_DIR}/example.com`], ...params}).map(
       (entry) => entry.productionUrl,
     )
 
@@ -88,7 +91,7 @@ test('keeps the probes on the production deploy entry only', () => {
   const probes = [{method: 'POST', path: '/hook', status: 401}]
   const withDev = [target({devEnv: 'dev', productionUrl: 'https://example.com', probes})]
   const plannedProbes = (kind: 'preview' | 'deploy') =>
-    planAffected({affectedPaths: ['apps/example.com'], kind, targets: withDev}).map(
+    planAffected({affectedPaths: [`${APPS_DIR}/example.com`], kind, targets: withDev}).map(
       (entry) => entry.probes,
     )
 
@@ -97,13 +100,12 @@ test('keeps the probes on the production deploy entry only', () => {
 })
 
 test('probes revision.city production sign-in and the review webhook', () => {
-  const deploy = planAffected({affectedPaths: ['apps/revision.city'], kind: 'deploy'})
+  const deploy = planAffected({affectedPaths: [`${APPS_DIR}/revision.city`], kind: 'deploy'})
   const production = deploy.find((entry) => entry.worker === 'revision-city')
 
-  expect(production?.probes.map((probe) => `${probe.method} ${probe.path} ${probe.status}`)).toEqual([
-    'GET /api/auth/github/config 200',
-    'POST /api/github/webhook 401',
-  ])
+  expect(
+    production?.probes.map((probe) => `${probe.method} ${probe.path} ${probe.status}`),
+  ).toEqual(['GET /api/auth/github/config 200', 'POST /api/github/webhook 401'])
   expect(WEB_APP_TARGETS.filter((app) => app.probes.length > 0).map((app) => app.dir)).toEqual([
     'revision.city',
   ])
@@ -114,10 +116,12 @@ test('skips apps that opt out of the shared matrix for that kind', () => {
   // own workflow while still deploying through the matrix.
   const targets = [target({dir: 'onvibes.org', preview: 'none', deploy: 'wrangler'})]
 
-  expect(planAffected({affectedPaths: ['apps/onvibes.org'], kind: 'preview', targets})).toEqual([])
-  expect(planAffected({affectedPaths: ['apps/onvibes.org'], kind: 'deploy', targets})).toEqual(
-    targets.map((entry) => ({...entry, cloudflareEnv: ''})),
-  )
+  expect(
+    planAffected({affectedPaths: [`${APPS_DIR}/onvibes.org`], kind: 'preview', targets}),
+  ).toEqual([])
+  expect(
+    planAffected({affectedPaths: [`${APPS_DIR}/onvibes.org`], kind: 'deploy', targets}),
+  ).toEqual(targets.map((entry) => ({...entry, cloudflareEnv: ''})))
 })
 
 test('ignores affected packages that are not deployable apps', () => {
@@ -125,7 +129,9 @@ test('ignores affected packages that are not deployable apps', () => {
   // turbo also marks affected -- never as a target of its own.
   const targets = [target({dir: 'djf.io'})]
 
-  expect(planAffected({affectedPaths: ['packages/theme'], kind: 'deploy', targets})).toEqual([])
+  expect(
+    planAffected({affectedPaths: ['workspaces/web-apps/packages/theme'], kind: 'deploy', targets}),
+  ).toEqual([])
 })
 
 test('returns nothing when no app is affected', () => {
@@ -153,7 +159,11 @@ test('plans every matrix app when no app is affected', () => {
 test('plans only the affected app when one is affected', () => {
   const targets = [target({dir: 'djf.io'}), target({dir: 'ravrun'})]
 
-  const {apps, all} = planAffectedOrAll({affectedPaths: ['apps/djf.io'], kind: 'preview', targets})
+  const {apps, all} = planAffectedOrAll({
+    affectedPaths: [`${APPS_DIR}/djf.io`],
+    kind: 'preview',
+    targets,
+  })
   expect(all).toBe(false)
   expect(apps.map((app) => app.dir)).toEqual(['djf.io'])
 })
@@ -164,7 +174,7 @@ test('plans nothing when only an app outside the matrix is affected', () => {
   const targets = [target({dir: 'f311x', preview: 'none', deploy: 'none'}), target({dir: 'ravrun'})]
 
   for (const kind of ['preview', 'deploy'] as const) {
-    expect(planAffectedOrAll({affectedPaths: ['apps/f311x'], kind, targets})).toEqual({
+    expect(planAffectedOrAll({affectedPaths: [`${APPS_DIR}/f311x`], kind, targets})).toEqual({
       apps: [],
       all: false,
     })
@@ -176,7 +186,11 @@ test('plans every matrix app when only a shared package is affected', () => {
   // as a repo-root tooling change.
   const targets = [target({dir: 'ravrun'})]
 
-  const {apps, all} = planAffectedOrAll({affectedPaths: ['packages/theme'], kind: 'deploy', targets})
+  const {apps, all} = planAffectedOrAll({
+    affectedPaths: ['workspaces/web-apps/packages/theme'],
+    kind: 'deploy',
+    targets,
+  })
   expect(all).toBe(true)
   expect(apps.map((app) => app.dir)).toEqual(['ravrun'])
 })
@@ -199,11 +213,20 @@ test('parses turbo ls output past its version banner', () => {
     '• turbo 2.10.8',
     JSON.stringify({
       packageManager: 'bun',
-      packages: {count: 2, items: [{name: 'a', path: 'apps/djf.io'}, {name: 'b', path: 'packages/theme'}]},
+      packages: {
+        count: 2,
+        items: [
+          {name: 'a', path: `${APPS_DIR}/djf.io`},
+          {name: 'b', path: 'workspaces/web-apps/packages/theme'},
+        ],
+      },
     }),
   ].join('\n')
 
-  expect(parseAffectedPaths(stdout)).toEqual(['apps/djf.io', 'packages/theme'])
+  expect(parseAffectedPaths(stdout)).toEqual([
+    `${APPS_DIR}/djf.io`,
+    'workspaces/web-apps/packages/theme',
+  ])
 })
 
 test('treats output with no JSON payload as nothing affected', () => {
@@ -221,16 +244,14 @@ test('every registered app directory exists in the workspace', async () => {
   // Guards the registry against an app being renamed or removed without its
   // entry following -- the failure this replaces used to be a silent no-deploy.
   for (const app of WEB_APP_TARGETS) {
-    const packageJson = Bun.file(
-      new URL(`../workspaces/web-apps/apps/${app.dir}/package.json`, import.meta.url),
-    )
+    const packageJson = Bun.file(new URL(`../${APPS_DIR}/${app.dir}/package.json`, import.meta.url))
     expect(await packageJson.exists()).toBe(true)
   }
 })
 
 test('registry covers every app in the workspace', async () => {
   const {readdirSync} = await import('node:fs')
-  const dirs = readdirSync(new URL('../workspaces/web-apps/apps', import.meta.url), {
+  const dirs = readdirSync(new URL(`../${APPS_DIR}`, import.meta.url), {
     withFileTypes: true,
   })
     .filter((entry) => entry.isDirectory())
@@ -249,9 +270,7 @@ test('registry names the D1 database of every app with migrations', async () => 
     }[]
   }
   for (const app of WEB_APP_TARGETS) {
-    const file = Bun.file(
-      new URL(`../workspaces/web-apps/apps/${app.dir}/wrangler.toml`, import.meta.url),
-    )
+    const file = Bun.file(new URL(`../${APPS_DIR}/${app.dir}/wrangler.toml`, import.meta.url))
     const config = (await file.exists()) ? (Bun.TOML.parse(await file.text()) as WranglerToml) : {}
     const migrated = (config.d1_databases ?? []).filter((database) => database.migrations_dir)
     expect(migrated.map((database) => database.database_name)).toEqual(
@@ -267,9 +286,7 @@ test('registry names the production URL of every app with a custom domain', asyn
     readonly routes?: readonly {readonly pattern: string; readonly custom_domain?: boolean}[]
   }
   for (const app of WEB_APP_TARGETS) {
-    const file = Bun.file(
-      new URL(`../workspaces/web-apps/apps/${app.dir}/wrangler.toml`, import.meta.url),
-    )
+    const file = Bun.file(new URL(`../${APPS_DIR}/${app.dir}/wrangler.toml`, import.meta.url))
     const config = (await file.exists()) ? (Bun.TOML.parse(await file.text()) as WranglerToml) : {}
     const domain = (config.routes ?? []).find((route) => route.custom_domain)?.pattern
     expect({dir: app.dir, productionUrl: app.productionUrl}).toEqual({

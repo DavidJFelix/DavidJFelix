@@ -28,34 +28,23 @@ worktrunk = "latest"
 [env]
 _.path = ["{{config_root}}/node_modules/.bin"]
 
-# Repo-root checks. The format tasks are scoped to the config files the root
-# owns. Legacy project dirs and isolated workspace trees are intentionally out
-# of their scope; the web-apps workspace shadows these tasks per project,
-# orchestrated by turbo. The spell tasks also read the web-apps workspace and
-# the harness trees.
-# biome.jsonc and .oxlintrc.jsonc live at the web-apps workspace root (turbo
-# hashes them there) but the repo-root task still formats and lints them.
-# Biome refuses to lint its own config as a *nested* root config, so this runs
-# from the workspace directory where that config is the project root.
-[tasks."format:workspace-config"]
-description = "Lint the web-apps workspace Biome config"
-run = "biome lint biome.jsonc"
-dir = "{{config_root}}/workspaces/web-apps"
-
+# Repo-root checks. The format tasks cover only the config files that no
+# workspace member owns. Turbo runs the format and lint scripts of each member
+# of the root workspace. The spell tasks also read the web-apps and harness
+# trees.
 [tasks.format]
 description = "Check formatting of repo-root config files (oxfmt; Biome lints its own configs)"
-depends = ["format:workspace-config"]
 # --ignore-path: the root .prettierignore ignores everything but md/mdx (it
 # scopes Prettier), which would blank oxfmt's explicit file list too
 run = [
-  "oxfmt --check --ignore-path=.gitignore package.json workspaces/web-apps/biome.jsonc .oxfmtrc.json workspaces/web-apps/.oxlintrc.jsonc bin/.oxlintrc.jsonc .prettierrc.json .config/cspell.jsonc .github/renovate.json .vscode/settings.json .vscode/extensions.json",
-  "biome lint .vscode/settings.json .vscode/extensions.json",
+  "oxfmt --check --ignore-path=.gitignore package.json turbo.json biome.jsonc .oxfmtrc.json .oxlintrc.jsonc bin/.oxlintrc.jsonc workspaces/joy-of-react/.oxlintrc.jsonc .prettierrc.json .config/cspell.jsonc .github/renovate.json .vscode/settings.json .vscode/extensions.json",
+  "biome lint biome.jsonc .vscode/settings.json .vscode/extensions.json",
 ]
 dir = "{{config_root}}"
 
 [tasks."format:fix"]
 description = "Apply formatting fixes to repo-root config files"
-run = "oxfmt --ignore-path=.gitignore package.json workspaces/web-apps/biome.jsonc .oxfmtrc.json workspaces/web-apps/.oxlintrc.jsonc bin/.oxlintrc.jsonc .prettierrc.json .config/cspell.jsonc .github/renovate.json .vscode/settings.json .vscode/extensions.json"
+run = "oxfmt --ignore-path=.gitignore package.json turbo.json biome.jsonc .oxfmtrc.json .oxlintrc.jsonc bin/.oxlintrc.jsonc workspaces/joy-of-react/.oxlintrc.jsonc .prettierrc.json .config/cspell.jsonc .github/renovate.json .vscode/settings.json .vscode/extensions.json"
 dir = "{{config_root}}"
 
 [tasks."format:md"]
@@ -75,7 +64,7 @@ dir = "{{config_root}}"
 
 [tasks.spell]
 description = "Spell-check repo-owned sources (cspell)"
-run = "cspell --config .config/cspell.jsonc --no-progress --dot 'workspaces/web-apps/**' 'workspaces/harnesses/**' 'docs/**' 'bin/**' '*.md' '.agents/agents/**' '.config/**' '.github/**'"
+run = "cspell --config .config/cspell.jsonc --no-progress --dot 'workspaces/web-apps/**' 'workspaces/harnesses/**' 'docs/**' 'bin/**' '*.md' 'package.json' 'turbo.json' '*.jsonc' 'bunfig.toml' '.agents/agents/**' '.config/**' '.github/**'"
 dir = "{{config_root}}"
 
 # Same check, reported as JUnit XML for Depot's test results view. The reporter
@@ -85,7 +74,7 @@ dir = "{{config_root}}"
 description = "Spell-check like `spell`, writing a JUnit report to test-results/ instead of the console (CI)"
 run = [
   "mkdir -p test-results",
-  "cspell --config .config/cspell.jsonc --no-progress --dot --reporter @cspell/cspell-junit-reporter 'workspaces/web-apps/**' 'workspaces/harnesses/**' 'docs/**' 'bin/**' '*.md' '.agents/agents/**' '.config/**' '.github/**' > test-results/cspell-junit.xml",
+  "cspell --config .config/cspell.jsonc --no-progress --dot --reporter @cspell/cspell-junit-reporter 'workspaces/web-apps/**' 'workspaces/harnesses/**' 'docs/**' 'bin/**' '*.md' 'package.json' 'turbo.json' '*.jsonc' 'bunfig.toml' '.agents/agents/**' '.config/**' '.github/**' > test-results/cspell-junit.xml",
 ]
 dir = "{{config_root}}"
 
@@ -131,18 +120,18 @@ description = "Run every Rust crate's tests"
 run = "cargo test --workspace --all-features --locked"
 dir = "{{config_root}}"
 
-# Workspace aggregators: turbo runs the web-apps task graph (all apps and
-# packages) with caching; bin/turbo-run.ts feeds repo-root config into the
-# cache key. These are the local "verify everything" commands and the same
-# entry point CI uses.
+# Workspace aggregators: turbo runs the task graph of every member of the root
+# workspace with caching, and hashes the root config named in turbo.json's
+# globalDependencies. These are the local "verify everything" commands and the
+# same entry point CI uses.
 [tasks.test]
-description = "Run every web-apps project's unit tests (turbo)"
-run = "bun bin/turbo-run.ts test"
+description = "Run every workspace member's unit tests (turbo)"
+run = "turbo run test"
 dir = "{{config_root}}"
 
 [tasks.check]
-description = "Run every web-apps project's full check (turbo: typecheck, lint, format, build, test)"
-run = "bun bin/turbo-run.ts typecheck lint format build test"
+description = "Run every workspace member's full check (turbo: typecheck, lint, format, build, test)"
+run = "turbo run typecheck lint format build test"
 dir = "{{config_root}}"
 
 # Serial on purpose. Every smoke boots a real production server (workerd, node,
@@ -151,5 +140,5 @@ dir = "{{config_root}}"
 # runner. Ports are unique per app regardless -- see each bin/smoke-local.ts.
 [tasks.smoke]
 description = "Boot every deployable app's production build and smoke it (serial)"
-run = "bun bin/turbo-run.ts smoke --concurrency=1 --continue"
+run = "turbo run smoke --concurrency=1 --continue"
 dir = "{{config_root}}"

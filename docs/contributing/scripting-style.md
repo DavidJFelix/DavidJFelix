@@ -36,9 +36,9 @@ This matches the repo rule that scripts are bun, not bash (bun is pinned in `.co
   [configuration-style.md](configuration-style.md#4-javascript--typescript-config-typescript--esm)).
 - **Live in a `bin/` directory** -- `bin/` at the repo root for repo-wide scripts,
   `workspaces/web-apps/apps/<name>/bin/` for app-scoped ones. Reference examples:
-  `bin/turbo-run.ts`, `bin/plan-affected-apps.ts`, `bin/smoke-url.ts`.
+  `bin/plan-affected-apps.ts`, `bin/smoke-url.ts`, `bin/changelog-rollup.ts`.
 - **Entry point is a `mise` task** that calls the script, so nobody has to remember the path
-  (`run = "bun bin/turbo-run.ts test"`).
+  (`run = "bun bin/changelog-rollup.ts"`).
 - **Use Bun's built-ins** instead of shelling out: `Bun.spawn`, `Bun.file`, `fetch`, `Bun.sleep`,
   and the `$` shell tag (`import {$} from 'bun'`) for shell-like pipelines. The `$` tag is the
   answer to "but I need to pipe commands" -- you get shell ergonomics with real escaping, types, and

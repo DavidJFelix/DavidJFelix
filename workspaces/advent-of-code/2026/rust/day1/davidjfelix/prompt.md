@@ -1,6 +1,6 @@
 # Day 1: my prompts
 
-Model: Claude Opus 5.5 (`claude-opus-5-5`), in a Claude Code project thread.
+Model: Claude Opus 5.5 (`claude-opus-5-5`) at medium effort, in a Claude Code project thread.
 
 The agent did not get the puzzle text or my input file. Below is the whole conversation: my
 messages, and the replies of the agent. Progress checklists and one-line acknowledgements are left

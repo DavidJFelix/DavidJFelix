@@ -20,9 +20,9 @@ exact model that wrote it, my own solution included.
 
 ## Days
 
-| Day | Agent for my solution                               |
-| --- | --------------------------------------------------- |
-| 1   | Claude Opus 5.5 (`claude-opus-5-5`), in Claude Code |
+| Day | Agent for my solution                                              |
+| --- | ------------------------------------------------------------------ |
+| 1   | Claude Opus 5.5 (`claude-opus-5-5`), medium effort, in Claude Code |
 
 ## Layout
 

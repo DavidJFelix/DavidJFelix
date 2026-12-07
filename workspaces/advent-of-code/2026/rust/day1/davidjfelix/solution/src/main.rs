@@ -30,6 +30,12 @@ enum MostCommonError {
     TooFewDistinct { count: usize, distinct: usize },
 }
 
+#[derive(Debug, Error, PartialEq, Eq)]
+#[error("the product of {container_ids:?} overflows u64")]
+struct ProductOverflowError {
+    container_ids: Vec<ContainerId>,
+}
+
 fn container_ids_parser<'src>()
 -> impl Parser<'src, &'src str, Vec<ContainerId>, extra::Err<Rich<'src, char>>> {
     text::digits(10)
@@ -104,10 +110,20 @@ fn calc_most_common(
         .collect())
 }
 
+fn multiply_ids(container_ids: &[ContainerId]) -> Result<u64, ProductOverflowError> {
+    container_ids
+        .iter()
+        .try_fold(1_u64, |product, ContainerId(id)| product.checked_mul(*id))
+        .ok_or_else(|| ProductOverflowError {
+            container_ids: container_ids.to_vec(),
+        })
+}
+
 fn main() -> Result<()> {
     let input = fs::read_to_string(INPUT_PATH).wrap_err_with(|| format!("read {INPUT_PATH}"))?;
     let container_ids = parse(&input).wrap_err_with(|| format!("parse {INPUT_PATH}"))?;
-    println!("{:?}", calc_most_common(MOST_COMMON_COUNT, &container_ids)?);
+    let most_common = calc_most_common(MOST_COMMON_COUNT, &container_ids)?;
+    println!("{}", multiply_ids(&most_common)?);
     Ok(())
 }
 
@@ -115,7 +131,10 @@ fn main() -> Result<()> {
 mod tests {
     use test_case::test_case;
 
-    use super::{ContainerId, MostCommonError, calc_most_common, parse};
+    use super::{
+        ContainerId, MOST_COMMON_COUNT, MostCommonError, ProductOverflowError, calc_most_common,
+        multiply_ids, parse,
+    };
 
     const PLACEHOLDER: &str = include_str!("../fixtures/placeholder.txt");
 
@@ -222,6 +241,61 @@ mod tests {
             .to_string(),
             "the top 1 is ambiguous: ids inside and outside it were each seen 10 times",
             "tie error message"
+        );
+    }
+
+    #[test_case(&[], 1; "empty product is one")]
+    #[test_case(&[7], 7; "one id")]
+    #[test_case(&[30, 10, 20], 6000; "three ids")]
+    #[test_case(&[5, 0, 9], 0; "zero id")]
+    #[test_case(&[u64::MAX, 1], u64::MAX; "largest u64 times one")]
+    #[test_case(&[4_294_967_296, 4_294_967_295], 18_446_744_069_414_584_320; "just under the limit")]
+    fn multiply_ids_returns_the_product(input: &[u64], expected: u64) {
+        assert_eq!(
+            multiply_ids(&ids(input)),
+            Ok(expected),
+            "product of {input:?}"
+        );
+    }
+
+    #[test_case(&[u64::MAX, 2]; "largest u64 times two")]
+    #[test_case(&[4_294_967_296, 4_294_967_296]; "two to the power of 64")]
+    #[test_case(&[4_294_967_296, 4_294_967_296, 0]; "overflow before a zero")]
+    fn multiply_ids_rejects_overflow(input: &[u64]) {
+        assert_eq!(
+            multiply_ids(&ids(input)),
+            Err(ProductOverflowError {
+                container_ids: ids(input)
+            }),
+            "product of {input:?}"
+        );
+    }
+
+    #[test]
+    fn overflow_error_message_names_the_ids() {
+        assert_eq!(
+            ProductOverflowError {
+                container_ids: ids(&[2, 3])
+            }
+            .to_string(),
+            "the product of [ContainerId(2), ContainerId(3)] overflows u64",
+            "overflow error message"
+        );
+    }
+
+    #[test]
+    fn part_one_on_the_placeholder_fixture() {
+        let product = parse(PLACEHOLDER)
+            .map_err(|error| error.to_string())
+            .and_then(|container_ids| {
+                calc_most_common(MOST_COMMON_COUNT, &container_ids)
+                    .map_err(|error| error.to_string())
+            })
+            .and_then(|most_common| multiply_ids(&most_common).map_err(|error| error.to_string()));
+        assert_eq!(
+            product,
+            Ok(6000),
+            "30 * 10 * 20 from the placeholder fixture"
         );
     }
 }

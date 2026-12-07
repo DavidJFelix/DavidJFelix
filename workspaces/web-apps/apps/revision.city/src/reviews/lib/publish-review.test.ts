@@ -200,6 +200,33 @@ test.each([
   expect(calls[1].body).toMatchObject({comments: [{path: 'src/a.ts', line: 4}]})
 })
 
+test.each([
+  {name: 'as severe as', severity: 'high'},
+  {name: 'less severe than', severity: 'medium'},
+] as const)(
+  'postReview gives a finding $name the earlier comment at its place the fingerprint of that comment',
+  async ({severity}) => {
+    const {posted} = await postWithComments([appComment()], [finding({severity})])
+
+    expect(posted).toEqual({count: 0, inline: true, fingerprints: [OLD_FINGERPRINT]})
+  },
+)
+
+// A maintainer can resolve the thread of a medium finding. A high finding at
+// that place must still show and fail the check.
+test('postReview posts a finding more severe than the earlier comment at its place', async () => {
+  const severe = finding({severity: 'critical'})
+
+  const {posted, calls} = await postWithComments([appComment()], [severe])
+
+  expect(posted).toEqual({
+    count: 1,
+    inline: true,
+    fingerprints: [await fingerprintFinding(severe)],
+  })
+  expect(calls[1].body).toMatchObject({comments: [{path: 'src/a.ts', line: 4}]})
+})
+
 test('postReview gives an earlier comment to one finding only', async () => {
   const first = finding()
   const second = finding({title: 'Second', startLine: 2})

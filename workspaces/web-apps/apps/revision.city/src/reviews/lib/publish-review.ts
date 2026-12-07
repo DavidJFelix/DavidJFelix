@@ -1,7 +1,7 @@
 // cSpell:ignore revisioncity -- the GitHub App's slug
 import {z} from 'zod'
 import {type CheckRunState, encodeCheckRun} from '../state/check-run-store'
-import {bySeverity, type Finding} from './findings'
+import {bySeverity, type Finding, isAtLeast, type Severity} from './findings'
 import {
   GitHubApiError,
   type GitHubRepository,
@@ -14,8 +14,8 @@ import {
   fingerprintFinding,
   formatFindingComment,
   formatReviewBody,
+  readFindingHead,
   readFingerprint,
-  readReviewerId,
 } from './review-markdown'
 
 export const CHECK_RUN_NAME = 'Revision City'
@@ -122,10 +122,10 @@ export interface PostedReview {
   fingerprints: string[]
 }
 
-// A finding at the place of an earlier comment of the app takes over the
-// fingerprint of that comment and is not posted again. The other findings get
-// a new fingerprint, and the review posts at most `MAX_COMMENTS_PER_REVIEW` of
-// them, most severe first.
+// A finding at the place of an earlier comment of the app, and not more severe
+// than that comment, takes over the fingerprint of that comment and is not
+// posted again. The other findings get a new fingerprint, and the review posts
+// at most `MAX_COMMENTS_PER_REVIEW` of them, most severe first.
 export async function postReview({
   request,
   repository,
@@ -199,6 +199,7 @@ export async function postReview({
 // path, and its line, which GitHub moves when a push moves the code.
 interface AppComment {
   fingerprint: string
+  severity: Severity
   reviewerId: string
   path: string
   line: number
@@ -211,12 +212,12 @@ function readAppComment({
   user,
 }: z.infer<typeof reviewCommentSchema>): AppComment[] {
   const fingerprint = readFingerprint(body)
-  const reviewerId = readReviewerId(body)
+  const head = readFindingHead(body)
   return user?.login === APP_BOT_LOGIN &&
     fingerprint !== undefined &&
-    reviewerId !== undefined &&
+    head !== undefined &&
     line !== null
-    ? [{fingerprint, reviewerId, path, line}]
+    ? [{fingerprint, ...head, path, line}]
     : []
 }
 
@@ -226,8 +227,10 @@ interface ClaimCommentsParams {
 }
 
 // Gives each finding the fingerprint of the first comment at its place, or
-// undefined. A finding ends where GitHub shows its comment. Each comment goes
-// to one finding at most, the first one in the list.
+// undefined. A finding ends where GitHub shows its comment. A finding that is
+// more severe than the comment is a new problem, so that a resolved thread does
+// not hide it. Each comment goes to one finding at most, the first one in the
+// list.
 function claimComments({findings, comments}: ClaimCommentsParams): (string | undefined)[] {
   return findings.reduce<{claimed: (string | undefined)[]; free: readonly AppComment[]}>(
     ({claimed, free}, finding) => {
@@ -235,7 +238,8 @@ function claimComments({findings, comments}: ClaimCommentsParams): (string | und
         (comment) =>
           comment.reviewerId === finding.reviewerId &&
           comment.path === finding.path &&
-          comment.line === finding.endLine,
+          comment.line === finding.endLine &&
+          isAtLeast({severity: comment.severity, threshold: finding.severity}),
       )
       return {
         claimed: [...claimed, match?.fingerprint],

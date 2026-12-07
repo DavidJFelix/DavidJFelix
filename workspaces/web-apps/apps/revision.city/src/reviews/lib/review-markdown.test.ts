@@ -6,8 +6,8 @@ import {
   formatFindingComment,
   formatReviewBody,
   neutralizeMarkdown,
+  readFindingHead,
   readFingerprint,
-  readReviewerId,
 } from './review-markdown'
 import type {PullRequestReview} from './review-pull-request'
 
@@ -141,13 +141,13 @@ test('fingerprintFinding changes with the end line and the text, but not with th
   expect(await fingerprintFinding({...finding, body: 'Other'})).not.toBe(fingerprint)
 })
 
-test('readReviewerId reads the reviewer that the app wrote, not one in the title', () => {
+test('readFindingHead reads the severity and the reviewer that the app wrote, not ones in the title', () => {
   const comment = formatFindingComment(
-    {...finding, title: '(comments): Leak', body: '**high** (comments): Leak'},
+    {...finding, title: '**low** (comments): Leak', body: '**low** (comments): Leak'},
     '0123456789abcdef',
   )
 
-  expect(readReviewerId(comment)).toBe('security')
+  expect(readFindingHead(comment)).toEqual({severity: 'high', reviewerId: 'security'})
 })
 
 test.each([
@@ -160,8 +160,12 @@ test.each([
     name: 'has no reviewer line',
     body: '<!-- revision-city:0123456789abcdef -->\n\nLeak (security): x',
   },
-])('readReviewerId reads nothing from a comment that $name', ({body}) => {
-  expect(readReviewerId(body)).toBeUndefined()
+  {
+    name: 'has an unknown severity',
+    body: '<!-- revision-city:0123456789abcdef -->\n\n**severe** (security): Leak',
+  },
+])('readFindingHead reads nothing from a comment that $name', ({body}) => {
+  expect(readFindingHead(body)).toBeUndefined()
 })
 
 test('formatReviewBody points at the check when the findings are inline comments', () => {

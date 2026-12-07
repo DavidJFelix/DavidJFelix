@@ -25,7 +25,7 @@ export interface InboxListBody {
 type InboxSearches = Readonly<Record<InboxReason, PullRequestSearchResult>>
 
 // Lists the open pull requests of the signed-in visitor, each one time with all its reasons, the
-// newest update first. The error statuses are the same as for the pull request list.
+// newest update first. A visitor with nothing to search gets an empty list, not an error.
 export function handleInboxListRequest(
   request: Request,
   options: GitHubAuthOptions = {},
@@ -33,8 +33,8 @@ export function handleInboxListRequest(
   return handlePullRequestSearchRequest({list: listInbox, options, request})
 }
 
-// GitHub lets one user do 30 searches a minute. One inbox load does at most 8: at most 7 for the
-// groups of the pull request list, and 1 for the review requests.
+// GitHub lets one user do 30 searches a minute. One inbox load does at most 8: at most 7 in
+// `searchPullRequestGroups`, and 1 for the review requests.
 async function listInbox(params: VisitorSearchParams): Promise<InboxListBody> {
   const [groups, reviewRequested] = await Promise.all([
     searchPullRequestGroups(params),

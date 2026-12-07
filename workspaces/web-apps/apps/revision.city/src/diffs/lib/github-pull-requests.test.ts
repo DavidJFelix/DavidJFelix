@@ -1,6 +1,10 @@
 import {expect, test, vi} from 'vitest'
 
-import {handlePullRequestListRequest, type PullRequestGroup} from './github-pull-requests'
+import {
+  handlePullRequestSearchRequest,
+  type PullRequestGroupSearches,
+  searchPullRequestGroups,
+} from './github-pull-requests'
 
 const ORIGIN = 'https://revision.city'
 
@@ -126,23 +130,26 @@ const searchedQualifiers = (fetchImpl: ReturnType<typeof stubGitHubFetch>): stri
     .filter((url) => url.pathname === '/search/issues')
     .map((url) => (url.searchParams.get('q') ?? '').replace('is:pr is:open archived:false ', ''))
 
+// Answers with the group searches as the body, so a test can read each search result.
 const listPullRequests = (fetchImpl: FetchLike): Promise<Response> =>
-  handlePullRequestListRequest(
-    new Request(`${ORIGIN}/api/diffs/pull-requests`, {headers: {cookie: SESSION_COOKIE}}),
-    {fetch: fetchImpl},
-  )
+  handlePullRequestSearchRequest({
+    list: searchPullRequestGroups,
+    options: {fetch: fetchImpl},
+    request: new Request(ORIGIN, {headers: {cookie: SESSION_COOKIE}}),
+  })
 
-const readGroups = async (response: Response): Promise<PullRequestGroup[]> => {
-  const data = (await response.json()) as {groups: PullRequestGroup[]}
-  return data.groups
+const readSearches = async (response: Response): Promise<PullRequestGroupSearches> => {
+  const searches: PullRequestGroupSearches = await response.json()
+  return searches
 }
 
 test('answers 401 without a session, before touching GitHub', async () => {
   const fetchImpl = stubGitHubFetch()
-  const response = await handlePullRequestListRequest(
-    new Request(`${ORIGIN}/api/diffs/pull-requests`),
-    {fetch: fetchImpl},
-  )
+  const response = await handlePullRequestSearchRequest({
+    list: searchPullRequestGroups,
+    options: {fetch: fetchImpl},
+    request: new Request(ORIGIN),
+  })
 
   expect(response.status).toBe(401)
   expect(fetchImpl).not.toHaveBeenCalled()
@@ -164,10 +171,14 @@ test('a refreshed token is used for the searches and reaches the browser as a ne
       : searchFetch(input, init),
   )
 
-  const response = await handlePullRequestListRequest(
-    new Request(`${ORIGIN}/api/diffs/pull-requests`, {headers: {cookie: expiredCookie}}),
-    {credentials: {clientId: 'client-id', clientSecret: 'client-secret'}, fetch: fetchImpl},
-  )
+  const response = await handlePullRequestSearchRequest({
+    list: searchPullRequestGroups,
+    options: {
+      credentials: {clientId: 'client-id', clientSecret: 'client-secret'},
+      fetch: fetchImpl,
+    },
+    request: new Request(ORIGIN, {headers: {cookie: expiredCookie}}),
+  })
 
   expect(response.status).toBe(200)
   expect(searchFetch).toHaveBeenCalled()
@@ -224,13 +235,12 @@ const FOUR_GROUP_STUB: GitHubStubOptions = {
   },
 }
 
-test('groups pull requests by assignment, ownership, membership, and watching', async () => {
+test('searches pull requests by assignment, ownership, membership, and watching', async () => {
   const response = await listPullRequests(stubGitHubFetch(FOUR_GROUP_STUB))
   expect(response.status).toBe(200)
-  const groups = await readGroups(response)
+  const searches = await readSearches(response)
 
-  expect(groups.map((group) => group.kind)).toEqual(['assigned', 'owned', 'member', 'watched'])
-  expect(groups[0]?.pullRequests).toEqual([
+  expect(searches.assigned.items).toEqual([
     {
       owner: 'test-user',
       repo: 'widgets',
@@ -242,29 +252,13 @@ test('groups pull requests by assignment, ownership, membership, and watching', 
       assigneeLogins: [],
     },
   ])
-  expect(groups[1]?.pullRequests.map((pr) => [pr.number, pr.draft])).toEqual([
+  expect(searches.owned.items.map((pr) => [pr.number, pr.draft])).toEqual([
     [8, true],
     [9, false],
   ])
-  expect(groups[2]?.pullRequests.map((pr) => pr.number)).toEqual([10])
-  expect(groups[3]?.pullRequests.map((pr) => pr.number)).toEqual([11])
-  expect(groups[1]?.totalCount).toBe(2)
-})
-
-test('reports a pull request only under the first group that claims it', async () => {
-  const assignedAndOwned = searchItem({number: 7, title: 'Both'})
-  const fetchImpl = stubGitHubFetch({
-    searchByQualifier: {
-      'assignee:@me': {total_count: 1, items: [assignedAndOwned]},
-      'user:@me': {total_count: 1, items: [assignedAndOwned]},
-    },
-  })
-
-  const groups = await readGroups(await listPullRequests(fetchImpl))
-  expect(groups[0]?.pullRequests.map((pr) => pr.number)).toEqual([7])
-  expect(groups[1]?.pullRequests).toEqual([])
-  // The count still reports what GitHub has, even when the row moved up.
-  expect(groups[1]?.totalCount).toBe(1)
+  expect(searches.member.items.map((pr) => pr.number)).toEqual([10])
+  expect(searches.watched.items.map((pr) => pr.number)).toEqual([11])
+  expect(searches.owned.totalCount).toBe(2)
 })
 
 test('watched repositories already covered by ownership or membership are not searched again', async () => {
@@ -312,11 +306,11 @@ test('a selected-repository installation searches only the watched repositories 
     installationRepositories: {'7': {repositories: [{full_name: 'Other/Granted'}]}},
   })
 
-  const groups = await readGroups(await listPullRequests(fetchImpl))
+  const searches = await readSearches(await listPullRequests(fetchImpl))
 
   expect(searchedQualifiers(fetchImpl)).toContain('repo:other/granted')
   expect(searchedQualifiers(fetchImpl).some((query) => query.includes('other/hidden'))).toBe(false)
-  expect(groups[3]?.truncated).toBeUndefined()
+  expect(searches.watched.truncated).toBe(false)
 })
 
 // A failed grant read is not an empty grant list: the repositories under it
@@ -328,10 +322,10 @@ test('a grant list that cannot be read leaves the watched group truncated', asyn
     installationRepositoriesStatus: 500,
   })
 
-  const groups = await readGroups(await listPullRequests(fetchImpl))
+  const searches = await readSearches(await listPullRequests(fetchImpl))
 
   expect(searchedQualifiers(fetchImpl).some((query) => query.includes('other/granted'))).toBe(false)
-  expect(groups[3]?.truncated).toBe(true)
+  expect(searches.watched.truncated).toBe(true)
 })
 
 test('a grant list longer than one page leaves the watched group truncated', async () => {
@@ -343,8 +337,8 @@ test('a grant list longer than one page leaves the watched group truncated', asy
     },
   })
 
-  const groups = await readGroups(await listPullRequests(fetchImpl))
-  expect(groups[3]?.truncated).toBe(true)
+  const searches = await readSearches(await listPullRequests(fetchImpl))
+  expect(searches.watched.truncated).toBe(true)
 })
 
 test('an app without org or watching visibility reports those groups empty', async () => {
@@ -358,10 +352,10 @@ test('an app without org or watching visibility reports those groups empty', asy
 
   const response = await listPullRequests(fetchImpl)
   expect(response.status).toBe(200)
-  const groups = await readGroups(response)
-  expect(groups[0]?.pullRequests.map((pr) => pr.number)).toEqual([7])
-  expect(groups[2]).toEqual({kind: 'member', pullRequests: [], totalCount: 0})
-  expect(groups[3]).toEqual({kind: 'watched', pullRequests: [], totalCount: 0})
+  const searches = await readSearches(response)
+  expect(searches.assigned.items.map((pr) => pr.number)).toEqual([7])
+  expect(searches.member).toEqual({items: [], totalCount: 0})
+  expect(searches.watched).toEqual({items: [], totalCount: 0, truncated: false})
 })
 
 test('a failing search answers 502 rather than an empty list', async () => {
@@ -397,14 +391,14 @@ test('a search that cannot reach GitHub answers 502', async () => {
 // GitHub answers 422 to a `user:`/`org:`/`repo:` qualifier that names nothing
 // the token can search, which is what an account with no repositories granted
 // to the app looks like. That visitor has no pull requests, not an outage.
-test('a visitor with nothing searchable gets empty groups, not 502', async () => {
+test('a visitor with nothing searchable gets empty searches, not 502', async () => {
   const response = await listPullRequests(stubGitHubFetch({searchStatus: 422}))
   expect(response.status).toBe(200)
-  const groups = await readGroups(response)
+  const searches = Object.entries(await readSearches(response))
 
-  expect(groups.map((group) => group.kind)).toEqual(['assigned', 'owned', 'member', 'watched'])
-  expect(groups.every((group) => group.pullRequests.length === 0)).toBe(true)
-  expect(groups.every((group) => group.totalCount === 0)).toBe(true)
+  expect(searches.map(([kind]) => kind)).toEqual(['assigned', 'owned', 'member', 'watched'])
+  expect(searches.every(([, search]) => search.items.length === 0)).toBe(true)
+  expect(searches.every(([, search]) => search.totalCount === 0)).toBe(true)
 })
 
 test('a 422 that is not about the query still answers 502', async () => {
@@ -428,8 +422,8 @@ test('a rejected query over several qualifiers marks the group truncated', async
 
   const response = await listPullRequests(fetchImpl)
   expect(response.status).toBe(200)
-  const groups = await readGroups(response)
-  expect(groups[2]).toEqual({kind: 'member', pullRequests: [], totalCount: 0, truncated: true})
+  const searches = await readSearches(response)
+  expect(searches.member).toEqual({items: [], totalCount: 0, truncated: true})
 })
 
 test('one unsearchable group leaves the others listed', async () => {
@@ -445,11 +439,11 @@ test('one unsearchable group leaves the others listed', async () => {
 
   const response = await listPullRequests(fetchImpl)
   expect(response.status).toBe(200)
-  const groups = await readGroups(response)
-  expect(groups[0]?.pullRequests.map((pr) => pr.number)).toEqual([7])
-  expect(groups[1]).toEqual({kind: 'owned', pullRequests: [], totalCount: 0})
-  expect(groups[2]).toEqual({kind: 'member', pullRequests: [], totalCount: 0})
-  expect(groups[3]).toEqual({kind: 'watched', pullRequests: [], totalCount: 0})
+  const searches = await readSearches(response)
+  expect(searches.assigned.items.map((pr) => pr.number)).toEqual([7])
+  expect(searches.owned).toEqual({items: [], totalCount: 0})
+  expect(searches.member).toEqual({items: [], totalCount: 0, truncated: false})
+  expect(searches.watched).toEqual({items: [], totalCount: 0, truncated: false})
 })
 
 test('searches carry the session token and never a client-supplied one', async () => {

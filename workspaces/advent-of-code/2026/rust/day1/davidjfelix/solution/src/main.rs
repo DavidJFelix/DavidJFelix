@@ -26,6 +26,8 @@ struct ParseError {
 enum MostCommonError {
     #[error("the top {count} is ambiguous: ids inside and outside it were each seen {times} times")]
     TiedAtCutoff { count: usize, times: usize },
+    #[error("asked for the top {count}, but there are only {distinct} distinct ids")]
+    TooFewDistinct { count: usize, distinct: usize },
 }
 
 fn container_ids_parser<'src>()
@@ -80,6 +82,12 @@ fn calc_most_common(
         .rev()
         .map(|(times, Reverse(container_id))| (container_id, times))
         .collect();
+    if ranked.len() < count {
+        return Err(MostCommonError::TooFewDistinct {
+            count,
+            distinct: ranked.len(),
+        });
+    }
     let tied_times = count
         .checked_sub(1)
         .and_then(|last_kept| ranked.get(last_kept))
@@ -152,10 +160,10 @@ mod tests {
     }
 
     #[test_case(0, &[30, 10, 30], &[]; "count zero")]
-    #[test_case(1, &[], &[]; "no ids")]
+    #[test_case(0, &[], &[]; "count zero and no ids")]
     #[test_case(1, &[30, 10, 30, 20, 30, 10], &[30]; "most common first")]
     #[test_case(2, &[30, 10, 30, 20, 30, 10], &[30, 10]; "top two")]
-    #[test_case(9, &[30, 10, 30, 20, 30, 10], &[30, 10, 20]; "count past distinct ids")]
+    #[test_case(3, &[30, 10, 30, 20, 30, 10], &[30, 10, 20]; "count equals distinct ids")]
     #[test_case(3, &[5, 3, 4], &[3, 4, 5]; "all tied ids fit in count")]
     #[test_case(3, &[1, 1, 1, 2, 2, 2, 3, 3, 4], &[1, 2, 3]; "tie inside the top three")]
     #[test_case(2, &[1, 1, 1, 2, 2, 2, 3, 3, 4], &[1, 2]; "tie fills the top two")]
@@ -177,6 +185,30 @@ mod tests {
             calc_most_common(count, &ids(input)),
             Err(MostCommonError::TiedAtCutoff { count, times }),
             "{count} most common of {input:?}"
+        );
+    }
+
+    #[test_case(1, &[], 0; "no ids")]
+    #[test_case(4, &[30, 10, 30, 20, 30, 10], 3; "one more than distinct ids")]
+    #[test_case(9, &[7, 7, 7], 1; "one id seen many times")]
+    fn calc_most_common_rejects_too_few_distinct_ids(count: usize, input: &[u64], distinct: usize) {
+        assert_eq!(
+            calc_most_common(count, &ids(input)),
+            Err(MostCommonError::TooFewDistinct { count, distinct }),
+            "{count} most common of {input:?}"
+        );
+    }
+
+    #[test]
+    fn too_few_error_message_names_count_and_distinct() {
+        assert_eq!(
+            MostCommonError::TooFewDistinct {
+                count: 3,
+                distinct: 2
+            }
+            .to_string(),
+            "asked for the top 3, but there are only 2 distinct ids",
+            "too few distinct ids error message"
         );
     }
 

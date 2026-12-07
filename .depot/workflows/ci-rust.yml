@@ -49,10 +49,8 @@ jobs:
           persist-credentials: false
       - name: mise
         uses: ./.depot/actions/setup-mise
-      # With no argument, rustup installs the toolchain and the components
-      # that rust-toolchain.toml pins.
-      - name: rustup
-        run: rustup toolchain install
+        with:
+          rust: "true"
       - name: cargo fmt
         run: mise run format:rust
 
@@ -69,10 +67,8 @@ jobs:
           persist-credentials: false
       - name: mise
         uses: ./.depot/actions/setup-mise
-      # With no argument, rustup installs the toolchain and the components
-      # that rust-toolchain.toml pins.
-      - name: rustup
-        run: rustup toolchain install
+        with:
+          rust: "true"
       - name: check-rust-lints
         run: mise run check:rust-lints
 
@@ -89,10 +85,8 @@ jobs:
           persist-credentials: false
       - name: mise
         uses: ./.depot/actions/setup-mise
-      # With no argument, rustup installs the toolchain and the components
-      # that rust-toolchain.toml pins.
-      - name: rustup
-        run: rustup toolchain install
+        with:
+          rust: "true"
       # The workspace holds the Bevy game, and a cold Bevy build takes many
       # minutes. When Cargo.lock has not changed, the target/ cache below
       # holds every compiled crate. When it has changed, sccache fetches from
@@ -124,10 +118,8 @@ jobs:
           persist-credentials: false
       - name: mise
         uses: ./.depot/actions/setup-mise
-      # With no argument, rustup installs the toolchain and the components
-      # that rust-toolchain.toml pins.
-      - name: rustup
-        run: rustup toolchain install
+        with:
+          rust: "true"
       # The workspace holds the Bevy game, and a cold Bevy build takes many
       # minutes. When Cargo.lock has not changed, the target/ cache below
       # holds every compiled crate. When it has changed, sccache fetches from

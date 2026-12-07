@@ -1,7 +1,7 @@
 name: Setup battleground
 description: >-
   Install the battleground game's toolchain: the repo-root mise tools (bun for
-  the scripts), Rust from rust-toolchain.toml (with the wasm32 target), and
+  the scripts, and Rust from rust-toolchain.toml with the wasm32 target), and
   trunk from workspaces/battleground/mise.toml. A cold Bevy build takes many
   minutes. When the root Cargo.lock has not changed, the target/ cache holds
   every compiled crate. When it has changed, sccache fetches from Depot Cache
@@ -12,12 +12,8 @@ runs:
   steps:
     - name: mise
       uses: ./.depot/actions/setup-mise
-
-    # With no argument, rustup installs the toolchain, the components, and
-    # the targets that rust-toolchain.toml pins.
-    - name: rustup
-      shell: bash
-      run: rustup toolchain install
+      with:
+        rust: "true"
 
     - name: mise install (battleground)
       shell: bash

@@ -24,6 +24,14 @@ This year I solve the puzzles with AI agents, in Rust.
 All the solutions for a day stay in the Advent of Code folder for that day. Each solution names the
 exact model that wrote it, my own solution included.
 
+## The models for the subagent solutions
+
+<!-- cSpell:ignore xhigh -->
+
+| Day | Model                                 | Effort | Agent       | Conversation                                        |
+| --- | ------------------------------------- | ------ | ----------- | --------------------------------------------------- |
+| 1   | Claude Haiku 5.5 (`claude-haiku-5-5`) | xhigh  | Claude Code | [`prompt.md`](rust/day1/claude-haiku-5-5/prompt.md) |
+
 ## Layout
 
 ```text
@@ -36,6 +44,7 @@ exact model that wrote it, my own solution included.
       context/               the session context
       solution/              my Cargo crate
     claude-haiku-5-5/
+      prompt.md              the conversation that wrote the solution
       context/
       solution/              the Cargo crate that the model writes
     claude-sonnet-5-5/       (same as claude-haiku-5-5)

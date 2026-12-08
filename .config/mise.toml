@@ -3,6 +3,13 @@
 # is a devDependency of the repo-root package.json, installed by `bun install`
 # at the root and pinned by the root bun.lock. The [env] block below puts
 # their bins on PATH.
+# mise reads the Rust toolchain from the root rust-toolchain.toml, the only
+# Rust pin, and installs rustup first when it is missing. Do not add rust to
+# [tools]: mise sets RUSTUP_TOOLCHAIN, which rustup ranks above the file.
+# https://mise.jdx.dev/lang/rust.html
+[settings]
+idiomatic_version_file_enable_tools = ["rust"]
+
 [tools]
 node = "26"
 # bun is the app package manager and script runner (and runs the deploy/smoke
@@ -93,8 +100,8 @@ description = "Verify agent persona frontmatter and the .claude/agents symlink m
 run = "bun bin/check-agents.ts"
 dir = "{{config_root}}"
 
-# Rust: one Cargo workspace at the repo root holds every crate. rustup reads
-# the toolchain from rust-toolchain.toml, so mise does not manage Rust.
+# Rust: one Cargo workspace at the repo root holds every crate. mise installs
+# the toolchain that rust-toolchain.toml pins (see [settings] above).
 [tasks."lint:rust"]
 description = "Lint every Rust crate (clippy; in CI each finding is also a PR annotation)"
 run = "bun bin/lint-rust.ts"

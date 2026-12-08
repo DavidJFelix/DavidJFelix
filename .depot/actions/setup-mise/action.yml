@@ -9,9 +9,16 @@ description: >-
   installs those). Editing app-level mise.toml (e.g. adding tasks) does not
   bust the shared cache; only genuine tool-version bumps do. A stale root
   bun.lock fails the install here, so a package.json edit must ship with its
-  lockfile update.
+  lockfile update. With `rust: true`, mise also installs the Rust toolchain
+  that rust-toolchain.toml pins.
 
 inputs:
+  rust:
+    description: >-
+      Install the Rust toolchain that rust-toolchain.toml pins. Jobs that do
+      not build Rust leave it off, so they do not download the toolchain.
+    required: false
+    default: "false"
   cache:
     description: Restore and save the mise tool cache.
     required: false
@@ -20,6 +27,11 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: skip Rust
+      if: inputs.rust != 'true'
+      shell: bash
+      run: echo "MISE_DISABLE_TOOLS=rust" >> "$GITHUB_ENV"
+
     - name: mise
       uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       with:
@@ -31,3 +43,11 @@ runs:
       shell: bash
       working-directory: ${{ github.workspace }}
       run: bun install --frozen-lockfile --filter ./
+
+    # The proof that mise, not a preinstalled toolchain, set up Rust.
+    - name: Rust toolchain
+      if: inputs.rust == 'true'
+      shell: bash
+      run: |
+        mise ls --current rust
+        rustup show active-toolchain

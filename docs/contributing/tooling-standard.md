@@ -54,11 +54,11 @@ around 7.1.
 
 ### Rust
 
-| Concern   | Tool    | Config                                                      |
-| --------- | ------- | ----------------------------------------------------------- |
-| Toolchain | rustup  | root `rust-toolchain.toml` (one pinned stable release)      |
-| Lint      | clippy  | lint levels in root `Cargo.toml`, behavior in `clippy.toml` |
-| Format    | rustfmt | none: stock defaults                                        |
+| Concern   | Tool                      | Config                                                      |
+| --------- | ------------------------- | ----------------------------------------------------------- |
+| Toolchain | rustup (mise installs it) | root `rust-toolchain.toml` (one pinned stable release)      |
+| Lint      | clippy                    | lint levels in root `Cargo.toml`, behavior in `clippy.toml` |
+| Format    | rustfmt                   | none: stock defaults                                        |
 
 Every Rust crate (Exercism, Advent of Code) is a member of the one root Cargo workspace, with one
 `Cargo.lock`. A crate opts in to the lint tables with `[lints] workspace = true`;

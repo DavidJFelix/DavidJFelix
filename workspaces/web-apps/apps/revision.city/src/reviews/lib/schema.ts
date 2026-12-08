@@ -1,5 +1,7 @@
 import {sql} from 'drizzle-orm'
-import {integer, sqliteTable, text} from 'drizzle-orm/sqlite-core'
+import {index, integer, sqliteTable, text} from 'drizzle-orm/sqlite-core'
+import type {CheckRunState} from '../state/check-run-store'
+import type {Severity} from './findings'
 
 export const chunkReviews = sqliteTable('chunk_reviews', {
   key: text('key').primaryKey(),
@@ -20,3 +22,22 @@ export const summaryCommentLocks = sqliteTable('summary_comment_locks', {
   // another run can take the lock, also when the holder did not release it.
   expiresAt: integer('expires_at').notNull(),
 })
+
+// One row for each review run that created a check run.
+export const reviewRuns = sqliteTable(
+  'review_runs',
+  {
+    runId: text('run_id').primaryKey(),
+    pullRequestKey: text('pull_request_key').notNull(),
+    headSha: text('head_sha').notNull(),
+    checkRunId: integer('check_run_id').notNull(),
+    status: text('status').$type<CheckRunState['status']>().notNull(),
+    reportedFindingCount: integer('reported_finding_count').notNull(),
+    highestReportedSeverity: text('highest_reported_severity').$type<Severity>(),
+    startedAt: integer('started_at', {mode: 'timestamp_ms'}).notNull(),
+    finishedAt: integer('finished_at', {mode: 'timestamp_ms'}),
+  },
+  (table) => [
+    index('review_runs_pull_request_key_started_at_idx').on(table.pullRequestKey, table.startedAt),
+  ],
+)

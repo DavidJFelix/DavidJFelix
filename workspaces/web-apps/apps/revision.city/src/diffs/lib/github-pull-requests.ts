@@ -6,16 +6,13 @@ import {type GitHubAuthOptions, resolveGitHubAuth, withSetCookieHeaders} from '.
 import {readRepoFullName} from './github-diff-source'
 import {
   fetchGitHubJSON,
+  type PullRequestSearchItem,
   type PullRequestSearchResult,
-  type PullRequestSummary,
   readGitHubSearchFailure,
-  SEARCH_PAGE_SIZE,
   searchChunkedPullRequests,
   searchPullRequests,
 } from './github-pull-request-search'
 import {isNullish} from './nullish'
-
-export type {PullRequestSummary} from './github-pull-request-search'
 
 // Search is limited to 30 requests per minute per user, so the chunked groups
 // are bounded rather than exhaustive: two fixed queries (assigned, owned) plus
@@ -29,44 +26,9 @@ const WATCHED_REPO_PAGE_SIZE = 100
 // page reads as not searchable.
 const INSTALLATION_PAGE_SIZE = 100
 
-// Why the signed-in visitor can see a pull request, in the order the groups
-// are reported: assigned to them, in a repository they own, in one they are a
-// member of, or in one they watch.
+// Why the signed-in visitor can see a pull request: assigned to them, in a
+// repository they own, in one they are a member of, or in one they watch.
 export type PullRequestGroupKind = 'assigned' | 'owned' | 'member' | 'watched'
-
-export interface PullRequestGroup {
-  kind: PullRequestGroupKind
-  pullRequests: PullRequestSummary[]
-  // Open pull requests matching the group on GitHub's side, which can exceed
-  // the rows carried here (the page is capped, and rows already claimed by an
-  // earlier group are dropped).
-  totalCount: number
-  // True when the group's repository list was cut before searching, so
-  // totalCount may miss pull requests past the cut.
-  truncated?: boolean
-}
-
-export interface PullRequestListBody {
-  groups: PullRequestGroup[]
-}
-
-// Lists open pull requests the signed-in visitor can reach, grouped by why
-// they can reach them. Each pull request is reported once, under the first
-// group that claims it. Answers 401 signed out or when GitHub rejects the
-// token, 429 when GitHub's search rate limit is spent, and 502 when the search
-// is unavailable, so the client can tell "sign in" from "try again later". A
-// visitor with nothing searchable (no pull requests, or no repositories
-// granted to the app) gets 200 with empty groups, not an error.
-export function handlePullRequestListRequest(
-  request: Request,
-  options: GitHubAuthOptions = {},
-): Promise<Response> {
-  return handlePullRequestSearchRequest({
-    list: async (params) => ({groups: await listPullRequestGroups(params)}),
-    options,
-    request,
-  })
-}
 
 export interface PullRequestSearchRequestParams {
   // Makes the body of the 200 answer from the searches for the signed-in visitor.
@@ -75,8 +37,10 @@ export interface PullRequestSearchRequestParams {
   request: Request
 }
 
-// Answers 401 to a signed-out visitor, else the body from `list`, or the status for a failed
-// search. Each answer carries the cookie headers of the sign-in check, such as a refreshed session.
+// Answers 401 to a signed-out visitor, else the body from `list`. A failed search answers 401 when
+// GitHub rejects the token, 429 when the search limit is spent, and 502 when the search is not
+// available, so the client can tell "sign in again" from "try again later". Each answer carries
+// the cookie headers of the sign-in check, such as a refreshed session.
 export async function handlePullRequestSearchRequest({
   list,
   options,
@@ -128,17 +92,6 @@ export interface VisitorSearchParams {
   fetcher: GitHubFetch
   login: string
   token: string
-}
-
-async function listPullRequestGroups(params: VisitorSearchParams): Promise<PullRequestGroup[]> {
-  const {assigned, owned, member, watched} = await searchPullRequestGroups(params)
-  const seen = new Set<string>()
-  return [
-    createPullRequestGroup('assigned', assigned, seen),
-    createPullRequestGroup('owned', owned, seen),
-    createPullRequestGroup('member', member, seen),
-    createPullRequestGroup('watched', watched, seen),
-  ]
 }
 
 // The search result of each group. A pull request can be in more than one of them.
@@ -245,30 +198,8 @@ async function searchWatchedPullRequests({
   return {...result, truncated: result.truncated || grants.some((grant) => grant.truncated)}
 }
 
-function createPullRequestGroup(
-  kind: PullRequestGroupKind,
-  search: PullRequestSearchResult,
-  seen: Set<string>,
-): PullRequestGroup {
-  const pullRequests: PullRequestSummary[] = []
-  for (const item of search.items) {
-    const key = createPullRequestKey(item)
-    if (seen.has(key)) {
-      continue
-    }
-    seen.add(key)
-    pullRequests.push(item)
-    if (pullRequests.length === SEARCH_PAGE_SIZE) {
-      break
-    }
-  }
-
-  const group: PullRequestGroup = {kind, pullRequests, totalCount: search.totalCount}
-  return search.truncated === true ? {...group, truncated: true} : group
-}
-
 // GitHub owner and repository names ignore letter case, so the key does too.
-export function createPullRequestKey({owner, repo, number}: PullRequestSummary): string {
+export function createPullRequestKey({owner, repo, number}: PullRequestSearchItem): string {
   return `${owner.toLowerCase()}/${repo.toLowerCase()}#${number}`
 }
 

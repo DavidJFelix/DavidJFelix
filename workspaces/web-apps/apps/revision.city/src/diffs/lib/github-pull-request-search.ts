@@ -14,7 +14,7 @@ const SEARCH_QUERY_MAX_LENGTH = 256
 const SEARCH_BASE_QUERY = 'is:pr is:open archived:false'
 export const SEARCH_PAGE_SIZE = 20
 
-export interface PullRequestSummary {
+export interface PullRequestSearchItem {
   owner: string
   repo: string
   number: number
@@ -22,10 +22,6 @@ export interface PullRequestSummary {
   author?: string
   updatedAt?: string
   draft: boolean
-}
-
-// The assignees are not on `PullRequestSummary`, because the client parses summaries that have none.
-export interface PullRequestSearchItem extends PullRequestSummary {
   assigneeLogins: string[]
 }
 

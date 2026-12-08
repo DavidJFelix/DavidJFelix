@@ -22,7 +22,6 @@ import { Route as ApiDiffsCodebergDiffFileRouteImport } from './routes/api/diffs
 import { Route as ApiDiffsDiffRouteImport } from './routes/api/diffs/diff'
 import { Route as ApiDiffsGithubCompareStatusRouteImport } from './routes/api/diffs/github-compare-status'
 import { Route as ApiDiffsGithubDiffFileRouteImport } from './routes/api/diffs/github-diff-file'
-import { Route as ApiDiffsPullRequestsRouteImport } from './routes/api/diffs/pull-requests'
 import { Route as ApiDiffsSymbolDiffRouteImport } from './routes/api/diffs/symbol-diff'
 import { Route as ApiGithubWebhookRouteImport } from './routes/api/github/webhook'
 import { Route as OgDiffsSplatRouteImport } from './routes/og/diffs/$'
@@ -100,11 +99,6 @@ const ApiDiffsGithubDiffFileRoute = ApiDiffsGithubDiffFileRouteImport.update({
   path: '/api/diffs/github-diff-file',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiDiffsPullRequestsRoute = ApiDiffsPullRequestsRouteImport.update({
-  id: '/api/diffs/pull-requests',
-  path: '/api/diffs/pull-requests',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiDiffsSymbolDiffRoute = ApiDiffsSymbolDiffRouteImport.update({
   id: '/api/diffs/symbol-diff',
   path: '/api/diffs/symbol-diff',
@@ -166,7 +160,6 @@ export interface FileRoutesByFullPath {
   '/api/diffs/diff': typeof ApiDiffsDiffRoute
   '/api/diffs/github-compare-status': typeof ApiDiffsGithubCompareStatusRoute
   '/api/diffs/github-diff-file': typeof ApiDiffsGithubDiffFileRoute
-  '/api/diffs/pull-requests': typeof ApiDiffsPullRequestsRoute
   '/api/diffs/symbol-diff': typeof ApiDiffsSymbolDiffRoute
   '/api/github/webhook': typeof ApiGithubWebhookRoute
   '/og/diffs/$': typeof OgDiffsSplatRoute
@@ -190,7 +183,6 @@ export interface FileRoutesByTo {
   '/api/diffs/diff': typeof ApiDiffsDiffRoute
   '/api/diffs/github-compare-status': typeof ApiDiffsGithubCompareStatusRoute
   '/api/diffs/github-diff-file': typeof ApiDiffsGithubDiffFileRoute
-  '/api/diffs/pull-requests': typeof ApiDiffsPullRequestsRoute
   '/api/diffs/symbol-diff': typeof ApiDiffsSymbolDiffRoute
   '/api/github/webhook': typeof ApiGithubWebhookRoute
   '/og/diffs/$': typeof OgDiffsSplatRoute
@@ -216,7 +208,6 @@ export interface FileRoutesById {
   '/api/diffs/diff': typeof ApiDiffsDiffRoute
   '/api/diffs/github-compare-status': typeof ApiDiffsGithubCompareStatusRoute
   '/api/diffs/github-diff-file': typeof ApiDiffsGithubDiffFileRoute
-  '/api/diffs/pull-requests': typeof ApiDiffsPullRequestsRoute
   '/api/diffs/symbol-diff': typeof ApiDiffsSymbolDiffRoute
   '/api/github/webhook': typeof ApiGithubWebhookRoute
   '/og/diffs/$': typeof OgDiffsSplatRoute
@@ -243,7 +234,6 @@ export interface FileRouteTypes {
     | '/api/diffs/diff'
     | '/api/diffs/github-compare-status'
     | '/api/diffs/github-diff-file'
-    | '/api/diffs/pull-requests'
     | '/api/diffs/symbol-diff'
     | '/api/github/webhook'
     | '/og/diffs/$'
@@ -267,7 +257,6 @@ export interface FileRouteTypes {
     | '/api/diffs/diff'
     | '/api/diffs/github-compare-status'
     | '/api/diffs/github-diff-file'
-    | '/api/diffs/pull-requests'
     | '/api/diffs/symbol-diff'
     | '/api/github/webhook'
     | '/og/diffs/$'
@@ -292,7 +281,6 @@ export interface FileRouteTypes {
     | '/api/diffs/diff'
     | '/api/diffs/github-compare-status'
     | '/api/diffs/github-diff-file'
-    | '/api/diffs/pull-requests'
     | '/api/diffs/symbol-diff'
     | '/api/github/webhook'
     | '/og/diffs/$'
@@ -316,7 +304,6 @@ export interface RootRouteChildren {
   ApiDiffsDiffRoute: typeof ApiDiffsDiffRoute
   ApiDiffsGithubCompareStatusRoute: typeof ApiDiffsGithubCompareStatusRoute
   ApiDiffsGithubDiffFileRoute: typeof ApiDiffsGithubDiffFileRoute
-  ApiDiffsPullRequestsRoute: typeof ApiDiffsPullRequestsRoute
   ApiDiffsSymbolDiffRoute: typeof ApiDiffsSymbolDiffRoute
   ApiGithubWebhookRoute: typeof ApiGithubWebhookRoute
   OgDiffsSplatRoute: typeof OgDiffsSplatRoute
@@ -421,13 +408,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDiffsGithubDiffFileRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/diffs/pull-requests': {
-      id: '/api/diffs/pull-requests'
-      path: '/api/diffs/pull-requests'
-      fullPath: '/api/diffs/pull-requests'
-      preLoaderRoute: typeof ApiDiffsPullRequestsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/diffs/symbol-diff': {
       id: '/api/diffs/symbol-diff'
       path: '/api/diffs/symbol-diff'
@@ -520,7 +500,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiDiffsDiffRoute: ApiDiffsDiffRoute,
   ApiDiffsGithubCompareStatusRoute: ApiDiffsGithubCompareStatusRoute,
   ApiDiffsGithubDiffFileRoute: ApiDiffsGithubDiffFileRoute,
-  ApiDiffsPullRequestsRoute: ApiDiffsPullRequestsRoute,
   ApiDiffsSymbolDiffRoute: ApiDiffsSymbolDiffRoute,
   ApiGithubWebhookRoute: ApiGithubWebhookRoute,
   OgDiffsSplatRoute: OgDiffsSplatRoute,

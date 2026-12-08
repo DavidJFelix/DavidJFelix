@@ -2173,6 +2173,13 @@ name = "claude-haiku-5-5-aoc2026-day1"
 version = "0.1.0"
 
 [[package]]
+name = "claude-opus-5-5-aoc2026-day1"
+version = "0.1.0"
+dependencies = [
+ "test-case",
+]
+
+[[package]]
 name = "claude-sonnet-5-5-aoc2026-day1"
 version = "0.1.0"
 

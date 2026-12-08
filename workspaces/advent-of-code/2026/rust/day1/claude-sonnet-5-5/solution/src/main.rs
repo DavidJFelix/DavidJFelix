@@ -11,7 +11,7 @@ const INPUT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../input
 enum Error {
     InvalidId { text: String, source: ParseIntError },
     TooFewIds { distinct: usize },
-    AmbiguousThird { count: usize },
+    AmbiguousCutoff { count: usize },
     Overflow,
 }
 
@@ -24,9 +24,9 @@ impl fmt::Display for Error {
             Self::TooFewIds { distinct } => {
                 write!(f, "need three distinct ids, but the list has {distinct}")
             }
-            Self::AmbiguousThird { count } => write!(
+            Self::AmbiguousCutoff { count } => write!(
                 f,
-                "the third and the fourth most common ids both appear {count} times"
+                "the third id and the next id in the ranking both appear {count} times"
             ),
             Self::Overflow => write!(f, "the product does not fit in a u64"),
         }
@@ -70,15 +70,10 @@ fn tally_ids(mut ids: Vec<u64>) -> Vec<Tally> {
     tallies
 }
 
-fn part_one(input: &str) -> Result<u64, Error> {
-    let tallies = tally_ids(parse_ids(input)?);
-    let [first, second, third, rest @ ..] = tallies.as_slice() else {
-        return Err(Error::TooFewIds {
-            distinct: tallies.len(),
-        });
-    };
-    if let Some(rival) = rest.first().filter(|rival| rival.count == third.count) {
-        return Err(Error::AmbiguousThird { count: rival.count });
+fn product_of_three(ranked: [&Tally; 3], next: Option<&Tally>) -> Result<u64, Error> {
+    let [first, second, third] = ranked;
+    if let Some(rival) = next.filter(|candidate| candidate.count == third.count) {
+        return Err(Error::AmbiguousCutoff { count: rival.count });
     }
     first
         .id
@@ -87,16 +82,37 @@ fn part_one(input: &str) -> Result<u64, Error> {
         .ok_or(Error::Overflow)
 }
 
-fn run() -> Result<u64, Box<dyn error::Error>> {
+fn part_one(input: &str) -> Result<u64, Error> {
+    let tallies = tally_ids(parse_ids(input)?);
+    let [first, second, third, rest @ ..] = tallies.as_slice() else {
+        return Err(Error::TooFewIds {
+            distinct: tallies.len(),
+        });
+    };
+    product_of_three([first, second, third], rest.first())
+}
+
+fn part_two(input: &str) -> Result<u64, Error> {
+    let tallies = tally_ids(parse_ids(input)?);
+    let [rest @ .., third, second, first] = tallies.as_slice() else {
+        return Err(Error::TooFewIds {
+            distinct: tallies.len(),
+        });
+    };
+    product_of_three([first, second, third], rest.last())
+}
+
+fn run() -> Result<(u64, u64), Box<dyn error::Error>> {
     let input = fs::read_to_string(INPUT_PATH)
         .map_err(|source| format!("save the puzzle input to 2026/inputs/day1.txt: {source}"))?;
-    Ok(part_one(&input)?)
+    Ok((part_one(&input)?, part_two(&input)?))
 }
 
 fn main() -> ExitCode {
     match run() {
-        Ok(answer) => {
-            println!("{answer}");
+        Ok((one, two)) => {
+            println!("{one}");
+            println!("{two}");
             ExitCode::SUCCESS
         }
         Err(error) => {
@@ -108,7 +124,7 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, part_one};
+    use super::{Error, part_one, part_two};
 
     const EXAMPLE: &str =
         "57\n57\n55\n57\n76\n78\n57\n45\n43\n78\n43\n76\n43\n78\n57\n45\n57\n76\n43\n43\n76\n";
@@ -145,7 +161,7 @@ mod tests {
     fn part_one_rejects_a_tie_for_third_place() {
         assert_eq!(
             part_one("1\n1\n1\n2\n2\n3\n4\n"),
-            Err(Error::AmbiguousThird { count: 1 }),
+            Err(Error::AmbiguousCutoff { count: 1 }),
             "3 and 4 both appear once"
         );
     }
@@ -164,6 +180,54 @@ mod tests {
         let ids = "18446744073709551615\n18446744073709551614\n18446744073709551613\n";
         assert_eq!(
             part_one(ids),
+            Err(Error::Overflow),
+            "the product exceeds a u64"
+        );
+    }
+
+    #[test]
+    fn part_two_solves_the_example() {
+        assert_eq!(part_two(EXAMPLE), Ok(193_050), "55 * 45 * 78");
+    }
+
+    #[test]
+    fn part_two_needs_three_distinct_ids() {
+        assert_eq!(
+            part_two("1\n1\n2\n"),
+            Err(Error::TooFewIds { distinct: 2 }),
+            "two distinct ids are too few"
+        );
+    }
+
+    #[test]
+    fn part_two_rejects_a_tie_for_third_least_common() {
+        let ids = "1\n2\n2\n3\n3\n3\n4\n4\n4\n";
+        assert_eq!(
+            part_two(ids),
+            Err(Error::AmbiguousCutoff { count: 3 }),
+            "3 and 4 both appear three times"
+        );
+        assert_eq!(
+            part_one(ids),
+            Ok(24),
+            "part one has no tie: 4, 3 and 2 lead"
+        );
+    }
+
+    #[test]
+    fn part_two_accepts_a_tie_inside_the_least_common_three() {
+        assert_eq!(
+            part_two("1\n2\n3\n4\n4\n"),
+            Ok(6),
+            "1, 2 and 3 appear once, and 4 appears twice"
+        );
+    }
+
+    #[test]
+    fn part_two_reports_an_overflowing_product() {
+        let ids = "18446744073709551615\n18446744073709551614\n18446744073709551613\n5\n5\n";
+        assert_eq!(
+            part_two(ids),
             Err(Error::Overflow),
             "the product exceeds a u64"
         );

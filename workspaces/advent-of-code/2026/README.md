@@ -28,9 +28,10 @@ exact model that wrote it, my own solution included.
 
 <!-- cSpell:ignore xhigh -->
 
-| Day | Model                                 | Effort | Agent       | Conversation                                        |
-| --- | ------------------------------------- | ------ | ----------- | --------------------------------------------------- |
-| 1   | Claude Haiku 5.5 (`claude-haiku-5-5`) | xhigh  | Claude Code | [`prompt.md`](rust/day1/claude-haiku-5-5/prompt.md) |
+| Day | Model                                   | Effort | Agent       | Conversation                                         |
+| --- | --------------------------------------- | ------ | ----------- | ---------------------------------------------------- |
+| 1   | Claude Haiku 5.5 (`claude-haiku-5-5`)   | xhigh  | Claude Code | [`prompt.md`](rust/day1/claude-haiku-5-5/prompt.md)  |
+| 1   | Claude Sonnet 5.5 (`claude-sonnet-5-5`) | xhigh  | Claude Code | [`prompt.md`](rust/day1/claude-sonnet-5-5/prompt.md) |
 
 ## Layout
 

@@ -6,5 +6,5 @@ the product of the three least common ids. The crate uses only the standard libr
 
 The crate returns an error in four cases. A line is not an id. The list has fewer than three
 distinct ids. The third id and the next id in the ranking appear the same number of times. A product
-does not fit in a `u64`. The tests include the puzzle example for each part, which gives 186276 and
-193050.
+does not fit in a `u64`. The tests include the puzzle example for each part, which gives 186276
+and 193050.

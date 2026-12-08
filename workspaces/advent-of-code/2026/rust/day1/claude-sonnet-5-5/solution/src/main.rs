@@ -210,7 +210,7 @@ mod tests {
         assert_eq!(
             part_one(ids),
             Ok(24),
-            "part one has no tie: 4, 3 and 2 lead"
+            "part one keeps 4, 3 and 2: the tie between 3 and 4 is inside the top three"
         );
     }
 

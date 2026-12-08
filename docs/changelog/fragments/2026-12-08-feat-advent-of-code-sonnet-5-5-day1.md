@@ -8,3 +8,6 @@ The crate returns an error in four cases. A line is not an id. The list has fewe
 distinct ids. The third id and the next id in the ranking appear the same number of times. A product
 does not fit in a `u64`. The tests include the puzzle example for each part, which gives 186276
 and 193050.
+
+The `prompt.md` file beside the `solution` folder keeps the conversation with Claude Sonnet 5.5. The
+2026 README links to it.

@@ -139,8 +139,9 @@ export function createMemoryReviewRunStore(): ReviewRunStore {
     finish: async ({runId, highestReportedSeverity, ...result}) => {
       const run = runs.get(runId)
       if (run !== undefined) {
+        const {highestReportedSeverity: _earlierSeverity, ...earlier} = run
         runs.set(runId, {
-          ...run,
+          ...earlier,
           ...result,
           ...(highestReportedSeverity === undefined ? {} : {highestReportedSeverity}),
         })

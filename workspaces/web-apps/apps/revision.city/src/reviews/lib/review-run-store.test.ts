@@ -120,6 +120,7 @@ test.each(stores)(
   async (_name, create) => {
     const store = await create()
     await store.start(startParams())
+    await store.finish(finishParams({reportedFindingCount: 1, highestReportedSeverity: 'high'}))
 
     await store.finish(finishParams())
 

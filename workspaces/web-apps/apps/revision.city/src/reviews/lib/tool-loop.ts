@@ -39,6 +39,10 @@ export const SUBMIT_ANSWER_TOOL: ToolDefinition = {
 
 const NOT_RUN: ToolOutput = {content: 'Not run: too many tool calls in one turn.'}
 
+const EMPTY_SUBMIT_NOTE = 'Not submitted: the submit_answer call had no answer in its arguments.'
+
+const NOT_RUN_AFTER_SUBMIT = 'Not run: submit_answer was in the same turn.'
+
 export interface CreateToolLoopParams {
   chat: Chat
 }
@@ -58,6 +62,7 @@ export function createToolLoop({chat}: CreateToolLoopParams): AskModel {
       usage: NO_USAGE,
       outputBudget: MAX_TOOL_OUTPUT_CHARS,
       reads: [],
+      askedForMissingAnswer: false,
     })
 }
 
@@ -71,11 +76,12 @@ interface ToolLoopState {
   usage: CompletionUsage
   outputBudget: number
   reads: readonly FileRead[]
+  askedForMissingAnswer: boolean
 }
 
 async function continueToolLoop(state: ToolLoopState): Promise<AskModelResult> {
   const {chat, model, tools, eventFields, messages, round, outputBudget} = state
-  const mayCallTools = round < MAX_TOOL_ROUNDS && outputBudget > 0
+  const mayCallTools = round < MAX_TOOL_ROUNDS && outputBudget > 0 && !state.askedForMissingAnswer
   const reply = await chat({
     model,
     eventFields: {...eventFields, round},
@@ -97,6 +103,14 @@ async function continueToolLoop(state: ToolLoopState): Promise<AskModelResult> {
   if (isLastReply && reply.finishReason === 'length') {
     return answerWithoutReasoning({...state, usage})
   }
+  if (
+    isLastReply &&
+    tools !== undefined &&
+    !state.askedForMissingAnswer &&
+    isSubmitWithoutAnswer(reply)
+  ) {
+    return askForAnswerAgain({...state, usage}, reply)
+  }
   if (isLastReply) {
     return toAnswer({reply, usage, reads: state.reads})
   }
@@ -116,12 +130,7 @@ async function continueToolLoop(state: ToolLoopState): Promise<AskModelResult> {
     ...state,
     messages: [
       ...messages,
-      {
-        role: 'assistant',
-        content: reply.content,
-        toolCalls: reply.toolCalls,
-        ...(reply.reasoning ? {reasoning: reply.reasoning} : {}),
-      },
+      assistantMessage(reply),
       ...reply.toolCalls.map((call, index): ChatMessage => ({
         role: 'tool',
         toolCallId: call.id,
@@ -133,6 +142,37 @@ async function continueToolLoop(state: ToolLoopState): Promise<AskModelResult> {
     outputBudget: outputs.reduce((budget, output) => budget - output.content.length, outputBudget),
     reads: [...state.reads, ...outputs.flatMap((output) => (output.read ? [output.read] : []))],
   })
+}
+
+// A model can call submit_answer with no arguments after it chose its findings
+// in its reasoning; the findings then do not get to the review. The next call
+// keeps the conversation, so the model can send the same answer again.
+function askForAnswerAgain(state: ToolLoopState, reply: ChatReply): Promise<AskModelResult> {
+  return continueToolLoop({
+    ...state,
+    messages: [
+      ...state.messages,
+      assistantMessage(reply),
+      ...reply.toolCalls.map((call): ChatMessage => ({
+        role: 'tool',
+        toolCallId: call.id,
+        content: isSubmitAnswer(call) ? EMPTY_SUBMIT_NOTE : NOT_RUN_AFTER_SUBMIT,
+      })),
+    ],
+    round: state.round + 1,
+    askedForMissingAnswer: true,
+  })
+}
+
+// A JSON answer in the text is an answer, so only a reply without one asks
+// again.
+function isSubmitWithoutAnswer(reply: ChatReply): boolean {
+  const submitted = reply.toolCalls.find(isSubmitAnswer)
+  return (
+    submitted !== undefined &&
+    isEmptyObjectText(submitted.arguments) &&
+    !hasJsonObjectStart(reply.content)
+  )
 }
 
 // A reasoning model can use all of the output token limit to reason, and a
@@ -225,6 +265,15 @@ function withAnswerNowNote(messages: readonly ChatMessage[]): ChatMessage[] {
       ? {...message, content: `${message.content}\n\n${ANSWER_NOW_NOTE}`}
       : message,
   )
+}
+
+function assistantMessage(reply: ChatReply): ChatMessage {
+  return {
+    role: 'assistant',
+    content: reply.content,
+    toolCalls: reply.toolCalls,
+    ...(reply.reasoning ? {reasoning: reply.reasoning} : {}),
+  }
 }
 
 function isSubmitAnswer(call: ToolCall): boolean {

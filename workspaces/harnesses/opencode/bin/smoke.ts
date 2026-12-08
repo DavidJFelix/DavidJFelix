@@ -19,6 +19,9 @@
 //    same time. Each must answer, each callback must get only the tool call of
 //    its request, and the first model calls of all requests must be open on
 //    the model server at the same time.
+// 5. `/smoke/storage` reads the database of the object after the first request
+//    and after all requests. OpenCode must have the same number of rows, so no
+//    request leaves its prompt, tool results or answer behind.
 //
 // The Worker serves these paths only when SMOKE_TEST is `true`, which only this
 // script sets.
@@ -37,8 +40,8 @@ const ANSWER = 'ready'
 const MODEL_DELAY_MS = 1_000
 const USAGE = {prompt_tokens: 1200, completion_tokens: 8, total_tokens: 1208, cost: 0.0001}
 
-// A new directory for the Durable Object storage of each run. A session that
-// an earlier run left open would continue in this run and call the model again.
+// A new directory for the Durable Object storage of each run, so that each run
+// starts with an empty database.
 const STATE_DIR = mkdtempSync(join(tmpdir(), 'harness-opencode-smoke-'))
 
 interface ModelCall {
@@ -292,16 +295,53 @@ async function checkConcurrent(): Promise<string | null> {
   return problems.length === 0 ? null : `/smoke/concurrent -> ${problems.join('; ')}`
 }
 
+interface StorageSize {
+  databaseBytes: number
+  openCodeRows: number
+}
+
+async function getStorageSize(): Promise<StorageSize> {
+  const size = await get('/smoke/storage')
+  return {
+    databaseBytes: isRecord(size) ? Number(size.databaseBytes) : Number.NaN,
+    openCodeRows: isRecord(size) ? Number(size.openCodeRows) : Number.NaN,
+  }
+}
+
+// SQLite keeps the free pages of removed sessions in the database file, so
+// requests at the same time can make the file a little larger.
+const MAX_DATABASE_GROWTH = 1.1
+
+async function checkStorage(first: StorageSize): Promise<string | null> {
+  const last = await getStorageSize()
+  return last.openCodeRows === first.openCodeRows &&
+    last.databaseBytes <= first.databaseBytes * MAX_DATABASE_GROWTH
+    ? null
+    : `/smoke/storage -> the requests left data behind: ${JSON.stringify({first, last})}`
+}
+
+async function check(): Promise<string | null> {
+  const problem = await checkPrompt()
+  if (problem !== null) {
+    return problem
+  }
+  const afterFirstRequest = await getStorageSize()
+  return (
+    (await checkModels()) ??
+    (await checkTools()) ??
+    (await checkConcurrent()) ??
+    (await checkStorage(afterFirstRequest))
+  )
+}
+
 let exitCode = 0
 try {
   if (await waitForReady()) {
-    const problem =
-      (await checkPrompt()) ??
-      (await checkModels()) ??
-      (await checkTools()) ??
-      (await checkConcurrent())
+    const problem = await check()
     if (problem === null) {
-      console.log('OK: the harness answered with two models and ran the tools of many requests')
+      console.log(
+        'OK: the harness answered with two models, ran the tools of many requests, and kept no session',
+      )
     } else {
       console.error(`::error::smoke test failed — ${problem}`)
       exitCode = 1

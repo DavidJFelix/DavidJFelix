@@ -394,7 +394,7 @@ function SymbolRow({change, itemId, onSelectSymbol}: SymbolRowProps) {
             {!isNullish(change.previousQualifiedName) && ` · was ${change.previousQualifiedName}`}
             {change.bodyChanged === true && ' · body edited'}
             {!isNullish(change.detail) &&
-              ` · ${change.detail.lengthBefore} → ${change.detail.lengthAfter} elements`}
+              ` · ${change.detail.lengthBefore} → ${change.detail.lengthAfter} ${change.detail.item === 'overload' ? 'overloads' : 'elements'}`}
           </span>
         </span>
       </button>

@@ -65,6 +65,9 @@ export interface SequenceEdit {
   readonly index: number
   readonly preview: string
   readonly range: SymbolRange
+  // Only on an added overload in a language that tries overloads in order:
+  // the kept overloads that it now comes before.
+  readonly aheadOf?: readonly string[]
 }
 
 // Element-level summary of how an array-valued symbol changed: `words: 167 ->
@@ -72,6 +75,8 @@ export interface SequenceEdit {
 export interface SequenceDetail {
   readonly lengthBefore: number
   readonly lengthAfter: number
+  // What the sequence holds: array elements, or the overloads of a function.
+  readonly item?: 'overload'
   readonly edits: readonly SequenceEdit[]
 }
 

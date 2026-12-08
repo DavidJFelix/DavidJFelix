@@ -570,29 +570,202 @@ test('reports an array insertion as one edit per array, not a cascade', async ()
 
 test('blames the edited overload, not the one after the deleted overload', async () => {
   const oldSource = [
-    'export function parse(input: string): Node',
-    'export function parse(input: number): Node',
-    'export function parse(input: string[], options: ParseOptions): Node[]',
-    'export function parse(input: unknown, options?: ParseOptions) {',
-    '  return read(input, options)',
+    'class Parser {',
+    '  Node parse(String input) { return read(input); }',
+    '  Node parse(int input) { return read(input); }',
+    '  Node[] parse(String[] input, Options options) { return readAll(input, options); }',
     '}',
     '',
   ].join('\n')
   const newSource = [
+    'class Parser {',
+    '  Node parse(String input) { return read(input); }',
+    '  Node[] parse(String[] input, Options options) { return readAll(input, options, true); }',
+    '}',
+    '',
+  ].join('\n')
+
+  const diff = await diffSymbols({path: 'Parser.java', oldSource, newSource})
+
+  expect(diff.changes).toMatchObject([
+    {type: 'modified', qualifiedName: 'Parser.parse#2', oldRange: {startLine: 4}},
+    {type: 'deleted', qualifiedName: 'Parser.parse#2', oldRange: {startLine: 3}},
+  ])
+  expect(diff.changes[0]).not.toHaveProperty('previousQualifiedName')
+})
+
+const PARSE_IMPLEMENTATION = [
+  'export function parse(input: unknown) {',
+  '  return read(input)',
+  '}',
+  '',
+]
+
+test('reports a change in TypeScript overload order as one row for the group', async () => {
+  const oldSource = [
     'export function parse(input: string): Node',
-    'export function parse(input: string[], options?: ParseOptions): Node[]',
-    'export function parse(input: unknown, options?: ParseOptions) {',
-    '  return read(input, options)',
+    'export function parse(input: number): Node',
+    ...PARSE_IMPLEMENTATION,
+  ].join('\n')
+  const newSource = [
+    'export function parse(input: number): Node',
+    'export function parse(input: string): Node',
+    ...PARSE_IMPLEMENTATION,
+  ].join('\n')
+
+  const diff = await diffSymbols({path: 'src/parse.ts', oldSource, newSource})
+
+  expect(diff.changes).toMatchObject([
+    {
+      type: 'modified',
+      qualifiedName: 'parse',
+      newRange: {startLine: 1, endLine: 2},
+      detail: {
+        lengthBefore: 2,
+        lengthAfter: 2,
+        item: 'overload',
+        edits: [
+          {type: 'deleted', index: 1, preview: 'export function parse(input: number): Node'},
+          {
+            type: 'inserted',
+            index: 0,
+            preview: 'export function parse(input: number): Node',
+            aheadOf: ['export function parse(input: string): Node'],
+          },
+        ],
+      },
+    },
+  ])
+})
+
+test('reports removed and edited TypeScript overloads in the group row', async () => {
+  const oldSource = [
+    'export function parse(input: string): Node',
+    'export function parse(input: number): Node',
+    'export function parse(input: string[]): Node[]',
+    ...PARSE_IMPLEMENTATION,
+  ].join('\n')
+  const newSource = [
+    'export function parse(input: string): Node',
+    'export function parse(input: readonly string[]): Node[]',
+    ...PARSE_IMPLEMENTATION,
+  ].join('\n')
+
+  const diff = await diffSymbols({path: 'src/parse.ts', oldSource, newSource})
+
+  expect(diff.changes).toHaveLength(1)
+  expect(diff.changes[0].detail?.edits).toMatchObject([
+    {type: 'deleted', index: 1, preview: 'export function parse(input: number): Node'},
+    {type: 'deleted', index: 2, preview: 'export function parse(input: string[]): Node[]'},
+    {
+      type: 'inserted',
+      index: 1,
+      preview: 'export function parse(input: readonly string[]): Node[]',
+    },
+  ])
+  expect(diff.changes[0].detail?.edits[2]).not.toHaveProperty('aheadOf')
+})
+
+function pythonStub(type: string): string[] {
+  return ['@overload', `def parse(value: ${type}) -> Node: ...`]
+}
+
+test('reports a change in Python overload order as one row for the group', async () => {
+  const implementation = ['def parse(value):', '    return read(value)', '']
+  const oldSource = [...pythonStub('str'), ...pythonStub('int'), ...implementation].join('\n')
+  const newSource = [...pythonStub('int'), ...pythonStub('str'), ...implementation].join('\n')
+
+  const diff = await diffSymbols({path: 'parse.py', oldSource, newSource})
+
+  expect(diff.changes).toMatchObject([
+    {
+      type: 'modified',
+      qualifiedName: 'parse',
+      detail: {
+        item: 'overload',
+        edits: [
+          {type: 'deleted', index: 1, preview: 'def parse(value: int) -> Node: ...'},
+          {
+            type: 'inserted',
+            index: 0,
+            preview: 'def parse(value: int) -> Node: ...',
+            aheadOf: ['def parse(value: str) -> Node: ...'],
+          },
+        ],
+      },
+    },
+  ])
+})
+
+function multiLineSignature(type: string): string[] {
+  return ['export function parse(', `  input: ${type},`, '  options?: ParseOptions', '): Node']
+}
+
+test('shows a TypeScript overload over several lines on one line', async () => {
+  const implementation = [
+    'export function parse(',
+    '  input: unknown,',
+    ') {',
+    '  return read(input)',
+    '}',
+    '',
+  ]
+  const oldSource = [...multiLineSignature('string'), ...implementation].join('\n')
+  const newSource = [
+    ...multiLineSignature('number'),
+    ...multiLineSignature('string'),
+    ...implementation,
+  ].join('\n')
+
+  const diff = await diffSymbols({path: 'src/parse.ts', oldSource, newSource})
+
+  expect(diff.changes).toMatchObject([
+    {
+      qualifiedName: 'parse',
+      detail: {
+        lengthBefore: 1,
+        lengthAfter: 2,
+        edits: [
+          {
+            type: 'inserted',
+            preview: 'export function parse(input: number, options?: ParseOptions): Node',
+            aheadOf: ['export function parse(input: string, options?: ParseOptions): Node'],
+          },
+        ],
+      },
+    },
+  ])
+})
+
+test('keeps the row of an overload implementation whose body changed', async () => {
+  const signatures = [
+    'export function parse(input: string): Node',
+    'export function parse(input: number): Node',
+  ]
+  const oldSource = [...signatures, ...PARSE_IMPLEMENTATION].join('\n')
+  const newSource = [
+    ...signatures,
+    'export function parse(input: unknown) {',
+    '  return read(input, true)',
     '}',
     '',
   ].join('\n')
 
   const diff = await diffSymbols({path: 'src/parse.ts', oldSource, newSource})
 
-  expect(diff.changes).toMatchObject([
-    {type: 'modified', qualifiedName: 'parse#2', oldRange: {startLine: 3}},
-    {type: 'deleted', qualifiedName: 'parse#2', oldRange: {startLine: 2}},
-  ])
+  expect(diff.changes).toMatchObject([{type: 'modified', qualifiedName: 'parse#3'}])
+  expect(diff.changes[0]).not.toHaveProperty('detail')
+})
+
+test('reports no row when Java overloads only change order', async () => {
+  const first = '  Node parse(String input) { return read(input); }'
+  const second = '  Node parse(int input) { return read(input); }'
+  const oldSource = ['class Parser {', first, second, '}', ''].join('\n')
+  const newSource = ['class Parser {', second, first, '}', ''].join('\n')
+
+  const diff = await diffSymbols({path: 'Parser.java', oldSource, newSource})
+
+  expect(diff.changes).toEqual([])
 })
 
 test('blames the edited workflow step, not the one after the deleted step', async () => {

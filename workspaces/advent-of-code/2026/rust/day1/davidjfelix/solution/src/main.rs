@@ -11,7 +11,7 @@ use eyre::{Result, WrapErr};
 use thiserror::Error;
 
 const INPUT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../inputs/day1.txt");
-const MOST_COMMON_COUNT: usize = 3;
+const PICK_COUNT: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 struct ContainerId(u64);
@@ -23,10 +23,12 @@ struct ParseError {
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
-enum MostCommonError {
-    #[error("the top {count} is ambiguous: ids inside and outside it were each seen {times} times")]
+enum PickError {
+    #[error(
+        "the pick of {count} is ambiguous: ids inside and outside it were each seen {times} times"
+    )]
     TiedAtCutoff { count: usize, times: usize },
-    #[error("asked for the top {count}, but there are only {distinct} distinct ids")]
+    #[error("asked for {count} ids, but there are only {distinct} distinct ids")]
     TooFewDistinct { count: usize, distinct: usize },
 }
 
@@ -65,11 +67,8 @@ fn parse(input: &str) -> Result<Vec<ContainerId>, ParseError> {
         })
 }
 
-fn calc_most_common(
-    count: usize,
-    container_ids: &[ContainerId],
-) -> Result<Vec<ContainerId>, MostCommonError> {
-    let ranked: Vec<(ContainerId, usize)> = container_ids
+fn tally_by_times_seen(container_ids: &[ContainerId]) -> Vec<(ContainerId, usize)> {
+    container_ids
         .iter()
         .fold(
             HashMap::new(),
@@ -85,11 +84,16 @@ fn calc_most_common(
         .collect::<BinaryHeap<_>>()
         .into_sorted_vec()
         .into_iter()
-        .rev()
         .map(|(times, Reverse(container_id))| (container_id, times))
-        .collect();
+        .collect()
+}
+
+fn pick_first(
+    count: usize,
+    ranked: &[(ContainerId, usize)],
+) -> Result<Vec<ContainerId>, PickError> {
     if ranked.len() < count {
-        return Err(MostCommonError::TooFewDistinct {
+        return Err(PickError::TooFewDistinct {
             count,
             distinct: ranked.len(),
         });
@@ -101,13 +105,31 @@ fn calc_most_common(
         .filter(|((_, kept_times), (_, next_times))| kept_times == next_times)
         .map(|((_, kept_times), _)| *kept_times);
     if let Some(times) = tied_times {
-        return Err(MostCommonError::TiedAtCutoff { count, times });
+        return Err(PickError::TiedAtCutoff { count, times });
     }
     Ok(ranked
-        .into_iter()
+        .iter()
         .take(count)
-        .map(|(container_id, _)| container_id)
+        .map(|(container_id, _)| *container_id)
         .collect())
+}
+
+fn calc_most_common(
+    count: usize,
+    container_ids: &[ContainerId],
+) -> Result<Vec<ContainerId>, PickError> {
+    let ranked: Vec<(ContainerId, usize)> = tally_by_times_seen(container_ids)
+        .into_iter()
+        .rev()
+        .collect();
+    pick_first(count, &ranked)
+}
+
+fn calc_least_common(
+    count: usize,
+    container_ids: &[ContainerId],
+) -> Result<Vec<ContainerId>, PickError> {
+    pick_first(count, &tally_by_times_seen(container_ids))
 }
 
 fn multiply_ids(container_ids: &[ContainerId]) -> Result<u64, ProductOverflowError> {
@@ -122,8 +144,10 @@ fn multiply_ids(container_ids: &[ContainerId]) -> Result<u64, ProductOverflowErr
 fn main() -> Result<()> {
     let input = fs::read_to_string(INPUT_PATH).wrap_err_with(|| format!("read {INPUT_PATH}"))?;
     let container_ids = parse(&input).wrap_err_with(|| format!("parse {INPUT_PATH}"))?;
-    let most_common = calc_most_common(MOST_COMMON_COUNT, &container_ids)?;
+    let most_common = calc_most_common(PICK_COUNT, &container_ids)?;
     println!("{}", multiply_ids(&most_common)?);
+    let least_common = calc_least_common(PICK_COUNT, &container_ids)?;
+    println!("{}", multiply_ids(&least_common)?);
     Ok(())
 }
 
@@ -132,9 +156,11 @@ mod tests {
     use test_case::test_case;
 
     use super::{
-        ContainerId, MOST_COMMON_COUNT, MostCommonError, ProductOverflowError, calc_most_common,
-        multiply_ids, parse,
+        ContainerId, PICK_COUNT, PickError, ProductOverflowError, calc_least_common,
+        calc_most_common, multiply_ids, parse,
     };
+
+    type Pick = fn(usize, &[ContainerId]) -> Result<Vec<ContainerId>, PickError>;
 
     const PLACEHOLDER: &str = include_str!("../fixtures/placeholder.txt");
 
@@ -148,7 +174,7 @@ mod tests {
     #[test_case("  1\t2 ", &[1, 2]; "inline whitespace")]
     #[test_case("1\n2\r\n3\n\n", &[1, 2, 3]; "newlines and blank lines")]
     #[test_case("18446744073709551615", &[u64::MAX]; "largest u64")]
-    #[test_case(PLACEHOLDER, &[30, 10, 30, 20, 30, 10]; "placeholder fixture")]
+    #[test_case(PLACEHOLDER, &[30, 10, 30, 20, 30, 10, 7, 7, 7, 7]; "placeholder fixture")]
     fn parse_reads_container_ids(input: &str, expected: &[u64]) {
         assert_eq!(
             parse(input),
@@ -202,7 +228,7 @@ mod tests {
     fn calc_most_common_rejects_a_tie_at_the_cutoff(count: usize, input: &[u64], times: usize) {
         assert_eq!(
             calc_most_common(count, &ids(input)),
-            Err(MostCommonError::TiedAtCutoff { count, times }),
+            Err(PickError::TiedAtCutoff { count, times }),
             "{count} most common of {input:?}"
         );
     }
@@ -213,7 +239,7 @@ mod tests {
     fn calc_most_common_rejects_too_few_distinct_ids(count: usize, input: &[u64], distinct: usize) {
         assert_eq!(
             calc_most_common(count, &ids(input)),
-            Err(MostCommonError::TooFewDistinct { count, distinct }),
+            Err(PickError::TooFewDistinct { count, distinct }),
             "{count} most common of {input:?}"
         );
     }
@@ -221,12 +247,12 @@ mod tests {
     #[test]
     fn too_few_error_message_names_count_and_distinct() {
         assert_eq!(
-            MostCommonError::TooFewDistinct {
+            PickError::TooFewDistinct {
                 count: 3,
                 distinct: 2
             }
             .to_string(),
-            "asked for the top 3, but there are only 2 distinct ids",
+            "asked for 3 ids, but there are only 2 distinct ids",
             "too few distinct ids error message"
         );
     }
@@ -234,12 +260,12 @@ mod tests {
     #[test]
     fn tie_error_message_names_count_and_times() {
         assert_eq!(
-            MostCommonError::TiedAtCutoff {
+            PickError::TiedAtCutoff {
                 count: 1,
                 times: 10
             }
             .to_string(),
-            "the top 1 is ambiguous: ids inside and outside it were each seen 10 times",
+            "the pick of 1 is ambiguous: ids inside and outside it were each seen 10 times",
             "tie error message"
         );
     }
@@ -283,19 +309,58 @@ mod tests {
         );
     }
 
-    #[test]
-    fn part_one_on_the_placeholder_fixture() {
+    #[test_case(0, &[30, 10, 30], &[]; "count zero")]
+    #[test_case(1, &[30, 10, 30, 20, 30, 10], &[20]; "least common first")]
+    #[test_case(3, &[30, 10, 30, 20, 30, 10], &[20, 10, 30]; "count equals distinct ids")]
+    #[test_case(3, &[5, 3, 4], &[5, 4, 3]; "all tied ids fit in count")]
+    #[test_case(2, &[1, 1, 1, 2, 2, 2, 3, 3, 4], &[4, 3]; "tie above the cutoff")]
+    #[test_case(4, &[1, 1, 1, 2, 2, 2, 3, 3, 4], &[4, 3, 2, 1]; "tie fills the bottom four")]
+    fn calc_least_common_ranks_by_times_seen(count: usize, input: &[u64], expected: &[u64]) {
+        assert_eq!(
+            calc_least_common(count, &ids(input)),
+            Ok(ids(expected)),
+            "{count} least common of {input:?}"
+        );
+    }
+
+    #[test_case(1, &[1, 1, 2, 3], 1; "two ids tie for the bottom one")]
+    #[test_case(3, &[1, 1, 1, 2, 2, 2, 3, 3, 4], 3; "tie across the third place")]
+    #[test_case(1, &[5, 6], 1; "every id seen once")]
+    fn calc_least_common_rejects_a_tie_at_the_cutoff(count: usize, input: &[u64], times: usize) {
+        assert_eq!(
+            calc_least_common(count, &ids(input)),
+            Err(PickError::TiedAtCutoff { count, times }),
+            "{count} least common of {input:?}"
+        );
+    }
+
+    #[test_case(1, &[], 0; "no ids")]
+    #[test_case(2, &[7, 7, 7], 1; "one id seen many times")]
+    fn calc_least_common_rejects_too_few_distinct_ids(
+        count: usize,
+        input: &[u64],
+        distinct: usize,
+    ) {
+        assert_eq!(
+            calc_least_common(count, &ids(input)),
+            Err(PickError::TooFewDistinct { count, distinct }),
+            "{count} least common of {input:?}"
+        );
+    }
+
+    #[test_case(calc_most_common, 2100; "most common is 7 * 30 * 10")]
+    #[test_case(calc_least_common, 6000; "least common is 20 * 10 * 30")]
+    fn product_of_the_placeholder_fixture(pick: Pick, expected: u64) {
         let product = parse(PLACEHOLDER)
             .map_err(|error| error.to_string())
             .and_then(|container_ids| {
-                calc_most_common(MOST_COMMON_COUNT, &container_ids)
-                    .map_err(|error| error.to_string())
+                pick(PICK_COUNT, &container_ids).map_err(|error| error.to_string())
             })
-            .and_then(|most_common| multiply_ids(&most_common).map_err(|error| error.to_string()));
+            .and_then(|picked| multiply_ids(&picked).map_err(|error| error.to_string()));
         assert_eq!(
             product,
-            Ok(6000),
-            "30 * 10 * 20 from the placeholder fixture"
+            Ok(expected),
+            "product from the placeholder fixture"
         );
     }
 }

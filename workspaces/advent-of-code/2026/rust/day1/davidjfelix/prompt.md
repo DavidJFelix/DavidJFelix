@@ -166,3 +166,15 @@ overflow.
 - **Tests:** products right up to the `u64` limit, a zero id, an empty list (which gives 1), inputs
   that overflow (including one where a later 0 would have brought the result back down), the error
   message text, and an end-to-end run on the fixture, where 30 × 10 × 20 = 6000.
+
+## 9. The least common ids
+
+> ok let's add a least common function that works the same way as the most common function but
+> without the reverse, then let's call that from main after the first print and multiply those 3
+> least common
+
+**Agent:** `calc_least_common` and `calc_most_common` now share `tally_by_times_seen`, which counts
+the ids and sorts them by times seen with the fewest first. They also share `pick_first`, which
+checks the cut-off and takes `count` ids. `calc_most_common` reverses the tally first, and
+`calc_least_common` does not. Both return a `PickError`, renamed from `MostCommonError` because it
+now covers both picks. `main` prints the product of the 3 least common ids after the first product.

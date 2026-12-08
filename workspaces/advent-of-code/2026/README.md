@@ -2,6 +2,12 @@
 
 This year I solve the puzzles with AI agents, in Rust.
 
+## The model for my solution
+
+| Day | Model                               | Effort | Agent       | Conversation                                   |
+| --- | ----------------------------------- | ------ | ----------- | ---------------------------------------------- |
+| 1   | Claude Opus 5.5 (`claude-opus-5-5`) | medium | Claude Code | [`prompt.md`](rust/day1/davidjfelix/prompt.md) |
+
 ## How I solve each day
 
 1. I work with an AI agent to write my solution. The agent does not get the puzzle text or my input
@@ -17,12 +23,6 @@ This year I solve the puzzles with AI agents, in Rust.
 
 All the solutions for a day stay in the Advent of Code folder for that day. Each solution names the
 exact model that wrote it, my own solution included.
-
-## Days
-
-| Day | Agent for my solution                                              |
-| --- | ------------------------------------------------------------------ |
-| 1   | Claude Opus 5.5 (`claude-opus-5-5`), medium effort, in Claude Code |
 
 ## Layout
 

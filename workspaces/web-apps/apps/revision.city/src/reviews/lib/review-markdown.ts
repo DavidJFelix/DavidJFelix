@@ -1,4 +1,4 @@
-import type {Finding, ReviewOutcome} from './findings'
+import {type Finding, type ReviewOutcome, SEVERITIES, type Severity} from './findings'
 import type {ChunkReviewCost, PullRequestReview} from './review-pull-request'
 import {sha256Hex} from './sha256'
 
@@ -40,12 +40,22 @@ export function oneLine(text: string): string {
 
 const FINGERPRINT_PATTERN = /^<!-- revision-city:([0-9a-f]{16}) -->/
 
-// Identifies a finding across runs, so that a run does not post a comment that
-// an earlier run posted. The line is not part of it, because a push can move
-// the code that a comment is on.
+// The line after the fingerprint, up to the title, as `formatFindingComment`
+// writes it.
+const HEAD_PATTERN = /^<!-- revision-city:[0-9a-f]{16} -->\n\n\*\*([a-z]+)\*\* \(([^()\s]+)\): /
+
+// The name of a finding at one place, made when the app first posts the
+// finding. A later finding at the place of the comment takes over the name from
+// the comment, so the words of the two findings do not have to be the same.
 export async function fingerprintFinding(finding: Finding): Promise<string> {
   const hash = await sha256Hex(
-    JSON.stringify([finding.reviewerId, finding.path, finding.title, finding.body]),
+    JSON.stringify([
+      finding.reviewerId,
+      finding.path,
+      finding.endLine,
+      finding.title,
+      finding.body,
+    ]),
   )
   return hash.slice(0, 16)
 }
@@ -54,6 +64,19 @@ export async function fingerprintFinding(finding: Finding): Promise<string> {
 // it. Then model text later in the comment cannot add another one.
 export function readFingerprint(commentBody: string): string | undefined {
   return FINGERPRINT_PATTERN.exec(commentBody)?.[1]
+}
+
+export interface FindingHead {
+  severity: Severity
+  reviewerId: string
+}
+
+// The app writes the start of a comment before the model text, so model text
+// cannot change the severity and the reviewer that it names.
+export function readFindingHead(commentBody: string): FindingHead | undefined {
+  const match = HEAD_PATTERN.exec(commentBody)
+  const severity = SEVERITIES.find((known) => known === match?.[1])
+  return match === null || severity === undefined ? undefined : {severity, reviewerId: match[2]}
 }
 
 // The body goes last, so that a code block that it leaves open cannot take in

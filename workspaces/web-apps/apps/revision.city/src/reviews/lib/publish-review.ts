@@ -1,7 +1,7 @@
 // cSpell:ignore revisioncity -- the GitHub App's slug
 import {z} from 'zod'
 import {type CheckRunState, encodeCheckRun} from '../state/check-run-store'
-import {type Finding, SEVERITIES} from './findings'
+import {bySeverity, type Finding, isAtLeast, type Severity} from './findings'
 import {
   GitHubApiError,
   type GitHubRepository,
@@ -14,6 +14,7 @@ import {
   fingerprintFinding,
   formatFindingComment,
   formatReviewBody,
+  readFindingHead,
   readFingerprint,
 } from './review-markdown'
 
@@ -117,10 +118,14 @@ export interface PostedReview {
   // False when GitHub refused the inline comments, so the findings have no
   // threads.
   inline: boolean
+  // One for each finding, in the same order.
+  fingerprints: string[]
 }
 
-// Posts the findings that an earlier run did not post on the same line, at
-// most `MAX_COMMENTS_PER_REVIEW` and most severe first.
+// A finding at the place of an earlier comment of the app, and not more severe
+// than that comment, takes over the fingerprint of that comment and is not
+// posted again. The other findings get a new fingerprint, and the review posts
+// at most `MAX_COMMENTS_PER_REVIEW` of them, most severe first.
 export async function postReview({
   request,
   repository,
@@ -135,28 +140,21 @@ export async function postReview({
     schema: reviewCommentSchema,
     maxPages: MAX_COMMENT_PAGES,
   })
-  const postedKeys = new Set(
-    comments.flatMap(({body, path, line, user}) => {
-      const fingerprint = readFingerprint(body)
-      return user?.login === APP_BOT_LOGIN && fingerprint !== undefined && line !== null
-        ? [commentKey({fingerprint, path, line})]
-        : []
-    }),
+  const claimed = claimComments({findings, comments: comments.flatMap(readAppComment)})
+  const named = await Promise.all(
+    findings.map(async (finding, index) => ({
+      finding,
+      fingerprint: claimed[index] ?? (await fingerprintFinding(finding)),
+      isNew: claimed[index] === undefined,
+    })),
   )
-  const bySeverity = findings.toSorted(
-    (a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity),
-  )
-  const fingerprinted = await Promise.all(
-    bySeverity.map(async (finding) => ({finding, fingerprint: await fingerprintFinding(finding)})),
-  )
-  const fresh = fingerprinted
-    .filter(
-      ({finding, fingerprint}) =>
-        !postedKeys.has(commentKey({fingerprint, path: finding.path, line: finding.endLine})),
-    )
+  const fingerprints = named.map(({fingerprint}) => fingerprint)
+  const fresh = named
+    .filter(({isNew}) => isNew)
+    .toSorted((a, b) => bySeverity(a.finding, b.finding))
     .slice(0, MAX_COMMENTS_PER_REVIEW)
   if (fresh.length === 0) {
-    return {count: 0, inline: true}
+    return {count: 0, inline: true, fingerprints}
   }
   const freshFindings = fresh.map(({finding}) => finding)
   const review = {commit_id: headSha, event: 'COMMENT'}
@@ -192,17 +190,62 @@ export async function postReview({
       body: {...review, body: formatReviewBody({findings: freshFindings, inlineAccepted: false})},
       schema: ignoredResponse,
     })
-    return {count: fresh.length, inline: false}
+    return {count: fresh.length, inline: false, fingerprints}
   }
-  return {count: fresh.length, inline: true}
+  return {count: fresh.length, inline: true, fingerprints}
 }
 
-interface CommentKeyParams {
+// A comment of the app that is not outdated. Its place is its reviewer, its
+// path, and its line, which GitHub moves when a push moves the code.
+interface AppComment {
   fingerprint: string
+  severity: Severity
+  reviewerId: string
   path: string
   line: number
 }
 
-function commentKey({fingerprint, path, line}: CommentKeyParams): string {
-  return JSON.stringify([fingerprint, path, line])
+function readAppComment({
+  body,
+  path,
+  line,
+  user,
+}: z.infer<typeof reviewCommentSchema>): AppComment[] {
+  const fingerprint = readFingerprint(body)
+  const head = readFindingHead(body)
+  return user?.login === APP_BOT_LOGIN &&
+    fingerprint !== undefined &&
+    head !== undefined &&
+    line !== null
+    ? [{fingerprint, ...head, path, line}]
+    : []
+}
+
+interface ClaimCommentsParams {
+  findings: readonly Finding[]
+  comments: readonly AppComment[]
+}
+
+// Gives each finding the fingerprint of the first comment at its place, or
+// undefined. A finding ends where GitHub shows its comment. A finding that is
+// more severe than the comment is a new problem, so that a resolved thread does
+// not hide it. Each comment goes to one finding at most, the first one in the
+// list.
+function claimComments({findings, comments}: ClaimCommentsParams): (string | undefined)[] {
+  return findings.reduce<{claimed: (string | undefined)[]; free: readonly AppComment[]}>(
+    ({claimed, free}, finding) => {
+      const match = free.find(
+        (comment) =>
+          comment.reviewerId === finding.reviewerId &&
+          comment.path === finding.path &&
+          comment.line === finding.endLine &&
+          isAtLeast({severity: comment.severity, threshold: finding.severity}),
+      )
+      return {
+        claimed: [...claimed, match?.fingerprint],
+        free: free.filter((comment) => comment !== match),
+      }
+    },
+    {claimed: [], free: comments},
+  ).claimed
 }

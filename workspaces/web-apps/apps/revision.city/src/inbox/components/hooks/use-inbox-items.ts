@@ -1,9 +1,25 @@
 import {useEffect, useState} from 'react'
 
-import {INBOX_REASONS, type InboxItem} from '@/inbox/lib/inbox-item'
+import {
+  INBOX_REASONS,
+  INBOX_REVIEW_STATUSES,
+  type InboxItem,
+  type InboxReview,
+} from '@/inbox/lib/inbox-item'
 import {isRecord, readOptionalDate, readOptionalString} from '@/lib/json-read'
+import type {Severity} from '@/reviews/lib/findings'
 
 const INBOX_ENDPOINT = '/api/inbox'
+
+// The type requires a key for each severity. The page does not import `SEVERITIES`, so that the
+// client bundle takes no review code.
+const KNOWN_SEVERITIES: Record<Severity, true> = {
+  critical: true,
+  high: true,
+  medium: true,
+  low: true,
+  info: true,
+}
 
 // One load does at most 8 GitHub searches, and GitHub lets one user do 30 searches a minute. Loads
 // start at least this gap apart, so one minute has at most 3 loads.
@@ -132,7 +148,41 @@ function readInboxItem(value: unknown): InboxItem | undefined {
     draft: value.draft,
     assigneeLogins: value.assigneeLogins,
     reasons,
+    latestReview: readInboxReview(value.latestReview),
   }
+}
+
+// The reader drops a review of the wrong shape and keeps its item. It ignores a severity that it
+// does not know, because the server can be newer than the page.
+function readInboxReview(value: unknown): InboxReview | undefined {
+  if (!isRecord(value)) {
+    return undefined
+  }
+  const status = INBOX_REVIEW_STATUSES.find((known) => known === value.status)
+  const startedAt = readOptionalDate(value.startedAt)
+  const {reportedFindingCount} = value
+  if (
+    status === undefined ||
+    startedAt === undefined ||
+    typeof reportedFindingCount !== 'number' ||
+    !Number.isInteger(reportedFindingCount) ||
+    reportedFindingCount < 0
+  ) {
+    return undefined
+  }
+  return {
+    status,
+    reportedFindingCount,
+    highestReportedSeverity: isSeverity(value.highestReportedSeverity)
+      ? value.highestReportedSeverity
+      : undefined,
+    startedAt,
+    finishedAt: readOptionalDate(value.finishedAt),
+  }
+}
+
+function isSeverity(value: unknown): value is Severity {
+  return typeof value === 'string' && Object.hasOwn(KNOWN_SEVERITIES, value)
 }
 
 function isStringArray(value: unknown): value is string[] {

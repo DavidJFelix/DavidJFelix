@@ -173,6 +173,85 @@ test('an item with an empty author and a time that is not a date has neither', a
   expect(items[0]?.updatedAt).toBeUndefined()
 })
 
+function reviewJson(fields: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    status: 'failed-resolvable',
+    reportedFindingCount: 3,
+    highestReportedSeverity: 'high',
+    startedAt: '2026-11-18T10:00:00.000Z',
+    finishedAt: '2026-11-18T10:04:00.000Z',
+    ...fields,
+  }
+}
+
+test('an item keeps its latest review, and the times of the review become dates', async () => {
+  serveInbox(() => inboxBody([itemJson({latestReview: reviewJson()})]))
+
+  const {items} = await loadInbox()
+
+  expect(items[0]?.latestReview).toEqual({
+    status: 'failed-resolvable',
+    reportedFindingCount: 3,
+    highestReportedSeverity: 'high',
+    startedAt: new Date('2026-11-18T10:00:00.000Z'),
+    finishedAt: new Date('2026-11-18T10:04:00.000Z'),
+  })
+})
+
+test('a running review has no severity and no finish time', async () => {
+  const review = {
+    status: 'in-progress',
+    reportedFindingCount: 0,
+    startedAt: '2026-11-18T10:00:00.000Z',
+  }
+  serveInbox(() => inboxBody([itemJson({latestReview: review})]))
+
+  const {items} = await loadInbox()
+
+  expect(items[0]?.latestReview).toStrictEqual({
+    status: 'in-progress',
+    reportedFindingCount: 0,
+    highestReportedSeverity: undefined,
+    startedAt: new Date('2026-11-18T10:00:00.000Z'),
+    finishedAt: undefined,
+  })
+})
+
+test('a review drops an unknown severity and a finish time that is not a date', async () => {
+  serveInbox(() =>
+    inboxBody([
+      itemJson({latestReview: reviewJson({highestReportedSeverity: 'other', finishedAt: 'later'})}),
+    ]),
+  )
+
+  const {items} = await loadInbox()
+
+  expect(items[0]?.latestReview?.status).toBe('failed-resolvable')
+  expect(items[0]?.latestReview?.highestReportedSeverity).toBeUndefined()
+  expect(items[0]?.latestReview?.finishedAt).toBeUndefined()
+})
+
+test.each([
+  {name: 'is not an object', value: 'passed'},
+  {name: 'is null', value: null},
+  {name: 'has no status', value: reviewJson({status: undefined})},
+  {name: 'has a status that the client does not know', value: reviewJson({status: 'superseded'})},
+  {name: 'has no start time', value: reviewJson({startedAt: undefined})},
+  {name: 'has a start time that is not a date', value: reviewJson({startedAt: 'yesterday'})},
+  {name: 'has a start time that is a number', value: reviewJson({startedAt: 1_763_460_000_000})},
+  {name: 'has no finding count', value: reviewJson({reportedFindingCount: undefined})},
+  {name: 'has a finding count that is text', value: reviewJson({reportedFindingCount: '3'})},
+  {name: 'has a finding count below zero', value: reviewJson({reportedFindingCount: -1})},
+  {name: 'has a finding count that is not whole', value: reviewJson({reportedFindingCount: 1.5})},
+])('a review that $name is dropped, and its item stays', async ({value}) => {
+  serveInbox(() => inboxBody([itemJson({title: 'kept', latestReview: value})]))
+
+  const inbox = await loadInbox()
+
+  expect(titles(inbox)).toEqual(['kept'])
+  expect(inbox.items[0]?.latestReview).toBeUndefined()
+})
+
 test.each([
   {name: 'true', body: {items: [], isTruncated: true}, isTruncated: true},
   {name: 'false', body: {items: [], isTruncated: false}, isTruncated: false},

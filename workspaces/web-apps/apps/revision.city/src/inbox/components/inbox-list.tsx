@@ -1,9 +1,17 @@
+import {
+  IconBan,
+  IconCheckCircle,
+  IconCiFailed,
+  IconCiWarning,
+  IconInProgress,
+  type IconProps,
+} from '@pierre/icons'
 import {Link} from '@tanstack/react-router'
-import {type ReactNode, useMemo} from 'react'
+import {type ComponentType, type ReactNode, useMemo} from 'react'
 
 import {css, cx} from 'styled-system/css'
 
-import type {InboxItem, InboxReason} from '@/inbox/lib/inbox-item'
+import type {InboxItem, InboxReason, InboxReview, InboxReviewStatus} from '@/inbox/lib/inbox-item'
 import {formatRelativeTime} from '@/inbox/lib/relative-time'
 
 export const REASON_LABELS: Record<InboxReason, string> = {
@@ -27,12 +35,14 @@ export const listSurfaceClass = css({
 
 const listClass = css({'& > li + li': {borderTopWidth: '1px', borderColor: 'diffs.border/70'}})
 
-// Line 1 holds the title, and line 2 holds the details. From 640px the time has a column at the
-// end of both lines. Below 640px the time is the last of the details.
+// Line 1 holds the title, and line 2 holds the details. From 640px the end of line 1 holds the
+// time, and the end of line 2 holds the review. A review that is wider than the time takes the
+// width from the details, not from the title. Below 640px the review is the first of the details,
+// and the time is the last.
 const rowClass = css({
   display: 'grid',
-  gridTemplateColumns: {base: '[minmax(0, 1fr)]', sm: '[minmax(0, 1fr) auto]'},
-  gridTemplateAreas: {base: '"title" "details"', sm: '"title time" "details time"'},
+  gridTemplateColumns: {base: '[minmax(0, 1fr)]', sm: '[minmax(0, 1fr) auto auto]'},
+  gridTemplateAreas: {base: '"title" "details"', sm: '"title title time" "details review review"'},
   columnGap: '4',
   rowGap: '1',
   px: '4',
@@ -103,6 +113,27 @@ const timeDetailClass = css({
   justifySelf: 'end',
   whiteSpace: 'nowrap',
   sm: {ms: '0', lineHeight: '[1.5rem]', '& > [aria-hidden]': {display: 'none'}},
+})
+
+// From 640px the separator is hidden. The selector names the first child, because the icon after
+// the separator is also aria-hidden.
+const reviewDetail = css.raw({
+  gridArea: 'review',
+  justifySelf: 'end',
+  whiteSpace: 'nowrap',
+  sm: {ms: '0', '& > [aria-hidden]:first-child': {display: 'none'}},
+})
+
+const quietReviewClass = css(reviewDetail)
+
+const alertReviewClass = css(reviewDetail, {color: 'diffs.destructive', fontWeight: 'medium'})
+
+const reviewIconClass = css({
+  display: 'inline-block',
+  w: '3.5',
+  h: '3.5',
+  me: '1.5',
+  verticalAlign: '[-0.125em]',
 })
 
 const timeClass = css({fontVariantNumeric: 'tabular-nums'})
@@ -184,6 +215,9 @@ function InboxRow({item, now}: InboxRowProps) {
         {item.draft ? <span className={draftBadgeClass}>Draft</span> : null}
       </span>
       <span className={detailsClass}>
+        {item.latestReview === undefined ? null : (
+          <ReviewStatus review={item.latestReview} now={now} />
+        )}
         <span className={metaClass}>
           <Detail className={referenceClass}>
             {item.owner}/{item.repo}#{item.number}
@@ -200,12 +234,13 @@ function InboxRow({item, now}: InboxRowProps) {
 
 interface DetailProps {
   className?: string
+  title?: string
   children: ReactNode
 }
 
-function Detail({className, children}: DetailProps) {
+function Detail({className, title, children}: DetailProps) {
   return (
-    <span className={cx(detailClass, className)}>
+    <span className={cx(detailClass, className)} title={title}>
       <span aria-hidden="true" className={separatorClass}>
         ·
       </span>
@@ -231,6 +266,77 @@ function UpdateTime({time, now}: UpdateTimeProps) {
       </time>
     </Detail>
   )
+}
+
+interface ReviewStatusProps {
+  review: InboxReview
+  now: Date
+}
+
+function ReviewStatus({review, now}: ReviewStatusProps) {
+  const {Icon, words, isPersonNeeded} = describeReview(review)
+  return (
+    <Detail
+      className={isPersonNeeded ? alertReviewClass : quietReviewClass}
+      title={describeReviewTooltip({review, now})}
+    >
+      <Icon aria-hidden className={reviewIconClass} />
+      {words}
+    </Detail>
+  )
+}
+
+interface ReviewDescription {
+  Icon: ComponentType<IconProps>
+  words: string
+  isPersonNeeded: boolean
+}
+
+type FailedReviewStatus = Extract<InboxReviewStatus, 'failed' | 'failed-resolvable'>
+
+const REVIEW_DESCRIPTIONS: Record<
+  Exclude<InboxReviewStatus, FailedReviewStatus>,
+  ReviewDescription
+> = {
+  'in-progress': {Icon: IconInProgress, words: 'Review running', isPersonNeeded: false},
+  passed: {Icon: IconCheckCircle, words: 'Review passed', isPersonNeeded: false},
+  resolved: {Icon: IconCheckCircle, words: 'Findings resolved', isPersonNeeded: false},
+  dismissed: {Icon: IconBan, words: 'Findings dismissed', isPersonNeeded: false},
+}
+
+function describeReview({status, reportedFindingCount}: InboxReview): ReviewDescription {
+  if (status === 'failed' || status === 'failed-resolvable') {
+    return describeFailedReview(reportedFindingCount)
+  }
+  return REVIEW_DESCRIPTIONS[status]
+}
+
+// A failed review that reported no finding failed for another reason: it did not finish.
+function describeFailedReview(reportedFindingCount: number): ReviewDescription {
+  if (reportedFindingCount === 0) {
+    return {Icon: IconCiWarning, words: 'Review did not finish', isPersonNeeded: true}
+  }
+  const words = reportedFindingCount === 1 ? '1 finding' : `${reportedFindingCount} findings`
+  return {Icon: IconCiFailed, words, isPersonNeeded: true}
+}
+
+interface DescribeReviewTooltipParams {
+  review: InboxReview
+  now: Date
+}
+
+function describeReviewTooltip({
+  review: {startedAt, finishedAt, highestReportedSeverity},
+  now,
+}: DescribeReviewTooltipParams): string | undefined {
+  const relativeTime = formatRelativeTime({time: finishedAt ?? startedAt, now})
+  if (relativeTime === undefined) {
+    return undefined
+  }
+  const time = finishedAt === undefined ? `Started ${relativeTime}` : `Finished ${relativeTime}`
+  return highestReportedSeverity === undefined
+    ? time
+    : `${time}\nHighest severity: ${highestReportedSeverity}`
 }
 
 // Rows of the same height as an inbox row with a one-line title, so that the page does not move

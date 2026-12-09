@@ -10,7 +10,7 @@ import {cleanup, render, screen, waitFor, within} from '@testing-library/react'
 import type {ReactNode} from 'react'
 import {expect, onTestFinished, test, vi} from 'vitest'
 
-import type {InboxItem} from '@/inbox/lib/inbox-item'
+import type {InboxItem, InboxReview, InboxReviewStatus} from '@/inbox/lib/inbox-item'
 
 import {InboxList, InboxSkeleton} from './inbox-list'
 
@@ -25,6 +25,15 @@ function item(fields: Partial<InboxItem> = {}): InboxItem {
     draft: false,
     assigneeLogins: [],
     reasons: ['assigned'],
+    ...fields,
+  }
+}
+
+function review(fields: Partial<InboxReview> = {}): InboxReview {
+  return {
+    status: 'passed',
+    reportedFindingCount: 0,
+    startedAt: new Date('2026-11-18T08:55:00Z'),
     ...fields,
   }
 }
@@ -95,6 +104,95 @@ test('a row with no update time has no time element', async () => {
   await renderList([item()])
 
   expect(document.querySelector('time')).toBeNull()
+})
+
+test.each<{status: InboxReviewStatus; reportedFindingCount: number; words: string}>([
+  {status: 'in-progress', reportedFindingCount: 0, words: 'Review running'},
+  {status: 'passed', reportedFindingCount: 0, words: 'Review passed'},
+  {status: 'failed', reportedFindingCount: 3, words: '3 findings'},
+  {status: 'failed-resolvable', reportedFindingCount: 2, words: '2 findings'},
+  {status: 'resolved', reportedFindingCount: 2, words: 'Findings resolved'},
+  {status: 'dismissed', reportedFindingCount: 4, words: 'Findings dismissed'},
+])('a $status review says "$words"', async ({status, reportedFindingCount, words}) => {
+  await renderList([item({latestReview: review({status, reportedFindingCount})})])
+
+  expect(within(screen.getByRole('link')).getByText(words)).toBeVisible()
+})
+
+test.each([
+  {reportedFindingCount: 1, words: '1 finding'},
+  {reportedFindingCount: 12, words: '12 findings'},
+])(
+  'a review with $reportedFindingCount findings says "$words"',
+  async ({reportedFindingCount, words}) => {
+    await renderList([item({latestReview: review({status: 'failed', reportedFindingCount})})])
+
+    expect(screen.getByText(words)).toBeVisible()
+  },
+)
+
+test('a failed review with no findings says that the review did not finish', async () => {
+  await renderList([item({latestReview: review({status: 'failed', reportedFindingCount: 0})})])
+
+  expect(screen.getByText('Review did not finish')).toBeVisible()
+  expect(screen.queryByText(/finding/)).toBeNull()
+})
+
+test('a row with no review shows no review status', async () => {
+  await renderList([item()])
+
+  const row = screen.getByRole('link')
+  expect(row.textContent).not.toMatch(/review|finding/i)
+  expect(row.querySelector('svg')).toBeNull()
+})
+
+test('a screen reader hears the review after the title and before the details', async () => {
+  await renderList([
+    item({
+      authorLogin: 'contributor',
+      latestReview: review({status: 'failed-resolvable', reportedFindingCount: 3}),
+    }),
+  ])
+
+  expect(screen.getByRole('link')).toHaveAccessibleName(
+    /^Add the inbox page\s*3 findings\s*acme\/web#42\s*by contributor/,
+  )
+})
+
+test.each([
+  {
+    name: 'a finished review',
+    latestReview: review({finishedAt: new Date('2026-11-18T09:00:00Z')}),
+    tooltip: 'Finished 3 hours ago',
+  },
+  {
+    name: 'a running review',
+    latestReview: review({status: 'in-progress', startedAt: new Date('2026-11-18T11:55:00Z')}),
+    tooltip: 'Started 5 minutes ago',
+  },
+  {
+    name: 'a review with findings',
+    latestReview: review({
+      status: 'failed',
+      reportedFindingCount: 2,
+      highestReportedSeverity: 'critical',
+      finishedAt: new Date('2026-11-18T10:00:00Z'),
+    }),
+    tooltip: 'Finished 2 hours ago\nHighest severity: critical',
+  },
+])(
+  'the status of $name has the time of the review as its tooltip',
+  async ({latestReview, tooltip}) => {
+    await renderList([item({latestReview})])
+
+    expect(screen.getByTitle(/^(Started|Finished) /)).toHaveAttribute('title', tooltip)
+  },
+)
+
+test('the status of a review with a start time that is not a time has no tooltip', async () => {
+  await renderList([item({latestReview: review({startedAt: new Date(Number.NaN)})})])
+
+  expect(screen.getByText('Review passed')).not.toHaveAttribute('title')
 })
 
 test('the skeleton rows are hidden from screen readers', async () => {

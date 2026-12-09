@@ -134,75 +134,75 @@ url = "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-windows-x
 url_api = "https://api.github.com/repos/oven-sh/bun/releases/assets/766783865"
 
 [[tools.depot]]
-version = "2.103.37"
+version = "2.103.41"
 backend = "github:depot/cli"
 specifiers = ["latest"]
 
 [tools.depot."platforms.linux-arm64"]
-checksum = "sha256:db8f07256dead94713b6837bbfb14fa40f37145cb02f08674570ee86cf698397"
+checksum = "sha256:445fba718c40bef12ca9a05c7bc14e91f4186577b2ab65046339ac6cae0e6403"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352452"
+url = "https://github.com/depot/cli/releases/download/v2.103.41/depot_2.103.41_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/851298750"
 
 [tools.depot."platforms.linux-arm64-musl"]
-checksum = "sha256:db8f07256dead94713b6837bbfb14fa40f37145cb02f08674570ee86cf698397"
+checksum = "sha256:445fba718c40bef12ca9a05c7bc14e91f4186577b2ab65046339ac6cae0e6403"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352452"
+url = "https://github.com/depot/cli/releases/download/v2.103.41/depot_2.103.41_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/851298750"
 
 [tools.depot."platforms.linux-x64"]
-checksum = "sha256:60ad4cc174b15459dec7a54d21fb57e1b5111d9cb9d373db6a19bf6395369ba1"
+checksum = "sha256:91bea4490f11931505868078858eb4d042c950bdd3a26bd508e58197e0170722"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352462"
+url = "https://github.com/depot/cli/releases/download/v2.103.41/depot_2.103.41_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/851298743"
 
 [tools.depot."platforms.linux-x64-baseline"]
-checksum = "sha256:60ad4cc174b15459dec7a54d21fb57e1b5111d9cb9d373db6a19bf6395369ba1"
+checksum = "sha256:91bea4490f11931505868078858eb4d042c950bdd3a26bd508e58197e0170722"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352462"
+url = "https://github.com/depot/cli/releases/download/v2.103.41/depot_2.103.41_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/851298743"
 
 [tools.depot."platforms.linux-x64-musl"]
-checksum = "sha256:60ad4cc174b15459dec7a54d21fb57e1b5111d9cb9d373db6a19bf6395369ba1"
+checksum = "sha256:91bea4490f11931505868078858eb4d042c950bdd3a26bd508e58197e0170722"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352462"
+url = "https://github.com/depot/cli/releases/download/v2.103.41/depot_2.103.41_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/851298743"
 
 [tools.depot."platforms.linux-x64-musl-baseline"]
-checksum = "sha256:60ad4cc174b15459dec7a54d21fb57e1b5111d9cb9d373db6a19bf6395369ba1"
+checksum = "sha256:91bea4490f11931505868078858eb4d042c950bdd3a26bd508e58197e0170722"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352462"
+url = "https://github.com/depot/cli/releases/download/v2.103.41/depot_2.103.41_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/851298743"
 
 [tools.depot."platforms.macos-arm64"]
-checksum = "sha256:bcc544dbaf4f55abe169a5c65f3cb2335a7ebe2bbeae4f7c2d2bfd11db3ecb87"
+checksum = "sha256:3fab227284d6dd07b5d123756b4b7c571dbc2fef7a0a3962ca6d71b3ba4a92aa"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352451"
+url = "https://github.com/depot/cli/releases/download/v2.103.41/depot_2.103.41_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/851298748"
 
 [tools.depot."platforms.macos-x64"]
-checksum = "sha256:b168167e66985291a9ac6b6380356964cd3303311cdbdca138a8568f2044cade"
+checksum = "sha256:6fec6fc1fef5e3f8d5be7447b5bf568b564c447869d5763209fc67e9ad2831b4"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_darwin_amd64.tar.gz"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352463"
+url = "https://github.com/depot/cli/releases/download/v2.103.41/depot_2.103.41_darwin_amd64.tar.gz"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/851298744"
 
 [tools.depot."platforms.macos-x64-baseline"]
-checksum = "sha256:b168167e66985291a9ac6b6380356964cd3303311cdbdca138a8568f2044cade"
+checksum = "sha256:6fec6fc1fef5e3f8d5be7447b5bf568b564c447869d5763209fc67e9ad2831b4"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_darwin_amd64.tar.gz"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352463"
+url = "https://github.com/depot/cli/releases/download/v2.103.41/depot_2.103.41_darwin_amd64.tar.gz"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/851298744"
 
 [tools.depot."platforms.windows-x64"]
-checksum = "sha256:a128107abfbbb01a6b11af1fea46f5c9b2656a25573475cb7fd77408555e3785"
+checksum = "sha256:2847cd8c9f21bc53056d7995b489c0ac215ff2ad1ec0adbdcc9f589d72689ebd"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_windows_amd64.zip"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352461"
+url = "https://github.com/depot/cli/releases/download/v2.103.41/depot_2.103.41_windows_amd64.zip"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/851298735"
 
 [tools.depot."platforms.windows-x64-baseline"]
-checksum = "sha256:a128107abfbbb01a6b11af1fea46f5c9b2656a25573475cb7fd77408555e3785"
+checksum = "sha256:2847cd8c9f21bc53056d7995b489c0ac215ff2ad1ec0adbdcc9f589d72689ebd"
 checksum_source = "mise-versions"
-url = "https://github.com/depot/cli/releases/download/v2.103.37/depot_2.103.37_windows_amd64.zip"
-url_api = "https://api.github.com/repos/depot/cli/releases/assets/828352461"
+url = "https://github.com/depot/cli/releases/download/v2.103.41/depot_2.103.41_windows_amd64.zip"
+url_api = "https://api.github.com/repos/depot/cli/releases/assets/851298735"
 
 [[tools.ghalint]]
 version = "1.6.0"
@@ -276,56 +276,55 @@ url_api = "https://api.github.com/repos/suzuki-shunsuke/ghalint/releases/assets/
 provenance = "cosign"
 
 [[tools.node]]
-version = "26.14.0"
+version = "26.15.0"
 backend = "core:node"
 specifiers = ["26"]
 
 [tools.node."platforms.linux-arm64"]
-checksum = "sha256:206121672327663b8b41d73a3a72bd412f4e5d336aad55cbdb3abe4af06787c7"
-url = "https://nodejs.org/dist/v26.14.0/node-v26.14.0-linux-arm64.tar.gz"
+checksum = "sha256:7fee839b2ac4e5f1ed4cf56c2e484b317e9ca8e06b7829fa10ba465a98251e67"
+url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-arm64.tar.gz"
 
 [tools.node."platforms.linux-arm64-musl"]
-checksum = "sha256:1e922b2dfe8f04a58e8af7c1f77caf0e346a5095a9f84a928c8a10cbfcb91c0e"
-url = "https://nodejs.org/dist/v26.14.0/node-v26.14.0.tar.gz"
-install = "source"
+checksum = "sha256:0627d69272f0f6a5e039ab6181886a58fb61c2a4f01f7988c04393551133008c"
+url = "https://unofficial-builds.nodejs.org/download/release/v26.15.0/node-v26.15.0-linux-arm64-musl.tar.gz"
 
 [tools.node."platforms.linux-x64"]
-checksum = "sha256:a7fa9204c3f21869de0e3e6658ad8fbd119ade99de373d5791c3b72a7f34341c"
-url = "https://nodejs.org/dist/v26.14.0/node-v26.14.0-linux-x64.tar.gz"
+checksum = "sha256:a531f5c08156828506cb0db029ef0ed4c4411482a2961763bcb1408ff2dbc0c0"
+url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64.tar.gz"
 
 [tools.node."platforms.linux-x64-baseline"]
-checksum = "sha256:a7fa9204c3f21869de0e3e6658ad8fbd119ade99de373d5791c3b72a7f34341c"
-url = "https://nodejs.org/dist/v26.14.0/node-v26.14.0-linux-x64.tar.gz"
+checksum = "sha256:a531f5c08156828506cb0db029ef0ed4c4411482a2961763bcb1408ff2dbc0c0"
+url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64.tar.gz"
 
 [tools.node."platforms.linux-x64-musl"]
-checksum = "sha256:1e922b2dfe8f04a58e8af7c1f77caf0e346a5095a9f84a928c8a10cbfcb91c0e"
-url = "https://nodejs.org/dist/v26.14.0/node-v26.14.0.tar.gz"
+checksum = "sha256:8f9969be7f77b5814ac1981cd1f1c1b5bb1dce45f48f9d7632670f41611c648c"
+url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0.tar.gz"
 install = "source"
 
 [tools.node."platforms.linux-x64-musl-baseline"]
-checksum = "sha256:1e922b2dfe8f04a58e8af7c1f77caf0e346a5095a9f84a928c8a10cbfcb91c0e"
-url = "https://nodejs.org/dist/v26.14.0/node-v26.14.0.tar.gz"
+checksum = "sha256:8f9969be7f77b5814ac1981cd1f1c1b5bb1dce45f48f9d7632670f41611c648c"
+url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0.tar.gz"
 install = "source"
 
 [tools.node."platforms.macos-arm64"]
-checksum = "sha256:1c65aaa7d4f1a86e3448f09c536ea45f6e23e2ef472390eee080e9a8deb9a1fe"
-url = "https://nodejs.org/dist/v26.14.0/node-v26.14.0-darwin-arm64.tar.gz"
+checksum = "sha256:6de622de10ad1bd66a25d6d5d9cef09aafc9b9985a79e83dfa0d52f0c93be406"
+url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-darwin-arm64.tar.gz"
 
 [tools.node."platforms.macos-x64"]
-checksum = "sha256:beb83702da2b17cef03a9b714ece776ccdc4cc424c21d6403e4f5d12d9a74ce8"
-url = "https://nodejs.org/dist/v26.14.0/node-v26.14.0-darwin-x64.tar.gz"
+checksum = "sha256:4cb7bb2d4757f21159359588d340a77df31c6055af4948e0891de910474f7f06"
+url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-darwin-x64.tar.gz"
 
 [tools.node."platforms.macos-x64-baseline"]
-checksum = "sha256:beb83702da2b17cef03a9b714ece776ccdc4cc424c21d6403e4f5d12d9a74ce8"
-url = "https://nodejs.org/dist/v26.14.0/node-v26.14.0-darwin-x64.tar.gz"
+checksum = "sha256:4cb7bb2d4757f21159359588d340a77df31c6055af4948e0891de910474f7f06"
+url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-darwin-x64.tar.gz"
 
 [tools.node."platforms.windows-x64"]
-checksum = "sha256:3a86e25cddbf8d669289f91130c59ba6b0d4a0f4726a5a1d85f26ea50806920c"
-url = "https://nodejs.org/dist/v26.14.0/node-v26.14.0-win-x64.zip"
+checksum = "sha256:879421a4c4fc4c77a55c8e12ac1e1dadb3c4d4a52292d89d86a853468ba97f53"
+url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-win-x64.zip"
 
 [tools.node."platforms.windows-x64-baseline"]
-checksum = "sha256:3a86e25cddbf8d669289f91130c59ba6b0d4a0f4726a5a1d85f26ea50806920c"
-url = "https://nodejs.org/dist/v26.14.0/node-v26.14.0-win-x64.zip"
+checksum = "sha256:879421a4c4fc4c77a55c8e12ac1e1dadb3c4d4a52292d89d86a853468ba97f53"
+url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-win-x64.zip"
 
 [[tools.pinact]]
 version = "5.0.2"
@@ -409,73 +408,73 @@ profile = "minimal"
 targets = "wasm32-unknown-unknown"
 
 [[tools.worktrunk]]
-version = "0.83.0"
+version = "0.84.0"
 backend = "packslip:github.com/max-sixty/worktrunk"
 specifiers = ["latest"]
 
 [tools.worktrunk."platforms.linux-arm64"]
-checksum = "sha256:92c68827a18b037c608b7728bcf7ce1d594771ac814bec7412a35129f276d4ae"
-url = "https://github.com/max-sixty/worktrunk/releases/download/v0.83.0/worktrunk-aarch64-unknown-linux-musl.tar.xz"
+checksum = "sha256:a6435cc395fe5ac246dbf99285c7dae954f0c267cb2d8b9b3407ca882388498a"
+url = "https://github.com/max-sixty/worktrunk/releases/download/v0.84.0/worktrunk-aarch64-unknown-linux-musl.tar.xz"
 signer = "sigstore-oidc:https://github.com/max-sixty/worktrunk/.github/workflows/release.yaml"
 repository_ids = { repository = "1078528927" }
 
 [tools.worktrunk."platforms.linux-arm64-musl"]
-checksum = "sha256:92c68827a18b037c608b7728bcf7ce1d594771ac814bec7412a35129f276d4ae"
-url = "https://github.com/max-sixty/worktrunk/releases/download/v0.83.0/worktrunk-aarch64-unknown-linux-musl.tar.xz"
+checksum = "sha256:a6435cc395fe5ac246dbf99285c7dae954f0c267cb2d8b9b3407ca882388498a"
+url = "https://github.com/max-sixty/worktrunk/releases/download/v0.84.0/worktrunk-aarch64-unknown-linux-musl.tar.xz"
 signer = "sigstore-oidc:https://github.com/max-sixty/worktrunk/.github/workflows/release.yaml"
 repository_ids = { repository = "1078528927" }
 
 [tools.worktrunk."platforms.linux-x64"]
-checksum = "sha256:e0dd5e5eb365890ddc7b255183c227e441fbb7da04cab5b72e54fa80fd21818b"
-url = "https://github.com/max-sixty/worktrunk/releases/download/v0.83.0/worktrunk-x86_64-unknown-linux-musl.tar.xz"
+checksum = "sha256:6a6b2fe1fc630f94402b931b7120c8feecd6d10761c6f36b3aa913c041c61fd5"
+url = "https://github.com/max-sixty/worktrunk/releases/download/v0.84.0/worktrunk-x86_64-unknown-linux-musl.tar.xz"
 signer = "sigstore-oidc:https://github.com/max-sixty/worktrunk/.github/workflows/release.yaml"
 repository_ids = { repository = "1078528927" }
 
 [tools.worktrunk."platforms.linux-x64-baseline"]
-checksum = "sha256:e0dd5e5eb365890ddc7b255183c227e441fbb7da04cab5b72e54fa80fd21818b"
-url = "https://github.com/max-sixty/worktrunk/releases/download/v0.83.0/worktrunk-x86_64-unknown-linux-musl.tar.xz"
+checksum = "sha256:6a6b2fe1fc630f94402b931b7120c8feecd6d10761c6f36b3aa913c041c61fd5"
+url = "https://github.com/max-sixty/worktrunk/releases/download/v0.84.0/worktrunk-x86_64-unknown-linux-musl.tar.xz"
 signer = "sigstore-oidc:https://github.com/max-sixty/worktrunk/.github/workflows/release.yaml"
 repository_ids = { repository = "1078528927" }
 
 [tools.worktrunk."platforms.linux-x64-musl"]
-checksum = "sha256:e0dd5e5eb365890ddc7b255183c227e441fbb7da04cab5b72e54fa80fd21818b"
-url = "https://github.com/max-sixty/worktrunk/releases/download/v0.83.0/worktrunk-x86_64-unknown-linux-musl.tar.xz"
+checksum = "sha256:6a6b2fe1fc630f94402b931b7120c8feecd6d10761c6f36b3aa913c041c61fd5"
+url = "https://github.com/max-sixty/worktrunk/releases/download/v0.84.0/worktrunk-x86_64-unknown-linux-musl.tar.xz"
 signer = "sigstore-oidc:https://github.com/max-sixty/worktrunk/.github/workflows/release.yaml"
 repository_ids = { repository = "1078528927" }
 
 [tools.worktrunk."platforms.linux-x64-musl-baseline"]
-checksum = "sha256:e0dd5e5eb365890ddc7b255183c227e441fbb7da04cab5b72e54fa80fd21818b"
-url = "https://github.com/max-sixty/worktrunk/releases/download/v0.83.0/worktrunk-x86_64-unknown-linux-musl.tar.xz"
+checksum = "sha256:6a6b2fe1fc630f94402b931b7120c8feecd6d10761c6f36b3aa913c041c61fd5"
+url = "https://github.com/max-sixty/worktrunk/releases/download/v0.84.0/worktrunk-x86_64-unknown-linux-musl.tar.xz"
 signer = "sigstore-oidc:https://github.com/max-sixty/worktrunk/.github/workflows/release.yaml"
 repository_ids = { repository = "1078528927" }
 
 [tools.worktrunk."platforms.macos-arm64"]
-checksum = "sha256:5e489089672b553b6277595875ef3479df011755153021c84def90eddaeef7b8"
-url = "https://github.com/max-sixty/worktrunk/releases/download/v0.83.0/worktrunk-aarch64-apple-darwin.tar.xz"
+checksum = "sha256:ab996216f12c57803a791cdd94b19b46bc3110c9ae09149512be82bac9f8bed6"
+url = "https://github.com/max-sixty/worktrunk/releases/download/v0.84.0/worktrunk-aarch64-apple-darwin.tar.xz"
 signer = "sigstore-oidc:https://github.com/max-sixty/worktrunk/.github/workflows/release.yaml"
 repository_ids = { repository = "1078528927" }
 
 [tools.worktrunk."platforms.macos-x64"]
-checksum = "sha256:9e7f92a037b7dc8cb216a0f323ece11d7ee813572a7762d62fb36c88f33ba917"
-url = "https://github.com/max-sixty/worktrunk/releases/download/v0.83.0/worktrunk-x86_64-apple-darwin.tar.xz"
+checksum = "sha256:bf025e6f29efed1186825829f78c02fb7745d88dca6368886fb503ded7b9110d"
+url = "https://github.com/max-sixty/worktrunk/releases/download/v0.84.0/worktrunk-x86_64-apple-darwin.tar.xz"
 signer = "sigstore-oidc:https://github.com/max-sixty/worktrunk/.github/workflows/release.yaml"
 repository_ids = { repository = "1078528927" }
 
 [tools.worktrunk."platforms.macos-x64-baseline"]
-checksum = "sha256:9e7f92a037b7dc8cb216a0f323ece11d7ee813572a7762d62fb36c88f33ba917"
-url = "https://github.com/max-sixty/worktrunk/releases/download/v0.83.0/worktrunk-x86_64-apple-darwin.tar.xz"
+checksum = "sha256:bf025e6f29efed1186825829f78c02fb7745d88dca6368886fb503ded7b9110d"
+url = "https://github.com/max-sixty/worktrunk/releases/download/v0.84.0/worktrunk-x86_64-apple-darwin.tar.xz"
 signer = "sigstore-oidc:https://github.com/max-sixty/worktrunk/.github/workflows/release.yaml"
 repository_ids = { repository = "1078528927" }
 
 [tools.worktrunk."platforms.windows-x64"]
-checksum = "sha256:db4f76d81db05ac076566511948a5c8fa792910a7dcb15a1ac23a5409298fae8"
-url = "https://github.com/max-sixty/worktrunk/releases/download/v0.83.0/worktrunk-x86_64-pc-windows-msvc.zip"
+checksum = "sha256:cd4023c54c87bc06e694f2f487f29266239c5b2209a7e821196413e8ac58b2f9"
+url = "https://github.com/max-sixty/worktrunk/releases/download/v0.84.0/worktrunk-x86_64-pc-windows-msvc.zip"
 signer = "sigstore-oidc:https://github.com/max-sixty/worktrunk/.github/workflows/release.yaml"
 repository_ids = { repository = "1078528927" }
 
 [tools.worktrunk."platforms.windows-x64-baseline"]
-checksum = "sha256:db4f76d81db05ac076566511948a5c8fa792910a7dcb15a1ac23a5409298fae8"
-url = "https://github.com/max-sixty/worktrunk/releases/download/v0.83.0/worktrunk-x86_64-pc-windows-msvc.zip"
+checksum = "sha256:cd4023c54c87bc06e694f2f487f29266239c5b2209a7e821196413e8ac58b2f9"
+url = "https://github.com/max-sixty/worktrunk/releases/download/v0.84.0/worktrunk-x86_64-pc-windows-msvc.zip"
 signer = "sigstore-oidc:https://github.com/max-sixty/worktrunk/.github/workflows/release.yaml"
 repository_ids = { repository = "1078528927" }
 

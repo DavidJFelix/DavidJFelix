@@ -1,7 +1,8 @@
+import {createPullRequestKey} from '@/diffs/lib/github-pull-requests'
 import {type CheckRunOutcome, checkRunLogic} from '../state/check-run-store'
 import type {ReviewEngine, ReviewEngineName} from './ask-model'
 import type {ChunkReviewStore} from './chunk-review-store'
-import {decideOutcome, isAtLeast, REPORT_SEVERITY} from './findings'
+import {bySeverity, decideOutcome, type Finding, isAtLeast, REPORT_SEVERITY} from './findings'
 import {
   type GitHubRequest,
   getPullRequest,
@@ -30,6 +31,7 @@ import {
   reviewChunks,
   summarizeChunkReviews,
 } from './review-pull-request'
+import type {ReviewRunStore} from './review-run-store'
 import {REVIEWERS} from './reviewers'
 import {OVER_LIMIT_REASON, selectReviewFiles} from './select-review-files'
 import {formatRunSection, updateSummaryComment} from './summary-comment'
@@ -75,6 +77,7 @@ export interface RunReviewParams extends ReviewRunParams {
   chat: Chat
   store: ChunkReviewStore
   summaryCommentLock: SummaryCommentLock
+  reviewRunStore: ReviewRunStore
   model: string
   // From the REVIEW_ENGINE setting.
   engine: ReviewEngineName
@@ -98,6 +101,7 @@ export async function runReview({
   chat,
   store,
   summaryCommentLock,
+  reviewRunStore,
   model,
   engine,
   reviewAgent,
@@ -124,6 +128,19 @@ export async function runReview({
     }).catch(() => null)
   const logError = (fields: WideEventFields, error: unknown) =>
     logRun('error', {...fields, error: String(error)})
+  // The stored run is only a record. A failed write must not change the review,
+  // so the last attempt only warns. The write is in a step, so a restart does
+  // not write it again with another time.
+  const storeRun = (stepName: string, write: () => Promise<void>) =>
+    step(stepName, async ({isLastAttempt}) => {
+      await write().catch((error: unknown) => {
+        if (!isLastAttempt) {
+          throw error
+        }
+        console.warn('Could not store the review run', {...runFields, error: String(error)})
+      })
+      return null
+    }).catch(() => null)
   const started = await step('start', async () => {
     if (label !== undefined) {
       // The label only asks for a review. A failed removal does not stop it.
@@ -148,6 +165,26 @@ export async function runReview({
   }
   const {headSha, checkRunId} = started
   const startedFields = {headSha, checkRunId}
+  await storeRun('store run start', () =>
+    reviewRunStore.start({
+      runId,
+      pullRequestKey: createPullRequestKey({owner, repo: name, number: pullNumber}),
+      headSha,
+      checkRunId,
+      startedAt: new Date(),
+    }),
+  )
+  // Call it after the check run is complete. Give it the same outcome.
+  const finishRun = (status: CheckRunOutcome, reported: readonly Finding[] = []) =>
+    storeRun('store run finish', () =>
+      reviewRunStore.finish({
+        runId,
+        status,
+        reportedFindingCount: reported.length,
+        highestReportedSeverity: reported.toSorted(bySeverity).at(0)?.severity,
+        finishedAt: new Date(),
+      }),
+    )
   const isCurrentHead = async () => (await openHeadSha()) === headSha
   const complete = (outcome: CheckRunOutcome, output: CheckRunOutput) => {
     const checkRun = checkRunLogic.createStore({status: 'in-progress'})
@@ -239,6 +276,7 @@ export async function runReview({
     const completed = batchOutcomes.filter((outcomes) => outcomes !== null)
     if (completed.length < batches.length) {
       await step('complete check run', () => complete('superseded', SUPERSEDED_OUTPUT))
+      await finishRun('superseded')
       await logRun('superseded', startedFields)
       return
     }
@@ -250,6 +288,19 @@ export async function runReview({
     const posted = await step('post findings', async () =>
       (await isCurrentHead()) ? postReview({...pull, headSha, findings: outcome.reported}) : null,
     )
+    // Resolved threads can clear a check that failed only on findings in
+    // threads. The findings can all be in threads that a maintainer resolved
+    // before this run, and a thread can be resolved during the run.
+    const resolvable =
+      outcome.failed &&
+      review.failures.length === 0 &&
+      selection.lineTooLongCount === 0 &&
+      posted?.inline === true
+    const reviewedOutcome: CheckRunOutcome = resolvable
+      ? 'failed-resolvable'
+      : outcome.failed
+        ? 'failed'
+        : 'passed'
     await step('complete check run', async () => {
       if (posted === null) {
         return complete('superseded', SUPERSEDED_OUTPUT)
@@ -261,18 +312,7 @@ export async function runReview({
         lineTooLongCount: selection.lineTooLongCount,
         postedCount: posted.count,
       })
-      // Resolved threads can clear a check that failed only on findings in
-      // threads. The findings can all be in threads that a maintainer resolved
-      // before this run, and a thread can be resolved during the run.
-      const resolvable =
-        outcome.failed &&
-        review.failures.length === 0 &&
-        selection.lineTooLongCount === 0 &&
-        posted.inline
-      await complete(
-        resolvable ? 'failed-resolvable' : outcome.failed ? 'failed' : 'passed',
-        output,
-      )
+      await complete(reviewedOutcome, output)
       // A failed sync must not run the step again: a new attempt would fail
       // the check run again, also after a click on the dismiss button.
       if (resolvable) {
@@ -284,7 +324,10 @@ export async function runReview({
         })
       }
     })
-    if (posted !== null) {
+    if (posted === null) {
+      await finishRun('superseded')
+    } else {
+      await finishRun(reviewedOutcome, outcome.reported)
       // A failed comment must not fail the review, so the last attempt only warns.
       await step('update summary comment', async ({isLastAttempt}) => {
         const write = async () => {
@@ -351,6 +394,7 @@ export async function runReview({
         summary: neutralizeMarkdown(String(error).slice(0, 1000)),
       }),
     )
+    await finishRun('failed')
     throw error
   } finally {
     await probe

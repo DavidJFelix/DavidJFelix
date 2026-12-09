@@ -1,9 +1,9 @@
-### feat(advent-of-code): Claude Opus 5.5 solves 2026 day 1 part one
+### feat(advent-of-code): Claude Opus 5.5 solves 2026 day 1
 
-Claude Opus 5.5, at extra high effort, wrote a solution to 2026 day 1 part one in
+Claude Opus 5.5, at extra high effort, wrote a solution to both parts of 2026 day 1 in
 `workspaces/advent-of-code/2026/rust/day1/claude-opus-5-5/solution`. It worked from the puzzle text
 and the lint rules, not from the other solutions for the day. The program uses only the standard
-library, and the tests use `test-case`. The program sorts the IDs, counts each run of equal IDs, and
-multiplies the three most common IDs with a checked multiplication. If the third and fourth most
-common IDs occur equally often, the program returns an error and does not guess. The example
-gives 186276.
+library, and the tests use `test-case`. The program counts each ID, then multiplies the three most
+common IDs (part one) or the three least common IDs (part two). If the IDs in third and fourth place
+occur equally often, that part returns an error and does not guess. The example gives 186276
+and 193050.

@@ -1,4 +1,10 @@
 import {expect, test, vi} from 'vitest'
+import {
+  createMemoryReviewRunStore,
+  type FinishReviewRunParams,
+  type ReviewRun,
+  type ReviewRunStore,
+} from '@/reviews/lib/review-run-store'
 
 import {handleInboxListRequest} from './inbox-list'
 
@@ -72,10 +78,19 @@ const searchCount = (fetchImpl: ReturnType<typeof stubGitHubFetch>): number =>
   fetchImpl.mock.calls.filter(([input]) => new URL(inputHref(input)).pathname === '/search/issues')
     .length
 
-const requestInbox = (fetchImpl: FetchLike, cookie = SESSION_COOKIE): Promise<Response> =>
+interface RequestInboxOptions {
+  cookie?: string
+  reviewRunStore?: ReviewRunStore
+}
+
+const requestInbox = (
+  fetchImpl: FetchLike,
+  {cookie = SESSION_COOKIE, reviewRunStore}: RequestInboxOptions = {},
+): Promise<Response> =>
   handleInboxListRequest(new Request(INBOX_URL, {headers: {cookie}}), {
     credentials: {clientId: 'client-id', clientSecret: 'client-secret'},
     fetch: fetchImpl,
+    reviewRunStore,
   })
 
 // The body as JSON gives it: the dates of the items are ISO 8601 strings.
@@ -84,8 +99,11 @@ interface InboxListJson {
   isTruncated: boolean
 }
 
-const readInbox = async (stub: GitHubStub): Promise<InboxListJson> => {
-  const response = await requestInbox(stubGitHubFetch(stub))
+const readInbox = async (
+  stub: GitHubStub,
+  options: RequestInboxOptions = {},
+): Promise<InboxListJson> => {
+  const response = await requestInbox(stubGitHubFetch(stub), options)
   expect(response.status).toBe(200)
   const body: InboxListJson = await response.json()
   return body
@@ -145,6 +163,229 @@ test('the newest update comes first and a pull request with no update time comes
   })
 
   expect(items.map((item) => item.number)).toEqual([3, 2, 1])
+})
+
+interface StoredRun {
+  pullRequestKey: string
+  startedAt: Date
+  result?: Omit<FinishReviewRunParams, 'runId'>
+}
+
+const createStoreWithRuns = async (runs: readonly StoredRun[]): Promise<ReviewRunStore> => {
+  const store = createMemoryReviewRunStore()
+  await Promise.all(
+    runs.map(async ({pullRequestKey, startedAt, result}, index) => {
+      const runId = `run-${index}`
+      await store.start({runId, pullRequestKey, headSha: 'head-sha', checkRunId: index, startedAt})
+      if (result !== undefined) {
+        await store.finish({runId, ...result})
+      }
+    }),
+  )
+  return store
+}
+
+const MINUTE_MS = 60 * 1000
+
+const minutesAgo = (minutes: number): Date => new Date(Date.now() - minutes * MINUTE_MS)
+
+test('a pull request with a stored run gets its latest review, and one with no run gets none', async () => {
+  const reviewRunStore = await createStoreWithRuns([
+    {
+      pullRequestKey: 'test-user/widgets#1',
+      startedAt: new Date('2026-12-08T10:00:00Z'),
+      result: {
+        status: 'passed',
+        reportedFindingCount: 0,
+        finishedAt: new Date('2026-12-08T10:04:00Z'),
+      },
+    },
+    {
+      pullRequestKey: 'test-user/widgets#1',
+      startedAt: new Date('2026-12-09T10:00:00Z'),
+      result: {
+        status: 'failed-resolvable',
+        reportedFindingCount: 3,
+        highestReportedSeverity: 'high',
+        finishedAt: new Date('2026-12-09T10:05:00Z'),
+      },
+    },
+  ])
+  const {items} = await readInbox(
+    {
+      searches: {
+        'user:@me': searchPage(
+          searchItem({number: 1, updated_at: '2026-11-18T10:00:00Z'}),
+          searchItem({number: 2, updated_at: '2026-11-17T10:00:00Z'}),
+        ),
+      },
+    },
+    {reviewRunStore},
+  )
+
+  expect(items.map((item) => item.number)).toEqual([1, 2])
+  expect(items[0]?.latestReview).toStrictEqual({
+    status: 'failed-resolvable',
+    reportedFindingCount: 3,
+    highestReportedSeverity: 'high',
+    startedAt: '2026-12-09T10:00:00.000Z',
+    finishedAt: '2026-12-09T10:05:00.000Z',
+  })
+  expect(items[1]).not.toHaveProperty('latestReview')
+})
+
+test('a review that runs for more than an hour is left out, and a review that runs for a minute is kept', async () => {
+  const freshStartedAt = minutesAgo(1)
+  const reviewRunStore = await createStoreWithRuns([
+    {pullRequestKey: 'test-user/widgets#1', startedAt: minutesAgo(61)},
+    {pullRequestKey: 'test-user/widgets#2', startedAt: freshStartedAt},
+  ])
+  const {items} = await readInbox(
+    {
+      searches: {
+        'user:@me': searchPage(
+          searchItem({number: 1, updated_at: '2026-11-18T10:00:00Z'}),
+          searchItem({number: 2, updated_at: '2026-11-17T10:00:00Z'}),
+        ),
+      },
+    },
+    {reviewRunStore},
+  )
+
+  expect(items[0]).not.toHaveProperty('latestReview')
+  expect(items[1]?.latestReview).toStrictEqual({
+    status: 'in-progress',
+    reportedFindingCount: 0,
+    startedAt: freshStartedAt.toISOString(),
+  })
+})
+
+test('a run with a status that the inbox does not show gives no review', async () => {
+  const supersededRun: ReviewRun = {
+    runId: 'run-1',
+    pullRequestKey: 'test-user/widgets#1',
+    headSha: 'head-sha',
+    checkRunId: 1,
+    status: 'superseded',
+    reportedFindingCount: 0,
+    startedAt: new Date('2026-12-09T10:00:00Z'),
+    finishedAt: new Date('2026-12-09T10:01:00Z'),
+  }
+  const reviewRunStore: ReviewRunStore = {
+    ...createMemoryReviewRunStore(),
+    listLatest: async () => new Map([[supersededRun.pullRequestKey, supersededRun]]),
+  }
+
+  const {items} = await readInbox(
+    {searches: {'user:@me': searchPage(searchItem())}},
+    {reviewRunStore},
+  )
+
+  expect(items).toHaveLength(1)
+  expect(items[0]).not.toHaveProperty('latestReview')
+})
+
+test('the inbox answers with its items and no reviews when the review runs cannot be read', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const reviewRunStore: ReviewRunStore = {
+    ...createMemoryReviewRunStore(),
+    listLatest: () => Promise.reject(new Error('D1 is down')),
+  }
+
+  const {items} = await readInbox(
+    {searches: {'user:@me': searchPage(searchItem())}},
+    {reviewRunStore},
+  )
+
+  expect(items.map((item) => item.number)).toEqual([1])
+  expect(items[0]).not.toHaveProperty('latestReview')
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('Review run store failed'), {
+    error: 'Error: D1 is down',
+  })
+})
+
+test('with no review run store the items have no review', async () => {
+  const {items} = await readInbox({searches: {'user:@me': searchPage(searchItem())}})
+
+  expect(items).toHaveLength(1)
+  expect(items[0]).not.toHaveProperty('latestReview')
+})
+
+test('the inbox reads and gives the runs of the pull requests of the visitor only', async () => {
+  const reviewRunStore = await createStoreWithRuns([
+    {
+      pullRequestKey: 'test-user/widgets#1',
+      startedAt: new Date('2026-12-09T10:00:00Z'),
+      result: {
+        status: 'passed',
+        reportedFindingCount: 0,
+        finishedAt: new Date('2026-12-09T10:01:00Z'),
+      },
+    },
+    // The same number in a repository that the visitor cannot see.
+    {
+      pullRequestKey: 'private-org/secrets#1',
+      startedAt: new Date('2026-12-09T11:00:00Z'),
+      result: {
+        status: 'failed',
+        reportedFindingCount: 7,
+        highestReportedSeverity: 'critical',
+        finishedAt: new Date('2026-12-09T11:07:00Z'),
+      },
+    },
+    // A pull request of the same repository that no search gave.
+    {
+      pullRequestKey: 'test-user/widgets#2',
+      startedAt: new Date('2026-12-09T12:00:00Z'),
+      result: {
+        status: 'failed',
+        reportedFindingCount: 9,
+        finishedAt: new Date('2026-12-09T12:09:00Z'),
+      },
+    },
+  ])
+  const listLatest = vi.spyOn(reviewRunStore, 'listLatest')
+
+  const body = await readInbox(
+    {searches: {'review-requested:@me': searchPage(searchItem())}},
+    {reviewRunStore},
+  )
+
+  expect(listLatest.mock.calls).toEqual([[['test-user/widgets#1']]])
+  expect(body.items.map((item) => item.latestReview)).toStrictEqual([
+    {
+      status: 'passed',
+      reportedFindingCount: 0,
+      startedAt: '2026-12-09T10:00:00.000Z',
+      finishedAt: '2026-12-09T10:01:00.000Z',
+    },
+  ])
+  const bodyText = JSON.stringify(body)
+  for (const leakedText of ['secrets', 'critical', '2026-12-09T11', '2026-12-09T12']) {
+    expect(bodyText).not.toContain(leakedText)
+  }
+})
+
+test('a different letter case in the owner and the repository does not lose the review', async () => {
+  const reviewRunStore = await createStoreWithRuns([
+    {pullRequestKey: 'test-user/widgets#1', startedAt: minutesAgo(1)},
+  ])
+  const {items} = await readInbox(
+    {
+      searches: {
+        'review-requested:@me': searchPage(
+          searchItem({repository_url: 'https://api.github.com/repos/Test-User/Widgets'}),
+        ),
+      },
+    },
+    {reviewRunStore},
+  )
+
+  expect(items[0]).toMatchObject({
+    owner: 'Test-User',
+    repo: 'Widgets',
+    latestReview: {status: 'in-progress'},
+  })
 })
 
 test.each<{name: string; stub: GitHubStub; isTruncated: boolean}>([
@@ -222,7 +463,7 @@ test.each<{stub: GitHubStub; status: number}>([
 ])('the $status answer is not cached and carries the refreshed session', async (row) => {
   const fetchImpl = stubGitHubFetch(row.stub)
 
-  const response = await requestInbox(fetchImpl, EXPIRED_SESSION_COOKIE)
+  const response = await requestInbox(fetchImpl, {cookie: EXPIRED_SESSION_COOKIE})
 
   expect(response.status).toBe(row.status)
   expect(response.headers.get('Cache-Control')).toBe('no-store')

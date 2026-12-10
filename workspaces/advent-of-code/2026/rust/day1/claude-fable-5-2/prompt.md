@@ -138,3 +138,9 @@ still an error, but only for the part that has the tie.
 All 14 tests pass, and clippy is clean with no inline overrides. I rebased onto main to clear the
 `Cargo.lock` conflict. Like the other model folders, mine now has this conversation as `prompt.md`
 and a row in the README's subagent table. I left the README's model list and layout alone.
+
+**Claude:**
+
+The PR's automated review flagged that the README table names Fable but the model list and layout
+didn't. I added Fable to both, marked as day 1 only, since days 2 to 12 have no Fable folders. Say
+if you want those folders added too.

@@ -2,7 +2,7 @@
 
 Model: Claude Fable 5.2 (`claude-fable-5-2`) at xhigh effort, in Claude Code.
 
-<!-- The effort level: cSpell:ignore xhigh -->
+<!-- The effort level and the branch name: cSpell:ignore uodyka xhigh -->
 
 **Felix:**
 
@@ -144,3 +144,61 @@ and a row in the README's subagent table. I left the README's model list and lay
 The PR's automated review flagged that the README table names Fable but the model list and layout
 didn't. I added Fable to both, marked as day 1 only, since days 2 to 12 have no Fable folders. Say
 if you want those folders added too.
+
+**Felix:**
+
+can you provide me with instructions to run this locally
+
+**Claude:**
+
+Here's how to run it. [PR 1232](https://github.com/DavidJFelix/DavidJFelix/pull/1232) isn't merged
+yet, so step 1 gets the branch. Skip it once the PR is on `main`.
+
+1. From your clone of the repo, check out the branch:
+
+   ```sh
+   git fetch origin claude/project-thread-uodyka
+   git switch claude/project-thread-uodyka
+   ```
+
+2. Make sure your puzzle input is at `workspaces/advent-of-code/2026/inputs/day1.txt`. Git ignores
+   that folder, so it stays local.
+
+3. Run it from any directory inside the repo:
+
+   ```sh
+   cargo run -p claude-fable-5-2-aoc2026-day1
+   ```
+
+It prints one line per part:
+
+```
+part one: <product of the three most common IDs>
+part two: <product of the three least common IDs>
+```
+
+A few extras:
+
+- **Different input file:** pass a path, for example the puzzle's example. This prints 186276
+  and 193050.
+
+  ```sh
+  cargo run -p claude-fable-5-2-aoc2026-day1 -- workspaces/advent-of-code/2026/rust/day1/claude-fable-5-2/solution/fixtures/example.txt
+  ```
+
+- **Tests:** `cargo test -p claude-fable-5-2-aoc2026-day1`
+- **Toolchain:** the repo pins Rust 1.100.1 in `rust-toolchain.toml`. With rustup, cargo installs it
+  on first run, and `mise install` does the same.
+
+If a part has a tie for third place, that part prints an error instead of a number and the program
+exits with a failure code. The other part still prints its answer.
+
+**Felix:**
+
+ok looks great - can you look at my version's prompt.md and readme.md and please transcribe our
+conversation verbatim into prompt.md also ensure you rebase off of main so there are no merge
+conflicts
+
+**Claude:**
+
+On it. I'll read your day 1 prompt.md and the README, then redo ours to match and rebase.

@@ -33,6 +33,7 @@ exact model that wrote it, my own solution included.
 | 1   | Claude Haiku 5.5 (`claude-haiku-5-5`)   | xhigh  | Claude Code | [`prompt.md`](rust/day1/claude-haiku-5-5/prompt.md)  |
 | 1   | Claude Sonnet 5.5 (`claude-sonnet-5-5`) | xhigh  | Claude Code | [`prompt.md`](rust/day1/claude-sonnet-5-5/prompt.md) |
 | 1   | Claude Opus 5.5 (`claude-opus-5-5`)     | xhigh  | Claude Code | [`prompt.md`](rust/day1/claude-opus-5-5/prompt.md)   |
+| 1   | Claude Fable 5.2 (`claude-fable-5-2`)   | xhigh  | Claude Code | [`prompt.md`](rust/day1/claude-fable-5-2/prompt.md)  |
 
 ## Layout
 

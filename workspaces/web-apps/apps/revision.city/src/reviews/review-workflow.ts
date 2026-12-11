@@ -6,11 +6,12 @@ import {
 } from 'cloudflare:workers'
 import {drizzle} from 'drizzle-orm/d1'
 import {z} from 'zod'
+import {REVIEW_ENGINE_NAMES} from './lib/ask-model'
 import {createSqliteChunkReviewStore} from './lib/chunk-review-store'
 import {createGitHubRequest} from './lib/github-api'
 import {createInstallationTokenSource} from './lib/github-app-auth'
 import {createOpenRouterChat} from './lib/openrouter'
-import type {ReviewAgent} from './lib/review-agent-probe'
+import type {ReviewAgent} from './lib/review-agent'
 import {runReview} from './lib/run-review'
 import {createSqliteSummaryCommentLock} from './lib/summary-comment-lock'
 import type {ReviewRunParams} from './lib/webhook'
@@ -24,8 +25,9 @@ interface ReviewAgentNamespace {
 
 const isObject = (value: unknown) => typeof value === 'object' && value !== null
 
-// One object answers the probes of all runs, so the sessions of the probes are
-// in one database.
+// With the tool loop, one object answers the probes of all runs, so the
+// sessions of the probes are in one database. With the harness, each run has
+// its own object.
 const PROBE_AGENT_NAME = 'probe'
 
 const reviewWorkflowEnvSchema = z.object({
@@ -35,10 +37,11 @@ const reviewWorkflowEnvSchema = z.object({
   GITHUB_APP_PRIVATE_KEY: z.string().min(1),
   OPENROUTER_API_KEY: z.string().min(1),
   REVIEW_MODEL: z.string().min(1),
+  REVIEW_ENGINE: z.enum(REVIEW_ENGINE_NAMES),
 })
 
 // The retries let a step succeed after a short GitHub or OpenRouter outage. A
-// review step runs several tool loops, so it can take minutes.
+// review step asks the model several times, so it can take minutes.
 const STEP_CONFIG = {
   retries: {limit: 3, delay: '30 seconds', backoff: 'exponential'},
   timeout: '15 minutes',
@@ -67,7 +70,10 @@ export class ReviewWorkflow extends WorkflowEntrypoint<Env, ReviewRunParams> {
       store: createSqliteChunkReviewStore(db),
       summaryCommentLock: createSqliteSummaryCommentLock(db),
       model: env.REVIEW_MODEL,
-      reviewAgent: env.REVIEW_AGENT?.getByName(PROBE_AGENT_NAME),
+      engine: env.REVIEW_ENGINE,
+      reviewAgent: env.REVIEW_AGENT?.getByName(
+        env.REVIEW_ENGINE === 'harness' ? event.instanceId : PROBE_AGENT_NAME,
+      ),
     })
   }
 }

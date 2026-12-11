@@ -1,5 +1,6 @@
-import type {CompletionUsage} from './openrouter'
+import {type CompletionUsage, OpenRouterError} from './openrouter'
 import type {FileRead} from './repository-snapshot'
+import {ReviewAgentError} from './review-agent'
 import type {ReviewTools} from './review-tools'
 
 export interface AskModelParams {
@@ -30,3 +31,18 @@ interface ModelFailure {
 export type AskModelResult = ModelAnswer | ModelFailure
 
 export type AskModel = (params: AskModelParams) => Promise<AskModelResult>
+
+export const REVIEW_ENGINE_NAMES = ['tool-loop', 'harness'] as const
+
+export type ReviewEngineName = (typeof REVIEW_ENGINE_NAMES)[number]
+
+export interface ReviewEngine {
+  name: ReviewEngineName
+  askModel: AskModel
+}
+
+// An error that is not temporary, such as a bad key or a review agent that
+// gave up, happens again when the step tries again.
+export function isRetryable(error: unknown): boolean {
+  return !(error instanceof OpenRouterError || error instanceof ReviewAgentError) || error.temporary
+}

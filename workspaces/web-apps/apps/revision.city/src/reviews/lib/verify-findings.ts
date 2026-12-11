@@ -1,5 +1,5 @@
 import {z} from 'zod'
-import type {AskModel} from './ask-model'
+import {type AskModel, isRetryable} from './ask-model'
 import {
   bySeverity,
   hasLetterOrDigit,
@@ -7,7 +7,7 @@ import {
   type ModelFinding,
   REPORT_SEVERITY,
 } from './findings'
-import {addUsage, type CompletionUsage, extractJson, isRetryable, NO_USAGE} from './openrouter'
+import {addUsage, type CompletionUsage, extractJson, NO_USAGE} from './openrouter'
 import type {FileRead} from './repository-snapshot'
 import type {ReviewTools} from './review-tools'
 import {type LogWideEvent, logWideEvent} from './wide-event'

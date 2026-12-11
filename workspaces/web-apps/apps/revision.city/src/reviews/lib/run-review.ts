@@ -1,4 +1,5 @@
 import {type CheckRunOutcome, checkRunLogic} from '../state/check-run-store'
+import type {ReviewEngine, ReviewEngineName} from './ask-model'
 import type {ChunkReviewStore} from './chunk-review-store'
 import {decideOutcome, isAtLeast, REPORT_SEVERITY} from './findings'
 import {
@@ -12,7 +13,8 @@ import {createCheckRun, postReview, removeLabel, updateCheckRun} from './publish
 import {readBaseGuides} from './repository-guides'
 import {loadRepositorySnapshot} from './repository-snapshot'
 import {listResolvedFingerprints, syncCheckRunWithThreads} from './resolved-threads'
-import {probeReviewAgent, type ReviewAgent} from './review-agent-probe'
+import {createReviewAgentAsk, type ReviewAgent} from './review-agent'
+import {probeReviewAgent} from './review-agent-probe'
 import {renderFileList, renderPullRequestDescription} from './review-chunks'
 import {
   type CheckRunOutput,
@@ -74,6 +76,10 @@ export interface RunReviewParams extends ReviewRunParams {
   store: ChunkReviewStore
   summaryCommentLock: SummaryCommentLock
   model: string
+  // From the REVIEW_ENGINE setting.
+  engine: ReviewEngineName
+  // With the tool loop, the probe asks this agent. With the harness, each
+  // chunk review and each check of a finding ask it.
   reviewAgent?: ReviewAgent
   log?: LogWideEvent
 }
@@ -89,10 +95,11 @@ export async function runReview({
   runId,
   step,
   request,
-  chat: baseChat,
+  chat,
   store,
   summaryCommentLock,
   model,
+  engine,
   reviewAgent,
   log: unsafeLog = logWideEvent,
 }: RunReviewParams): Promise<void> {
@@ -153,6 +160,7 @@ export async function runReview({
   // The probe runs at the same time as the review, and the review does not use
   // its answer.
   const probe =
+    engine === 'tool-loop' &&
     reviewAgent &&
     step('probe review agent', async () => {
       await probeReviewAgent({
@@ -164,6 +172,7 @@ export async function runReview({
       return null
     }).catch(() => null)
   try {
+    const createEngine = selectReviewEngine({engine, chat, reviewAgent, log})
     const selection = await step('read pull request and guides', async ({isLastAttempt}) => {
       const [files, details] = await Promise.all([
         listPullRequestFiles(pull),
@@ -205,17 +214,12 @@ export async function runReview({
           if (!(await isCurrentHead())) {
             return null
           }
-          const chat = withChatEvents({
-            chat: baseChat,
-            log,
-            sharedFields: {...runFields, ...startedFields, step: index + 1, attempt},
-          })
           const outcomes = await reviewChunks({
             units: batch,
             model,
             scope: `installation:${installationId}`,
             store,
-            askModel: createToolLoop({chat}),
+            engine: createEngine({...runFields, ...startedFields, step: index + 1, attempt}),
             description: selection.description,
             fileList: selection.fileList,
             guides: selection.guides,
@@ -351,6 +355,38 @@ export async function runReview({
   } finally {
     await probe
   }
+}
+
+interface SelectReviewEngineParams {
+  engine: ReviewEngineName
+  chat: Chat
+  reviewAgent?: ReviewAgent
+  log: LogWideEvent
+}
+
+// Throws when the setting asks for the harness and the Worker has no binding
+// to it. The review then fails and tells why, and does not use the tool loop.
+function selectReviewEngine({
+  engine,
+  chat,
+  reviewAgent,
+  log,
+}: SelectReviewEngineParams): (sharedFields: WideEventFields) => ReviewEngine {
+  if (engine === 'tool-loop') {
+    return (sharedFields) => ({
+      name: engine,
+      askModel: createToolLoop({chat: withChatEvents({chat, log, sharedFields})}),
+    })
+  }
+  if (reviewAgent === undefined) {
+    throw new Error(
+      'REVIEW_ENGINE is harness, but the Worker has no REVIEW_AGENT binding, so the review cannot run.',
+    )
+  }
+  return (sharedFields) => ({
+    name: engine,
+    askModel: createReviewAgentAsk({agent: reviewAgent, log, sharedFields}),
+  })
 }
 
 function uniquePaths(paths: readonly string[]): string[] {

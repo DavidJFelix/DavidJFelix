@@ -399,15 +399,86 @@ test('the tool loop takes the text answer when submit_answer has an empty object
   expect(result).toMatchObject({text: '{"findings": []}'})
 })
 
-test('the tool loop keeps an empty submit_answer object when the text has no JSON answer', async () => {
-  const chat = vi.fn<Chat>(async () => ({
-    ...answer('I found no problems.'),
-    toolCalls: [submitAnswer('1', '{}')],
-  }))
+test('the tool loop asks again with the tools off when submit_answer has no answer', async () => {
+  const reasoning = {text: 'One finding at line 165.'}
+  const chat = vi
+    .fn<Chat>()
+    .mockResolvedValueOnce({
+      ...callTools(readCall('1', 'a.ts'), submitAnswer('2', '')),
+      reasoning,
+    })
+    .mockResolvedValueOnce(callTools(submitAnswer('3', '{"findings": []}')))
+  const tools = fakeTools()
+
+  const result = await createToolLoop({chat})({...params, tools})
+
+  expect(result).toEqual({
+    text: '{"findings": []}',
+    usage: {promptTokens: 20, completionTokens: 10, costUsd: 0.02},
+    reads: [],
+  })
+  expect(tools.run).not.toHaveBeenCalled()
+  const retry = chat.mock.calls[1][0]
+  expect(retry.toolChoice).toBe('required')
+  expect(retry.tools).toEqual([SUBMIT_ANSWER_TOOL])
+  expect(retry.eventFields).toEqual({round: 1})
+  expect(retry.messages.slice(2)).toEqual([
+    {
+      role: 'assistant',
+      content: '',
+      toolCalls: [readCall('1', 'a.ts'), submitAnswer('2', '')],
+      reasoning,
+    },
+    {role: 'tool', toolCallId: '1', content: 'Not run: submit_answer was in the same turn.'},
+    {
+      role: 'tool',
+      toolCallId: '2',
+      content: `Not submitted: the submit_answer call had no answer in its arguments.\n\n${ANSWER_NOW_NOTE}`,
+    },
+  ])
+})
+
+test('the tool loop asks again when submit_answer has an empty object and the text has no JSON answer', async () => {
+  const chat = vi
+    .fn<Chat>()
+    .mockResolvedValueOnce({
+      ...answer('I found no problems.'),
+      toolCalls: [submitAnswer('1', '{}')],
+    })
+    .mockResolvedValueOnce(callTools(submitAnswer('2', '{"findings": []}')))
 
   const result = await createToolLoop({chat})({...params, tools: fakeTools()})
 
-  expect(result).toMatchObject({text: '{}'})
+  expect(chat).toHaveBeenCalledTimes(2)
+  expect(result).toMatchObject({text: '{"findings": []}'})
+})
+
+test('the tool loop asks again for a missing answer only once', async () => {
+  const chat = vi.fn<Chat>(async () => callTools(submitAnswer('1', '{}')))
+
+  const result = await createToolLoop({chat})({...params, tools: fakeTools()})
+
+  expect(chat).toHaveBeenCalledTimes(2)
+  expect(result).toEqual({
+    text: '{}',
+    usage: {promptTokens: 20, completionTokens: 10, costUsd: 0.02},
+    reads: [],
+  })
+})
+
+test('the tool loop asks again after the last round when submit_answer has no answer', async () => {
+  const replies = [
+    ...Array.from({length: MAX_TOOL_ROUNDS}, () => callTools(readCall('1', 'a.ts'))),
+    callTools(submitAnswer('2', '')),
+    callTools(submitAnswer('3', '{"findings": []}')),
+  ]
+  const chat = replies.reduce((mock, reply) => mock.mockResolvedValueOnce(reply), vi.fn<Chat>())
+
+  const result = await createToolLoop({chat})({...params, tools: fakeTools()})
+
+  expect(chat).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS + 2)
+  expect(chat.mock.calls.at(-1)?.[0].toolChoice).toBe('required')
+  expect(result).toMatchObject({text: '{"findings": []}'})
 })
 
 test('the tool loop takes the submit_answer arguments over a JSON answer in the text', async () => {

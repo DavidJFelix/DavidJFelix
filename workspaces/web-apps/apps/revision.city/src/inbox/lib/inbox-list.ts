@@ -12,8 +12,16 @@ import {
 } from '@/diffs/lib/github-pull-requests'
 import {isNullish} from '@/diffs/lib/nullish'
 import {readOptionalDate} from '@/lib/json-read'
+import type {ReviewRun, ReviewRunStatus, ReviewRunStore} from '@/reviews/lib/review-run-store'
 
-import {INBOX_REASONS, type InboxItem, type InboxReason} from './inbox-item'
+import {
+  INBOX_REASONS,
+  INBOX_REVIEW_STATUSES,
+  type InboxItem,
+  type InboxReason,
+  type InboxReview,
+  type InboxReviewStatus,
+} from './inbox-item'
 
 export interface InboxListBody {
   items: InboxItem[]
@@ -24,18 +32,31 @@ export interface InboxListBody {
 
 type InboxSearches = Readonly<Record<InboxReason, PullRequestSearchResult>>
 
+export interface InboxListOptions extends GitHubAuthOptions {
+  reviewRunStore?: ReviewRunStore
+}
+
 // Lists the open pull requests of the signed-in visitor, each one time with all its reasons, the
-// newest update first. A visitor with nothing to search gets an empty list, not an error.
+// newest update first. A visitor with nothing to search gets an empty list, not an error. With a
+// review run store, each pull request that Revision City reviewed also has its latest review.
 export function handleInboxListRequest(
   request: Request,
-  options: GitHubAuthOptions = {},
+  {reviewRunStore, ...options}: InboxListOptions = {},
 ): Promise<Response> {
-  return handlePullRequestSearchRequest({list: listInbox, options, request})
+  return handlePullRequestSearchRequest({
+    list: (params) => listInbox({...params, reviewRunStore}),
+    options,
+    request,
+  })
+}
+
+interface ListInboxParams extends VisitorSearchParams {
+  reviewRunStore: ReviewRunStore | undefined
 }
 
 // GitHub lets one user do 30 searches a minute. One inbox load does at most 8: at most 7 in
 // `searchPullRequestGroups`, and 1 for the review requests.
-async function listInbox(params: VisitorSearchParams): Promise<InboxListBody> {
+async function listInbox({reviewRunStore, ...params}: ListInboxParams): Promise<InboxListBody> {
   const [groups, reviewRequested] = await Promise.all([
     searchPullRequestGroups(params),
     // GitHub also finds a request to a team of the visitor, and drops a request after the visitor
@@ -47,30 +68,51 @@ async function listInbox(params: VisitorSearchParams): Promise<InboxListBody> {
     }),
   ])
   const searches: InboxSearches = {'review-requested': reviewRequested, ...groups}
+  const pullRequests = mergeSearchesByPullRequestKey(searches)
+  // The keys come only from the pull requests that GitHub gave for the token of the visitor. So the
+  // review of a private pull request goes only to a visitor who can see that pull request.
+  const latestReviews = await readLatestReviews({
+    pullRequestKeys: [...pullRequests.keys()],
+    reviewRunStore,
+  })
+  const items = [...pullRequests].map(([key, {pullRequest, reasons}]) =>
+    createInboxItem({pullRequest, reasons, latestReview: latestReviews.get(key)}),
+  )
   return {
-    items: mergeInboxItems(searches),
+    items: items.toSorted((a, b) => readSortTime(b) - readSortTime(a)),
     isTruncated: Object.values(searches).some((search) => isSearchCut(search)),
   }
 }
 
-function mergeInboxItems(searches: InboxSearches): InboxItem[] {
-  const items = new Map<string, InboxItem>()
+interface PullRequestWithReasons {
+  pullRequest: PullRequestSearchItem
+  reasons: InboxReason[]
+}
+
+function mergeSearchesByPullRequestKey(
+  searches: InboxSearches,
+): ReadonlyMap<string, PullRequestWithReasons> {
+  const pullRequests = new Map<string, PullRequestWithReasons>()
   for (const reason of INBOX_REASONS) {
     for (const pullRequest of searches[reason].items) {
       const key = createPullRequestKey(pullRequest)
-      const item = items.get(key)
-      items.set(
+      const earlier = pullRequests.get(key)
+      pullRequests.set(
         key,
-        isNullish(item)
-          ? createInboxItem(pullRequest, reason)
-          : {...item, reasons: [...item.reasons, reason]},
+        isNullish(earlier)
+          ? {pullRequest, reasons: [reason]}
+          : {...earlier, reasons: [...earlier.reasons, reason]},
       )
     }
   }
-  return [...items.values()].toSorted((a, b) => readSortTime(b) - readSortTime(a))
+  return pullRequests
 }
 
-function createInboxItem(pullRequest: PullRequestSearchItem, reason: InboxReason): InboxItem {
+interface CreateInboxItemParams extends PullRequestWithReasons {
+  latestReview: InboxReview | undefined
+}
+
+function createInboxItem({pullRequest, reasons, latestReview}: CreateInboxItemParams): InboxItem {
   return {
     owner: pullRequest.owner,
     repo: pullRequest.repo,
@@ -80,7 +122,8 @@ function createInboxItem(pullRequest: PullRequestSearchItem, reason: InboxReason
     updatedAt: readOptionalDate(pullRequest.updatedAt),
     draft: pullRequest.draft,
     assigneeLogins: pullRequest.assigneeLogins,
-    reasons: [reason],
+    reasons,
+    latestReview,
   }
 }
 
@@ -91,4 +134,63 @@ function readSortTime(item: InboxItem): number {
 
 function isSearchCut(search: PullRequestSearchResult): boolean {
   return search.truncated === true || search.totalCount > search.items.length
+}
+
+// A run that is in progress for longer than this stopped without an end, so "running" is false.
+const RUNNING_REVIEW_TIME_LIMIT_MS = 60 * 60 * 1000
+
+const REVIEW_READ_FAILURE_LOG_MESSAGE = 'Review run store failed; the inbox answers without reviews'
+
+interface ReadLatestReviewsParams {
+  pullRequestKeys: readonly string[]
+  reviewRunStore: ReviewRunStore | undefined
+}
+
+// The reviews are an addition to the list. A failed read gives no reviews, not a failed inbox.
+async function readLatestReviews({
+  pullRequestKeys,
+  reviewRunStore,
+}: ReadLatestReviewsParams): Promise<ReadonlyMap<string, InboxReview>> {
+  if (isNullish(reviewRunStore)) {
+    return new Map()
+  }
+  try {
+    const runs = await reviewRunStore.listLatest(pullRequestKeys)
+    const readAt = Date.now()
+    return new Map(
+      [...runs].flatMap(([key, run]) => {
+        const review = createInboxReview({run, readAt})
+        return isNullish(review) ? [] : [[key, review] as const]
+      }),
+    )
+  } catch (error) {
+    console.warn(REVIEW_READ_FAILURE_LOG_MESSAGE, {error: String(error)})
+    return new Map()
+  }
+}
+
+interface CreateInboxReviewParams {
+  run: ReviewRun
+  readAt: number
+}
+
+function createInboxReview({run, readAt}: CreateInboxReviewParams): InboxReview | undefined {
+  const {status, reportedFindingCount, highestReportedSeverity, startedAt, finishedAt} = run
+  if (!isInboxReviewStatus(status)) {
+    return undefined
+  }
+  if (status === 'in-progress' && readAt - startedAt.getTime() > RUNNING_REVIEW_TIME_LIMIT_MS) {
+    return undefined
+  }
+  return {
+    status,
+    reportedFindingCount,
+    ...(isNullish(highestReportedSeverity) ? {} : {highestReportedSeverity}),
+    startedAt,
+    ...(isNullish(finishedAt) ? {} : {finishedAt}),
+  }
+}
+
+function isInboxReviewStatus(status: ReviewRunStatus): status is InboxReviewStatus {
+  return INBOX_REVIEW_STATUSES.some((inboxStatus) => inboxStatus === status)
 }

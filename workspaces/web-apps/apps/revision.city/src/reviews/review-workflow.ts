@@ -12,6 +12,7 @@ import {createGitHubRequest} from './lib/github-api'
 import {createInstallationTokenSource} from './lib/github-app-auth'
 import {createOpenRouterChat} from './lib/openrouter'
 import type {ReviewAgent} from './lib/review-agent'
+import {createSqliteReviewRunStore} from './lib/review-run-store'
 import {runReview} from './lib/run-review'
 import {createSqliteSummaryCommentLock} from './lib/summary-comment-lock'
 import type {ReviewRunParams} from './lib/webhook'
@@ -69,6 +70,7 @@ export class ReviewWorkflow extends WorkflowEntrypoint<Env, ReviewRunParams> {
       chat: createOpenRouterChat({apiKey: env.OPENROUTER_API_KEY}),
       store: createSqliteChunkReviewStore(db),
       summaryCommentLock: createSqliteSummaryCommentLock(db),
+      reviewRunStore: createSqliteReviewRunStore(db),
       model: env.REVIEW_MODEL,
       engine: env.REVIEW_ENGINE,
       reviewAgent: env.REVIEW_AGENT?.getByName(

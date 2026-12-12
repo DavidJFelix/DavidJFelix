@@ -6,6 +6,7 @@ import {createMemoryChunkReviewStore} from './chunk-review-store'
 import {GitHubApiError, type GitHubRequest} from './github-api'
 import {type Chat, OpenRouterError} from './openrouter'
 import type {ReviewAgent} from './review-agent'
+import {createMemoryReviewRunStore, type ReviewRun, type ReviewRunStore} from './review-run-store'
 import {REVIEWERS} from './reviewers'
 import {type RunReviewParams, type RunStep, runReview} from './run-review'
 import {createMemorySummaryCommentLock} from './summary-comment-lock'
@@ -218,6 +219,7 @@ function runParams(changes: Partial<RunReviewParams> = {}): RunReviewParams {
     chat: answering([]),
     store: createMemoryChunkReviewStore(),
     summaryCommentLock: createMemorySummaryCommentLock(),
+    reviewRunStore: createMemoryReviewRunStore(),
     model: 'vendor/model',
     engine: 'tool-loop',
     log: () => {},
@@ -225,19 +227,40 @@ function runParams(changes: Partial<RunReviewParams> = {}): RunReviewParams {
   }
 }
 
+// The test reads each stored run from `runs`, also a superseded run.
+function storedRuns() {
+  const runs = new Map<string, ReviewRun>()
+  return {reviewRunStore: createMemoryReviewRunStore(runs), runs}
+}
+
+const finishedRun = (changes: Partial<ReviewRun>): ReviewRun => ({
+  runId,
+  pullRequestKey: 'acme/repo#7',
+  headSha,
+  checkRunId: 31,
+  status: 'passed',
+  reportedFindingCount: 0,
+  startedAt: expect.any(Date),
+  finishedAt: expect.any(Date),
+  ...changes,
+})
+
 test('runReview reviews the head, posts the findings, and fails the check on a high finding', async () => {
   const github = fakeGitHub()
   const {step, names} = recordingStep()
   const chat = answering([highFinding])
+  const {reviewRunStore, runs} = storedRuns()
 
-  await runReview(runParams({step, request: github.request, chat}))
+  await runReview(runParams({step, request: github.request, chat, reviewRunStore}))
 
   expect(names).toEqual([
     'start',
+    'store run start',
     'read pull request and guides',
     'review 1 of 1',
     'post findings',
     'complete check run',
+    'store run finish',
     'update summary comment',
     'log failure run',
   ])
@@ -252,15 +275,40 @@ test('runReview reviews the head, posts the findings, and fails the check on a h
     status: 'completed',
     conclusion: 'failure',
     output: {title: '1 finding'},
+    external_id: 'resolvable-findings',
   })
+  expect([...runs.values()]).toEqual([
+    finishedRun({
+      status: 'failed-resolvable',
+      reportedFindingCount: 1,
+      highestReportedSeverity: 'high',
+    }),
+  ])
+})
+
+test('runReview stores the count and the highest severity of the reported findings', async () => {
+  const github = fakeGitHub({
+    [FILES]: () => [changedFile('src/a.ts', '@@ -1,1 +1,3 @@\n ctx\n+added\n+more')],
+  })
+  const chat = answering([
+    {...highFinding, severity: 'medium', title: 'Nit', label: 3},
+    highFinding,
+  ])
+  const {reviewRunStore, runs} = storedRuns()
+
+  await runReview(runParams({request: github.request, chat, reviewRunStore}))
+
+  expect(runs.get(runId)).toMatchObject({reportedFindingCount: 2, highestReportedSeverity: 'high'})
 })
 
 test.each([
   'start',
+  'store run start',
   'read pull request and guides',
   'review 1 of 1',
   'post findings',
   'complete check run',
+  'store run finish',
   'update summary comment',
 ])(
   'runReview after a restart that follows the step %s does each step one time',
@@ -269,7 +317,15 @@ test.each([
     const steps = durableSteps()
     const chat = answering([highFinding])
     const events: WideEvent[] = []
-    const params = {request: github.request, chat, log: (event: WideEvent) => events.push(event)}
+    const {reviewRunStore, runs} = storedRuns()
+    const startRun = vi.spyOn(reviewRunStore, 'start')
+    const finishRun = vi.spyOn(reviewRunStore, 'finish')
+    const params = {
+      request: github.request,
+      chat,
+      reviewRunStore,
+      log: (event: WideEvent) => events.push(event),
+    }
 
     // Each run has its own store, so a chunk review that runs again calls the model again.
     // The run log step catches its error, so a stop after the last step does not fail the run.
@@ -284,6 +340,9 @@ test.each([
     expect(events.filter(({event}) => event === 'review run')).toEqual([
       expect.objectContaining({outcome: 'failure'}),
     ])
+    expect(startRun).toHaveBeenCalledOnce()
+    expect(finishRun).toHaveBeenCalledOnce()
+    expect(runs.get(runId)?.status).toBe('failed-resolvable')
   },
 )
 
@@ -403,8 +462,9 @@ test('runReview keeps the failed check run when the sync with the threads fails'
 
   await runReview(runParams({step, request: github.request, chat: answering([highFinding])}))
 
-  expect(names.slice(-3)).toEqual([
+  expect(names.slice(-4)).toEqual([
     'complete check run',
+    'store run finish',
     'update summary comment',
     'log failure run',
   ])
@@ -509,24 +569,33 @@ test('runReview keeps the check red when GitHub refuses the inline comments', as
     },
   })
 
-  await runReview(runParams({request: github.request, chat: answering([highFinding])}))
+  const {reviewRunStore, runs} = storedRuns()
+
+  await runReview(
+    runParams({request: github.request, chat: answering([highFinding]), reviewRunStore}),
+  )
 
   expect(github.sent(CHECK_RUN)).toHaveLength(1)
   expect(github.sent(CHECK_RUN)[0].body).toMatchObject({external_id: 'failed'})
   // No sync with the threads, which would list the check runs of the head.
   expect(github.sent(checkRunList(headSha))).toEqual([])
+  expect([...runs.values()]).toEqual([
+    finishedRun({status: 'failed', reportedFindingCount: 1, highestReportedSeverity: 'high'}),
+  ])
 })
 
 test('runReview passes the check and posts nothing when there are no findings', async () => {
   const github = fakeGitHub()
+  const {reviewRunStore, runs} = storedRuns()
 
-  await runReview(runParams({request: github.request}))
+  await runReview(runParams({request: github.request, reviewRunStore}))
 
   expect(github.sent(REVIEWS)).toEqual([])
   expect(github.sent(CHECK_RUN)[0].body).toMatchObject({
     conclusion: 'success',
     output: {title: 'No findings'},
   })
+  expect([...runs.values()]).toEqual([finishedRun({status: 'passed'})])
 })
 
 test('runReview fails the check when a file has a diff line that is too long', async () => {
@@ -682,33 +751,41 @@ test.each([
 ])('runReview stops before the check run when the pull request is $name', async ({pull}) => {
   const github = fakeGitHub({[PULL]: () => pull})
   const {step, names} = recordingStep()
+  const {reviewRunStore, runs} = storedRuns()
 
-  await runReview(runParams({step, request: github.request}))
+  await runReview(runParams({step, request: github.request, reviewRunStore}))
 
   expect(names).toEqual(['start', 'log skipped run'])
   expect(github.sent(CHECK_RUNS)).toEqual([])
+  expect(runs.size).toBe(0)
 })
 
 test('runReview stops reviewing and marks the check neutral when the head moves', async () => {
   const github = fakeGitHub({[PULL]: pullReads(openPull, movedPull)})
   const chat = answering([highFinding])
+  const {reviewRunStore, runs} = storedRuns()
 
-  await runReview(runParams({request: github.request, chat}))
+  await runReview(runParams({request: github.request, chat, reviewRunStore}))
 
   expect(chat).not.toHaveBeenCalled()
   expect(github.sent(CHECK_RUN)[0].body).toMatchObject({
     conclusion: 'neutral',
     output: {title: 'The pull request changed during the review'},
   })
+  expect([...runs.values()]).toEqual([finishedRun({status: 'superseded'})])
 })
 
 test('runReview posts nothing when the head moves before the review is posted', async () => {
   const github = fakeGitHub({[PULL]: pullReads(openPull, openPull, openPull, movedPull)})
+  const {reviewRunStore, runs} = storedRuns()
 
-  await runReview(runParams({request: github.request, chat: answering([highFinding])}))
+  await runReview(
+    runParams({request: github.request, chat: answering([highFinding]), reviewRunStore}),
+  )
 
   expect(github.sent(REVIEWS)).toEqual([])
   expect(github.sent(CHECK_RUN)[0].body).toMatchObject({conclusion: 'neutral'})
+  expect([...runs.values()]).toEqual([finishedRun({status: 'superseded'})])
 })
 
 test('runReview fails the check run and throws when a step after the start fails', async () => {
@@ -718,21 +795,91 @@ test('runReview fails the check run and throws when a step after the start fails
     },
   })
   const {step, names} = recordingStep()
+  const {reviewRunStore, runs} = storedRuns()
 
-  await expect(runReview(runParams({step, request: github.request}))).rejects.toThrow(
-    'GitHub is down',
-  )
+  await expect(
+    runReview(runParams({step, request: github.request, reviewRunStore})),
+  ).rejects.toThrow('GitHub is down')
 
   expect(names).toEqual([
     'start',
+    'store run start',
     'read pull request and guides',
     'log error run',
     'report failure',
+    'store run finish',
   ])
   expect(github.sent(CHECK_RUN)[0].body).toMatchObject({
     conclusion: 'failure',
     output: {title: 'The review failed', summary: 'Error: GitHub is down for @​someone'},
   })
+  expect([...runs.values()]).toEqual([finishedRun({status: 'failed'})])
+})
+
+const failWrite = async () => {
+  throw new Error('D1 is down')
+}
+
+const failingReviewRunStore: ReviewRunStore = {
+  start: failWrite,
+  finish: failWrite,
+  setStatusByCheckRunId: failWrite,
+  listLatest: failWrite,
+}
+
+// Fails each step that stores the review run.
+const failingStoreRunStep: RunStep = async (name, run) => {
+  if (name.startsWith('store run ')) {
+    throw new Error('The step failed')
+  }
+  return run({attempt: 1, isLastAttempt: true})
+}
+
+// The check run of a review with a working store.
+async function expectedCheckRun() {
+  const github = fakeGitHub()
+  await runReview(runParams({request: github.request, chat: answering([highFinding])}))
+  return {created: github.sent(CHECK_RUNS), completed: github.sent(CHECK_RUN)}
+}
+
+test('runReview completes the same check run when each write of the review run fails, and warns', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const expected = await expectedCheckRun()
+  const github = fakeGitHub()
+
+  await runReview(
+    runParams({
+      step: retryingStep,
+      request: github.request,
+      chat: answering([highFinding]),
+      reviewRunStore: failingReviewRunStore,
+    }),
+  )
+
+  expect({created: github.sent(CHECK_RUNS), completed: github.sent(CHECK_RUN)}).toEqual(expected)
+  expect(warn).toHaveBeenCalledWith(
+    'Could not store the review run',
+    expect.objectContaining({runId, error: 'Error: D1 is down'}),
+  )
+  expect(
+    warn.mock.calls.filter(([message]) => message === 'Could not store the review run'),
+  ).toHaveLength(2)
+  warn.mockRestore()
+})
+
+test('runReview completes the same check run when a step of the review run fails', async () => {
+  const expected = await expectedCheckRun()
+  const github = fakeGitHub()
+
+  await runReview(
+    runParams({
+      step: failingStoreRunStep,
+      request: github.request,
+      chat: answering([highFinding]),
+    }),
+  )
+
+  expect({created: github.sent(CHECK_RUNS), completed: github.sent(CHECK_RUN)}).toEqual(expected)
 })
 
 test('runReview tries a review step again when a model call fails for a temporary reason', async () => {

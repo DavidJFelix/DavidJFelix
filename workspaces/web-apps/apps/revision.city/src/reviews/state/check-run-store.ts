@@ -25,8 +25,9 @@ const checkRunOutputSchema = z.custom<CheckRunOutput>()
 // app. It passes when `countOpenAppThreads` finds no open thread.
 const checkRunOutcomeSchema = z.enum(['superseded', 'passed', 'failed', 'failed-resolvable'])
 
-// No database table keeps the state of a review. GitHub keeps it on the check
-// run, in its status, conclusion, external id, and output.
+// GitHub keeps the state of a review on the check run, in its status,
+// conclusion, external id, and output. The `review_runs` table keeps a record
+// of each run (src/reviews/lib/review-run-store.ts).
 const checkRunContextSchema = z.readonly(
   z.discriminatedUnion('status', [
     z.object({status: z.literal('in-progress')}),

@@ -128,8 +128,11 @@ function reviewRunFromRow({highestReportedSeverity, finishedAt, ...row}: ReviewR
   }
 }
 
-export function createMemoryReviewRunStore(): ReviewRunStore {
-  const runs = new Map<string, ReviewRun>()
+// A test can read each run from `runs`, also a superseded run that
+// `listLatest` leaves out.
+export function createMemoryReviewRunStore(
+  runs: Map<string, ReviewRun> = new Map(),
+): ReviewRunStore {
   return {
     start: async (params) => {
       if (!runs.has(params.runId)) {

@@ -199,7 +199,11 @@ async function searchWatchedPullRequests({
 }
 
 // GitHub owner and repository names ignore letter case, so the key does too.
-export function createPullRequestKey({owner, repo, number}: PullRequestSearchItem): string {
+export function createPullRequestKey({
+  owner,
+  repo,
+  number,
+}: Pick<PullRequestSearchItem, 'owner' | 'repo' | 'number'>): string {
   return `${owner.toLowerCase()}/${repo.toLowerCase()}#${number}`
 }
 

@@ -4,6 +4,7 @@ import {z} from 'zod'
 import type {DismissResult} from './dismiss-check-run'
 import {APP_BOT_LOGIN, APP_SLUG, DISMISS_ACTION} from './publish-review'
 import type {SyncResult} from './resolved-threads'
+import type {ReviewRunStore, SetReviewRunStatusParams} from './review-run-store'
 import {type LogWideEvent, logWideEvent} from './wide-event'
 
 // Until billing exists, only these repositories get reviews.
@@ -323,6 +324,8 @@ export interface HandleReviewWebhookParams {
   // Both are absent on deployments without the app's client id or private key.
   syncCheckRun?: (params: ThreadSyncParams) => Promise<SyncResult>
   dismissCheckRun?: (params: DismissParams) => Promise<DismissResult>
+  // Absent on deployments without the `DB` binding, such as previews.
+  reviewRunStore?: ReviewRunStore
   log?: LogWideEvent
 }
 
@@ -335,6 +338,7 @@ export async function handleReviewWebhook({
   workflow,
   syncCheckRun,
   dismissCheckRun,
+  reviewRunStore,
   log = logWideEvent,
 }: HandleReviewWebhookParams): Promise<Response> {
   if (!secret || !workflow) {
@@ -362,6 +366,7 @@ export async function handleReviewWebhook({
       workflow,
       syncCheckRun,
       dismissCheckRun,
+      reviewRunStore,
     })
     log({
       ...deliveryFields,
@@ -383,6 +388,7 @@ interface HandleDeliveryParams {
   workflow: ReviewWorkflowBinding
   syncCheckRun: HandleReviewWebhookParams['syncCheckRun']
   dismissCheckRun: HandleReviewWebhookParams['dismissCheckRun']
+  reviewRunStore: HandleReviewWebhookParams['reviewRunStore']
 }
 
 interface Delivery {
@@ -399,6 +405,7 @@ async function handleDelivery({
   workflow,
   syncCheckRun,
   dismissCheckRun,
+  reviewRunStore,
 }: HandleDeliveryParams): Promise<Delivery> {
   if (event === 'pull_request_review_thread') {
     const sync = decideThreadSync({event, payload})
@@ -406,7 +413,15 @@ async function handleDelivery({
       const reason = sync.sync ? 'Threads are not set up on this deployment' : sync.reason
       return {httpStatus: 202, answer: {status: 'ignored', reason}}
     }
-    return {httpStatus: 200, answer: {status: await syncCheckRun(sync.params)}}
+    const synced = await syncCheckRun(sync.params)
+    if (synced.result !== 'unchanged') {
+      await storeRunStatus({
+        reviewRunStore,
+        checkRunId: synced.checkRunId,
+        status: synced.status,
+      })
+    }
+    return {httpStatus: 200, answer: {status: synced.result}}
   }
   if ((event === 'check_run' || event === 'check_suite') && readAction(payload) === 'rerequested') {
     return startReview({workflow, decision: decideRerun({event, payload, deliveryId})})
@@ -419,9 +434,31 @@ async function handleDelivery({
         : dismiss.reason
       return {httpStatus: 202, answer: {status: 'ignored', reason}}
     }
-    return {httpStatus: 200, answer: {status: await dismissCheckRun(dismiss.params)}}
+    const dismissal = await dismissCheckRun(dismiss.params)
+    if (dismissal === 'dismissed') {
+      await storeRunStatus({
+        reviewRunStore,
+        checkRunId: dismiss.params.checkRunId,
+        status: 'dismissed',
+      })
+    }
+    return {httpStatus: 200, answer: {status: dismissal}}
   }
   return startReview({workflow, decision: decideReviewRun({event, payload})})
+}
+
+interface StoreRunStatusParams extends SetReviewRunStatusParams {
+  reviewRunStore: HandleReviewWebhookParams['reviewRunStore']
+}
+
+// The stored run is only a record. A failed write must not change the answer
+// to GitHub, so it only warns.
+async function storeRunStatus({reviewRunStore, ...params}: StoreRunStatusParams): Promise<void> {
+  try {
+    await reviewRunStore?.setStatusByCheckRunId(params)
+  } catch (error) {
+    console.warn('Could not store the review run status', {...params, error: String(error)})
+  }
 }
 
 interface StartReviewParams {

@@ -235,7 +235,11 @@ const conclusionOf = (body: unknown) => z.object({conclusion: z.string()}).parse
 test('syncCheckRunWithThreads passes a failed check when every thread is resolved', async () => {
   const github = syncSetup({threads: [thread({isResolved: true})]})
 
-  expect(await syncCheckRunWithThreads(pull(github.request))).toBe('resolved')
+  expect(await syncCheckRunWithThreads(pull(github.request))).toEqual({
+    result: 'resolved',
+    checkRunId: 31,
+    status: 'resolved',
+  })
   expect(github.sent(CHECK_RUN)).toHaveLength(1)
   expect(github.sent(CHECK_RUN)[0].body).toEqual({
     status: 'completed',
@@ -262,7 +266,11 @@ test('syncCheckRunWithThreads fails a resolved check again when a thread opens',
     threads: [thread()],
   })
 
-  expect(await syncCheckRunWithThreads(pull(github.request))).toBe('reopened')
+  expect(await syncCheckRunWithThreads(pull(github.request))).toEqual({
+    result: 'reopened',
+    checkRunId: 31,
+    status: 'failed-resolvable',
+  })
   expect(github.sent(CHECK_RUN)[0].body).toMatchObject({
     conclusion: 'failure',
     output: {title: '1 finding', summary: 'Cost $0.01.'},
@@ -283,7 +291,7 @@ test.each([
 ])('syncCheckRunWithThreads changes nothing when $name', async ({setup}) => {
   const github = syncSetup(setup)
 
-  expect(await syncCheckRunWithThreads(pull(github.request))).toBe('unchanged')
+  expect(await syncCheckRunWithThreads(pull(github.request))).toEqual({result: 'unchanged'})
   expect(github.sent(CHECK_RUN)).toEqual([])
 })
 
@@ -310,10 +318,10 @@ test('syncCheckRunWithThreads counts again after a write, so a thread that opens
   const resolving = syncCheckRunWithThreads(pull(github.request))
   await vi.waitFor(() => expect(counts).toBe(1))
   // The sync for the thread that opened reads a failed check run, so it changes nothing.
-  expect(await syncCheckRunWithThreads(pull(github.request))).toBe('unchanged')
+  expect(await syncCheckRunWithThreads(pull(github.request))).toEqual({result: 'unchanged'})
   finishFirstCount?.()
 
-  expect(await resolving).toBe('reopened')
+  expect(await resolving).toEqual({result: 'reopened', checkRunId: 31, status: 'failed-resolvable'})
   expect(github.sent(CHECK_RUN).map(({body}) => conclusionOf(body))).toEqual(['success', 'failure'])
 })
 

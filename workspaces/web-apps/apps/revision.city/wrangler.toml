@@ -76,10 +76,11 @@ class_name = "ReviewAgent"
 script_name = "revision-city-harness-opencode"
 
 # Which engine asks the model for a review: "tool-loop" (src/reviews/lib/tool-loop.ts)
-# or "harness" (the `ReviewAgent` above). Environments do not inherit vars, so
-# `[env.dev.vars]` sets it again.
+# or "harness" (the `ReviewAgent` above). Environments do not inherit vars or
+# bindings. `[env.dev]` has no `REVIEW_AGENT` binding, so `[env.dev.vars]` sets
+# "tool-loop": a review with "harness" and no binding fails.
 [vars]
-REVIEW_ENGINE = "tool-loop"
+REVIEW_ENGINE = "harness"
 
 [[d1_databases]]
 binding = "DB"

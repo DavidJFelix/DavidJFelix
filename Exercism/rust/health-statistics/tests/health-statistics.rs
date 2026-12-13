@@ -1,5 +1,6 @@
 use health_statistics::User;
 
+// cSpell:words Ebenezer -- the name of the test user
 const NAME: &str = "Ebenezer";
 const AGE: u32 = 89;
 const WEIGHT: f32 = 131.6;

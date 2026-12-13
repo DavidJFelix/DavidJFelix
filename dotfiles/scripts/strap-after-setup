@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Switch to zsh by defualt
+# Switch to zsh by default
 chsh -s /usr/local/bin/zsh
 
 # Install oh-my-zsh

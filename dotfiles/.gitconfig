@@ -1,3 +1,4 @@
+# cSpell:words excludesfile gitdir -- git config keys
 [user]
 	email = felix.davidj@gmail.com
 	name = David J. Felix

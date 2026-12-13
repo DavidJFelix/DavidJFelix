@@ -162,11 +162,14 @@ The ownership map above covers quality tooling; this covers the rest of what age
 
 ## Known caveats / open decisions
 
-- **Exercise trees are partly out of scope.** The spell gate and the root Markdown gate skip
-  `Exercism/` and the exercise trees under `workspaces/`. Their code is in scope. The JavaScript and
-  TypeScript exercises under `workspaces/joy-of-react/` and `workspaces/advent-of-code/2020/` are
-  members of the root bun workspace, and `ci-web-apps.yml` runs their lint, format, typecheck, and
-  build scripts with the web apps. Every Rust crate is a member of the root Cargo workspace, which
-  the `CI rust` workflow lints, formats, and tests (see [Rust](#rust)). Two trees stay outside every
-  workspace and every gate on purpose, as non-compiling one-offs: `workspaces/daily-ui/` (no
-  manifest) and the Zig day of Advent of Code 2023.
+- **Two trees stay outside every check on purpose.** `workspaces/daily-ui/` (no manifest) and the
+  Zig day of Advent of Code 2023 are non-compiling one-offs: no workspace, lint, format, spell, or
+  Markdown check reads them. Every other tree is in scope. The spell check reads `workspaces/`,
+  `Exercism/`, and `dotfiles/`; `.config/cspell.jsonc` leaves out the puzzle inputs, the docs that
+  the Exercism CLI writes, and an iTerm2 preferences export by path. The root Markdown check covers
+  the same trees, with three exceptions: the web apps and shared packages, which own their Markdown;
+  the Exercism CLI docs; and the Joy of React course licenses. The JavaScript and TypeScript
+  exercises under `workspaces/joy-of-react/` and `workspaces/advent-of-code/2020/` are members of
+  the root bun workspace, and `ci-web-apps.yml` runs their lint, format, typecheck, and build
+  scripts with the web apps. Every Rust crate is a member of the root Cargo workspace, which the
+  `CI rust` workflow lints, formats, and tests (see [Rust](#rust)).

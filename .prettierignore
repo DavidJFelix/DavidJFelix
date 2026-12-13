@@ -16,14 +16,24 @@
 apps/
 packages/
 
-# Out-of-scope trees: legacy dirs, isolated workspace trees, vendored skills
-# whose content hashes are pinned in skills-lock.json, and the .claude symlink
-# surface into .agents.
-Exercism/
-workspaces/
-dotfiles/
+# Out-of-scope trees: vendored skills whose content hashes are pinned in
+# skills-lock.json, and the .claude symlink surface into .agents.
 .agents/
 .claude/
+
+# The two non-compiling one-offs that stay outside every check on purpose.
+workspaces/daily-ui/
+workspaces/advent-of-code/2023/zig/
+
+# Exercise docs that the Exercism CLI writes on each download. They are
+# upstream text, and the next download would overwrite a format change.
+Exercism/*/*/HELP.md
+Exercism/*/*/HINTS.md
+Exercism/*/*/README.md
+
+# The line breaks of these course licenses carry their list layout. Prettier
+# would join the lines into one paragraph.
+workspaces/joy-of-react/*/LICENSE.md
 
 # ...but never descend into generated or vendored trees, even for their markdown.
 node_modules/

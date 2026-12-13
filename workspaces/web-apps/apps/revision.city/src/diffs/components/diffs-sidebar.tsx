@@ -9,7 +9,7 @@ import {
 } from '@pierre/icons'
 import type {FileTree, GitStatus} from '@pierre/trees'
 import {useFileTreeSearch} from '@pierre/trees/react'
-import {useSelector, useStore} from '@xstate/store-react'
+import {useSelector} from '@xstate/store-react'
 import {
   type CSSProperties,
   memo,
@@ -45,10 +45,9 @@ import type {
   DiffsStats as DiffsStatsData,
   DiffsViewerHandle,
 } from '@/diffs/lib/types'
-import {type SidebarTab, sidebarLogic} from '@/diffs/state/sidebar-store'
+import type {SidebarStore, SidebarTab} from '@/diffs/state/sidebar-store'
 import {SymbolChangesList, type SymbolSelection} from '@/symbols/components/symbol-changes-list'
-import {useSymbolDiffs} from '@/symbols/components/use-symbol-diffs'
-import type {SymbolDiffRequest} from '@/symbols/lib/symbol-diff-client'
+import type {SymbolDiffsState} from '@/symbols/components/use-symbol-diffs'
 import {CHROME_ICON_BUTTON_CLASS} from './chrome-button-styles'
 import {DiffsCommentsList} from './diffs-comments-list'
 import {DiffsFileTree} from './diffs-file-tree'
@@ -72,17 +71,16 @@ interface DiffsSidebarProps {
   className?: string
   commentSections: readonly DiffsSavedCommentItem[]
   diffStats: DiffsStatsData | null
-  domain?: string
-  symbolDiffRequests: readonly SymbolDiffRequest[]
   mobileOverlayOpen?: boolean
   onMobileClose: () => void
   onSelectComment: (comment: DiffsSavedCommentEntry) => void
   onSelectItem: (itemId: string) => void
   onSelectSymbol: (selection: SymbolSelection) => void
   scrollRef: RefObject<HTMLDivElement | null>
+  sidebarStore: SidebarStore
   source: DiffsFileTreeSource
-  sourcePath: string
   streaming: boolean
+  symbolDiffs: Pick<SymbolDiffsState, 'entries' | 'retry'>
   symbolsAvailable: boolean
   themeCycle: ThemeCycleControls
   viewerRef: RefObject<DiffsViewerHandle | null>
@@ -93,31 +91,21 @@ export const DiffsSidebar = memo(function DiffsSidebar({
   className,
   commentSections,
   diffStats,
-  domain,
-  symbolDiffRequests,
   mobileOverlayOpen = false,
   onMobileClose,
   onSelectComment,
   onSelectItem,
   onSelectSymbol,
   scrollRef,
+  sidebarStore: store,
   source,
-  sourcePath,
   streaming,
+  symbolDiffs,
   symbolsAvailable,
   themeCycle,
   viewerRef,
 }: DiffsSidebarProps) {
-  const store = useStore(sidebarLogic)
   const activeTab = useSelector(store, ({context}) => context.activeTab)
-  const symbolsRequested = useSelector(store, ({context}) => context.status === 'symbolsOpened')
-  // The reads start after the diff stops streaming, so they cover all files.
-  const symbolDiffs = useSymbolDiffs({
-    domain,
-    enabled: symbolsRequested && symbolsAvailable && !streaming,
-    requests: symbolDiffRequests,
-    sourcePath,
-  })
   let totalCommentCount = 0
   for (const section of commentSections) {
     totalCommentCount += section.comments.length

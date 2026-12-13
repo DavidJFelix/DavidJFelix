@@ -18,6 +18,7 @@ import type {
   DiffsSavedCommentEvent,
   DiffsViewerHandle,
 } from '@/diffs/lib/types'
+import {sidebarLogic} from '@/diffs/state/sidebar-store'
 import {docsThemeCatalog, themeController} from '@/diffs/state/theme-controller'
 import {
   type ViewSettingsContext,
@@ -25,6 +26,7 @@ import {
   viewSettingsLogic,
 } from '@/diffs/state/view-settings-store'
 import type {SymbolSelection} from '@/symbols/components/symbol-changes-list'
+import {useSymbolDiffs} from '@/symbols/components/use-symbol-diffs'
 import type {SymbolDiffRequest} from '@/symbols/lib/symbol-diff-client'
 import {OverridableThemeSourceProvider} from './contexts/overridable-theme-source-provider'
 import {DiffsHeader} from './diffs-header'
@@ -55,6 +57,11 @@ export function ReviewUI({domain, path}: ReviewUIProps) {
 function ReviewUIInner({domain, path}: ReviewUIProps) {
   const workerPoolState = useWorkerPoolState()
   const viewSettingsStore = useStore(viewSettingsLogic)
+  const sidebarStore = useStore(sidebarLogic)
+  const symbolsRequested = useSelector(
+    sidebarStore,
+    ({context}) => context.status === 'symbolsOpened',
+  )
   const {
     collapseMode,
     diffIndicators,
@@ -139,6 +146,10 @@ function ReviewUIInner({domain, path}: ReviewUIProps) {
   const handleCloseFileTreeOverlay = useStableCallback(() => {
     viewSettingsStore.trigger.fileTreeOverlayClosed()
   })
+  const handleLoadStart = useStableCallback(() => {
+    viewSettingsStore.trigger.fileTreeOverlayClosed()
+    sidebarStore.trigger.diffLoadStarted()
+  })
   const {
     allItems,
     applyCollapseModeToLoaded,
@@ -157,7 +168,7 @@ function ReviewUIInner({domain, path}: ReviewUIProps) {
     viewerKey,
   } = usePatchLoader({
     domain,
-    onLoadStart: handleCloseFileTreeOverlay,
+    onLoadStart: handleLoadStart,
     path,
     viewerRef,
     viewSettingsStore,
@@ -230,6 +241,20 @@ function ReviewUIInner({domain, path}: ReviewUIProps) {
           : [],
       ),
     [allItems],
+  )
+  const streaming = loadState === 'streaming'
+  const symbolsAvailable =
+    isNullish(domain) || (domain === CODEBERG_HOST && canReadCodebergFiles(path))
+  // The reads start after the diff stops streaming, so they cover all files.
+  const {entries: symbolDiffEntries, retry: retrySymbolDiffs} = useSymbolDiffs({
+    domain,
+    enabled: symbolsRequested && symbolsAvailable && !streaming,
+    requests: symbolDiffRequests,
+    sourcePath: path,
+  })
+  const symbolDiffs = useMemo(
+    () => ({entries: symbolDiffEntries, retry: retrySymbolDiffs}),
+    [retrySymbolDiffs, symbolDiffEntries],
   )
   const handleSelectSymbol = useStableCallback((selection: SymbolSelection) => {
     viewSettingsStore.trigger.fileTreeOverlayClosed()
@@ -320,19 +345,16 @@ function ReviewUIInner({domain, path}: ReviewUIProps) {
             className={css({gridArea: {base: 'viewer', md: 'tree'}})}
             commentSections={commentSections}
             diffStats={diffStats}
-            domain={domain}
-            symbolDiffRequests={symbolDiffRequests}
             mobileOverlayOpen={fileTreeOverlayOpen}
             onMobileClose={handleCloseFileTreeOverlay}
             onSelectComment={handleSelectComment}
             onSelectSymbol={handleSelectSymbol}
             scrollRef={scrollRef}
+            sidebarStore={sidebarStore}
             source={treeSource}
-            sourcePath={path}
-            streaming={loadState === 'streaming'}
-            symbolsAvailable={
-              isNullish(domain) || (domain === CODEBERG_HOST && canReadCodebergFiles(path))
-            }
+            streaming={streaming}
+            symbolDiffs={symbolDiffs}
+            symbolsAvailable={symbolsAvailable}
             themeCycle={themeCycle}
             viewerRef={viewerRef}
             onSelectItem={handleSelectTreeItem}

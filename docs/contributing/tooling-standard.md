@@ -143,8 +143,10 @@ The ownership map above covers quality tooling; this covers the rest of what age
   cannot use the date yet goes in the script's `EXCEPTIONS`, with the reason. Move the date on
   purpose, in a PR of its own, because it changes runtime behavior. Renovate's cloudflare group PR
   reminds you, but does not move it. The steps:
-  1. Pick a date that is not later than the workerd version of wrangler in the root `bun.lock`
-     (`workerd@1.YYYYMMDD.x`). Read the
+  1. Pick a date that is not later than the oldest workerd that a Worker uses. Look in the root
+     `bun.lock` (wrangler and `@cloudflare/vite-plugin`), the harness `bun.lock`, and the
+     `wrangler@` pin in `workspaces/battleground/bin/deploy.ts`. A workerd version `1.YYYYMMDD.x`
+     supports dates up to `YYYY-MM-DD`. Read the
      [compatibility flags](https://developers.cloudflare.com/workers/configuration/compatibility-flags/)
      that become default between the old and the new date.
   2. Set `COMPATIBILITY_DATE`, then run `mise run check:runtime-pins:fix`. It writes the date into

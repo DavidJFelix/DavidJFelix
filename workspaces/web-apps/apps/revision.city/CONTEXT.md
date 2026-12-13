@@ -51,6 +51,10 @@ visitor, or the visitor watches the repository. _Avoid_: group, kind
 **Symbol**: A named declaration in a file diff, such as a function, a class, a method or a config
 key. _Avoid_: entity
 
+**Exported symbol**: A symbol that code in another file can name. Each language has its own rule:
+`export` in TypeScript and JavaScript, a name that starts with an upper case letter in Go. Other
+languages have no rule yet. _Avoid_: public symbol, external symbol
+
 **Symbol kind**: The category of a symbol, shown as a short label such as `fn`, `class` or `key`.
 _Avoid_: entity kind, symbol type
 

@@ -319,6 +319,67 @@ test('does not mark a pure rename as a body edit', async () => {
   expect(diff.changes[0]).not.toHaveProperty('bodyChanged')
 })
 
+const CART_TOTAL =
+  'const total = items.reduce((sum, item) => sum + item.price, 0)\n  return total * rate'
+const LOG_LINE =
+  "const line = level + ': ' + message\n  console.log(line, new Date().toISOString())"
+
+// An added change reads the new symbol, a deleted change the old one, and the
+// other changes read both: one exported side is enough.
+test('marks each type of change as exported when its old or its new symbol is', async () => {
+  const oldSource = [
+    'export function edited() {\n  return 1\n}',
+    'function helper() {\n  return 1\n}',
+    "export function gone() {\n  throw new Error('gone')\n}",
+    'function dropped(left, right) {\n  return left > right\n}',
+    `function sum(items, rate) {\n  ${CART_TOTAL}\n}`,
+    `function log(level, message) {\n  ${LOG_LINE}\n}`,
+    `export class Cart {\n  total(items, rate) {\n    ${CART_TOTAL}\n  }\n}`,
+    'class Basket {}',
+    `class Logger {\n  write(level, message) {\n    ${LOG_LINE}\n  }\n}`,
+    'class Output {}',
+  ].join('\n')
+  const newSource = [
+    'export function edited() {\n  return 2\n}',
+    'function helper() {\n  return 2\n}',
+    'export function fresh(url) {\n  return fetch(url)\n}',
+    'function local(path) {\n  return read(path)\n}',
+    `export function add(items, rate) {\n  ${CART_TOTAL}\n}`,
+    `function print(level, message) {\n  ${LOG_LINE}\n}`,
+    'export class Cart {}',
+    `class Basket {\n  total(items, rate) {\n    ${CART_TOTAL}\n  }\n}`,
+    'class Logger {}',
+    `class Output {\n  write(level, message) {\n    ${LOG_LINE}\n  }\n}`,
+  ].join('\n')
+
+  const diff = await diffSymbols({path: 'src/cart.ts', oldSource, newSource})
+
+  expect(
+    diff.changes.map(({type, qualifiedName, isExported}) => ({type, qualifiedName, isExported})),
+  ).toEqual([
+    {type: 'added', qualifiedName: 'fresh', isExported: true},
+    {type: 'added', qualifiedName: 'local', isExported: false},
+    {type: 'modified', qualifiedName: 'edited', isExported: true},
+    {type: 'modified', qualifiedName: 'helper', isExported: false},
+    {type: 'renamed', qualifiedName: 'add', isExported: true},
+    {type: 'renamed', qualifiedName: 'print', isExported: false},
+    {type: 'moved', qualifiedName: 'Basket.total', isExported: true},
+    {type: 'moved', qualifiedName: 'Output.write', isExported: false},
+    {type: 'deleted', qualifiedName: 'gone', isExported: true},
+    {type: 'deleted', qualifiedName: 'dropped', isExported: false},
+  ])
+})
+
+test('gives no export mark to a change in a language with no export rule', async () => {
+  const oldSource = '.card {\n  width: 700px;\n}\n'
+  const newSource = '.card {\n  width: 701px;\n}\n'
+
+  const diff = await diffSymbols({path: 'src/card.css', oldSource, newSource})
+
+  expect(diff.changes).toMatchObject([{type: 'modified', qualifiedName: '.card'}])
+  expect(diff.changes[0]).not.toHaveProperty('isExported')
+})
+
 test('reports a Java field value edit as a modified field, not a rename', async () => {
   const oldSource = 'class A {\n  static final int MAX = 1;\n}\n'
   const newSource = 'class A {\n  static final int MAX = 2;\n}\n'
@@ -636,6 +697,23 @@ test('reports a change in TypeScript overload order as one row for the group', a
       },
     },
   ])
+})
+
+test('marks the group row of exported TypeScript overloads as exported', async () => {
+  const oldSource = [
+    'export function parse(input: string): Node',
+    'export function parse(input: number): Node',
+    ...PARSE_IMPLEMENTATION,
+  ].join('\n')
+  const newSource = [
+    'export function parse(input: number): Node',
+    'export function parse(input: string): Node',
+    ...PARSE_IMPLEMENTATION,
+  ].join('\n')
+
+  const diff = await diffSymbols({path: 'src/parse.ts', oldSource, newSource})
+
+  expect(diff.changes).toMatchObject([{detail: {item: 'overload'}, isExported: true}])
 })
 
 test('reports removed and edited TypeScript overloads in the group row', async () => {

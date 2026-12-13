@@ -1,4 +1,5 @@
 import type {CodeSymbol, SequenceEdit, SymbolChange, SymbolKind} from './code-symbol'
+import {exportMarkOf} from './code-symbol'
 import {alignByHash} from './sequence-alignment'
 
 // Languages that try overloads in source order and take the first match:
@@ -171,6 +172,7 @@ function createGroupRow({
     oldRange: spanOf(old),
     newRange: spanOf(next),
     detail: {lengthBefore: old.length, lengthAfter: next.length, item: 'overload', edits},
+    ...exportMarkOf([...old, ...next]),
   }
 }
 

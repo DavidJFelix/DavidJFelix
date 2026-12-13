@@ -248,6 +248,21 @@ test('reads a Codeberg diff from Codeberg with one lookup for the batch', async 
   expect(lookups).toHaveLength(1)
 })
 
+test('gives the export mark of each symbol change in the JSON line of the file', async () => {
+  const response = await handleSymbolDiffRequest(
+    createRequest({
+      domain: 'codeberg.org',
+      path: CODEBERG_PULL,
+      files: [{itemId: 'item-1', name: 'src/a.ts', type: 'change'}],
+    }),
+    {fetch: stubCodeberg()},
+  )
+
+  await expect(readLines(response)).resolves.toMatchObject([
+    {itemId: 'item-1', diff: {changes: [{type: 'modified', name: 'greet', isExported: true}]}},
+  ])
+})
+
 test('answers a file with no grammar without reading it', async () => {
   const fetcher = vi.fn<FetchLike>()
 

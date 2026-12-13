@@ -1,7 +1,7 @@
 import type {Parser, SyntaxNode} from '@lezer/common'
 
 import type {CodeSymbol, SequenceElement, SymbolKind, SymbolSpan, SymbolSpec} from './code-symbol'
-import {anonymousScopeProp, symbolProp} from './code-symbol'
+import {anonymousScopeProp, exportRuleProp, symbolProp} from './code-symbol'
 import {computeSignature} from './symbol-signature'
 
 // A generated file, such as a lockfile or a bundled asset, can hold tens of
@@ -164,6 +164,7 @@ interface FoundSymbol {
   readonly node: SyntaxNode
   readonly leading: readonly SyntaxNode[]
   readonly sequence?: readonly SyntaxNode[]
+  readonly isExported?: boolean
 }
 
 interface SymbolFrame {
@@ -172,6 +173,7 @@ interface SymbolFrame {
   readonly from: number
   readonly to: number
   readonly container: boolean
+  readonly isExported?: boolean
 }
 
 function collectSymbolNodes({
@@ -179,6 +181,7 @@ function collectSymbolNodes({
   parser,
 }: ExtractSymbolsParams): readonly FoundSymbol[] | undefined {
   const tree = parser.parse(source)
+  const exportRule = tree.topNode.type.prop(exportRuleProp)?.({node: tree.topNode, source})
   const found: FoundSymbol[] = []
   const open: SymbolFrame[] = []
   const nameCounts = new Map<string, number>()
@@ -242,13 +245,31 @@ function collectSymbolNodes({
         tooLarge = true
         return false
       }
-      found.push({kind, name, qualifiedName, basePath, occurrence, node, leading, sequence})
+      const enclosing = open.at(-1)
+      const isExported =
+        exportRule === undefined
+          ? undefined
+          : enclosing?.isExported !== false &&
+            exportRule({node, source, name, enclosingKind: enclosing?.kind})
+      const mark = isExported === undefined ? {} : {isExported}
+      found.push({
+        kind,
+        name,
+        qualifiedName,
+        basePath,
+        occurrence,
+        node,
+        leading,
+        sequence,
+        ...mark,
+      })
       open.push({
         name: segment,
         kind,
         from: node.from,
         to: node.to,
         container: spec.container === true,
+        ...mark,
       })
       return true
     },

@@ -1,11 +1,11 @@
 ---
 name: dependency-freshness
-description: Discover, evaluate, apply, and PR dependency updates across the monorepo. Use when the user invokes /dependency-freshness, runs the freshness GitHub Action, or asks to "check for updates" / "bump deps" / "refresh dependencies". Handles npm, mise-managed tools, and Cargo. Splits patch+minor batches per ecosystem, majors and known-incompatible bumps into their own PRs.
+description: Discover, evaluate, apply, and PR dependency updates across the monorepo. Use when the user invokes /dependency-freshness or asks to "check for updates" / "bump deps" / "refresh dependencies". Handles npm, mise-managed tools, and Cargo. Splits patch+minor batches per ecosystem, majors and known-incompatible bumps into their own PRs.
 ---
 
 # Dependency Freshness Skill
 
-This skill keeps the repo's packages and tools current. It runs in two modes: locally via the `/dependency-freshness` slash command, and on cron via a GitHub Action. The behavior is the same — only the trigger differs.
+This skill keeps the repo's packages and tools current. It runs locally, through the `/dependency-freshness` slash command. Renovate, not this skill, runs the scheduled updates (see Triggers).
 
 ## Ecosystems covered
 

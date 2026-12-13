@@ -20,22 +20,22 @@
     "test:e2e:update": "playwright test --update-snapshots"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "14.4.10",
+    "@astrojs/cloudflare": "catalog:",
     "@davidjfelix/og": "workspace:*",
     "@davidjfelix/theme": "workspace:*",
-    "@sentry/astro": "11.23.0",
-    "astro": "^7.3.0",
-    "posthog-js": "^1.393.0",
-    "zod": "^4.4.3"
+    "@sentry/astro": "catalog:",
+    "astro": "catalog:",
+    "posthog-js": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
-    "@astrojs/check": "0.9.12",
+    "@astrojs/check": "catalog:",
     "@playwright/test": "catalog:",
-    "@sentry/cloudflare": "11.23.0",
+    "@sentry/cloudflare": "catalog:",
     "@types/bun": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "oxlint-tsgolint": "catalog:",
-    "typescript": "6.0.3",
+    "typescript": "catalog:typescript-6",
     "vitest": "catalog:",
     "wrangler": "catalog:"
   }

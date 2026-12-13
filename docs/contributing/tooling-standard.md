@@ -31,7 +31,7 @@ Applies to every JS/TS app (Astro, React, Vue, Svelte, TanStack Start, Nuxt, pla
 | Format (JS/TS/JSX/TSX, JSON/JSONC, CSS, Vue)                            | oxfmt                        | root `.oxfmtrc.json`                                                  |
 | Format (`.astro` frontmatter, `.svelte` script blocks)                  | Biome                        | root `biome.jsonc` (`formatter.includes`)                             |
 | Import organizing                                                       | Biome assist                 | root `biome.jsonc`                                                    |
-| Type checking                                                           | tsc (`typescript` 7, native) | per-app `tsconfig.json`                                               |
+| Type checking                                                           | tsc (`typescript` 7, native) | app `tsconfig.json` extends `@davidjfelix/tsconfig` or its framework  |
 | Markdown / MDX formatting                                               | Prettier (md/mdx only)       | root `.prettierrc.json` (`proseWrap: always`), root `.prettierignore` |
 
 Oxlint is the primary linter and oxfmt the primary formatter; Biome remains only where oxc does not
@@ -45,12 +45,17 @@ sorting).
 Type checking is the native `tsc` (`typescript` 7) wherever the check is bare tsc. Framework apps
 keep their framework checker -- `astro check`, `svelte-check`, `vue-tsc` (via `nuxt typecheck`) --
 and those embed the TypeScript JS compiler API that the native compiler no longer ships, so every
-framework-checked app pins `typescript` 6 outright, with `@astrojs/check` declared beside it in the
-Astro apps. (The Astro apps ran `typescript` 7 for a while by keeping `@astrojs/check` and a
-`typescript` 6 at the web-apps workspace root for `astro check` to walk up to; astro 7.3.4 closed
-that seam by resolving `typescript` from the app itself and refusing 7 -- rationale note in the root
-`bunfig.toml`.) Renovate holds the pinned spots below 7 until the checkers support TS 7, expected
-around 7.1.
+framework-checked app takes `typescript` 6 from the `typescript-6` catalog, with `@astrojs/check`
+declared beside it in the Astro apps. (The Astro apps ran `typescript` 7 for a while by keeping
+`@astrojs/check` and a `typescript` 6 at the web-apps workspace root for `astro check` to walk up
+to; astro 7.3.4 closed that seam by resolving `typescript` from the app itself and refusing 7 --
+rationale note in the root `bunfig.toml`.) Renovate holds the `typescript-6` catalog below 7 until
+the checkers support TS 7, expected around 7.1.
+
+An app that has no framework-owned `tsconfig.json` extends `@davidjfelix/tsconfig/base.json` from
+`workspaces/web-apps/packages/tsconfig`, and so do the shared packages. The base holds the compiler
+options. The app keeps only what is its own: `include`, `exclude`, `paths`, and `types`. The Astro,
+SvelteKit, and Nuxt apps extend the config that their framework generates.
 
 ### Rust
 
@@ -96,15 +101,16 @@ The ownership map above covers quality tooling; this covers the rest of what age
   only the tools install them with `bun install --frozen-lockfile --filter ./`, which skips the
   dependencies of every member. Bump a tool by editing the root manifest, running `bun install`
   there, and committing the lockfile with it.
-- **Catalogs**: shared dev tooling (vitest and its coverage/browser packages, Playwright, wrangler,
-  vite and its React plugin, the oxlint plugins, `@types/bun` / `@types/node` / React types, jsdom,
-  Panda, the Cloudflare plugin and worker types, svelte-check) and the dependencies the exercise
-  packages share (Parcel, lodash) are pinned once in the root `package.json`'s `workspaces.catalog`
-  and referenced as `catalog:` from every member. Add a new shared tool to the catalog rather than
-  pinning it per app. Renovate's bun manager does not read bun catalogs. A JSONata custom manager in
-  `.github/renovate.json` tracks the root catalog instead. A post-upgrade
-  `bun install --lockfile-only` refreshes `bun.lock` after each catalog update. When a Renovate
-  release reads bun catalogs, delete the custom manager and its post-upgrade task.
+- **Catalogs**: each dependency that two or more members declare is pinned once, at an exact
+  version, in the root `package.json`'s `workspaces.catalog`, and every member references it as
+  `catalog:`, peer dependencies included, so that members stay on one version. A dependency that
+  only one member declares stays in that member's manifest. When a second member adds it, move it to
+  the catalog. `typescript` has two named catalogs in `workspaces.catalogs`: the framework-checked
+  apps reference `catalog:typescript-6`, and every other member references `catalog:typescript-7`.
+  The Renovate bun manager now reads both kinds of catalog. The JSONata custom manager in
+  `.github/renovate.json` reads them too, and its post-upgrade `bun install --lockfile-only`
+  refreshes `bun.lock` after each catalog update. Delete the custom manager and its post-upgrade
+  task when a bun manager catalog update shows that it refreshes `bun.lock`.
 - **JS/TS package manager**: `bun` -- installer (`bun install`), script runner (`bun run`), and
   local-bin runner (`bun x`). Node stays the toolchain runtime: vitest, Playwright, wrangler, and
   the framework CLIs all run on the mise-pinned node, and `bun test` does not replace vitest. `npm`

@@ -6,7 +6,7 @@ name = "revision-city"
 # (cloudflare/workers-sdk#11100). Server-side Sentry reads VITE_PUBLIC_SENTRY_DSN
 # (inlined at build, same as the client); no-op until it's set.
 main = "src/server.ts"
-compatibility_date = "2026-06-01"
+compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 
 # Version URLs stay off for production. Previews upload as versions of the dev

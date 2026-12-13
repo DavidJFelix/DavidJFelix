@@ -30,8 +30,5 @@
   "browserslist": "> 0.5%, last 2 versions, not dead",
   "staticFiles": {
     "staticPath": "assets"
-  },
-  "engines": {
-    "node": ">=22"
   }
 }

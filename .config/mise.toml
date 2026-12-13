@@ -100,6 +100,21 @@ description = "Verify agent persona frontmatter and the .claude/agents symlink m
 run = "bun bin/check-agents.ts"
 dir = "{{config_root}}"
 
+[tasks."check:runtime-pins"]
+description = "Verify every Worker uses the repo compatibility date and no package.json declares engines.node"
+run = "bun bin/check-runtime-pins.ts"
+dir = "{{config_root}}"
+
+# revision.city commits the types that `wrangler types` generates from its
+# compatibility date, and its typecheck fails when they are stale.
+[tasks."check:runtime-pins:fix"]
+description = "Write the repo compatibility date into every Worker config and regenerate revision.city's Worker types"
+run = [
+  "bun bin/check-runtime-pins.ts --write",
+  "bun run --cwd workspaces/web-apps/apps/revision.city types",
+]
+dir = "{{config_root}}"
+
 # Rust: one Cargo workspace at the repo root holds every crate. mise installs
 # the toolchain that rust-toolchain.toml pins (see [settings] above).
 [tasks."lint:rust"]

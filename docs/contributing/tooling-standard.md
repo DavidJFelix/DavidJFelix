@@ -82,7 +82,10 @@ The ownership map above covers quality tooling; this covers the rest of what age
   `.config/mise.lock` pins exact versions. Whenever you add a tool or bump a version, run
   `mise install` and commit the resulting `mise.lock` change in the same PR -- CI fails on a stale
   lockfile. (If `mise install` hits the GitHub releases API rate limit, set `GITHUB_TOKEN` -- a
-  no-scope PAT works -- and retry. Do not skip the lockfile update.)
+  no-scope PAT works -- and retry. Do not skip the lockfile update.) The mise pin is the only Node
+  version: no `package.json` declares `engines.node`, and `mise run check:runtime-pins` fails on
+  one. The field does nothing here: bun does not enforce it, no package is published, and the
+  Workers do not run on Node.
 - **npm-distributed tools**: the repo-root `package.json` pins every npm CLI the repo runs as a tool
   -- `@biomejs/biome`, `oxlint`, `oxfmt`, `prettier`, `cspell` and its JUnit reporter, the pi coding
   agent, `turbo` -- as exact-version devDependencies of the root workspace package, locked by the
@@ -134,6 +137,20 @@ The ownership map above covers quality tooling; this covers the rest of what age
   found. Do not introduce new task tooling (moon, Taskfile, etc.) without an explicit ask.
 - **Deployment**: Cloudflare. (Vercel has been dropped -- remove references when encountered.)
   Pulumi / SST / Alchemy may come in later; not needed yet.
+- **Workers compatibility date**: every Worker uses one compatibility date, `COMPATIBILITY_DATE` in
+  `bin/check-runtime-pins.ts`. `mise run check:runtime-pins` (in `ci-repo.yml`) fails when a
+  wrangler config, or a file in the script's `MIRRORS` list, states another date. A Worker that
+  cannot use the date yet goes in the script's `EXCEPTIONS`, with the reason. Move the date on
+  purpose, in a PR of its own, because it changes runtime behavior. Renovate's cloudflare group PR
+  reminds you, but does not move it. The steps:
+  1. Pick a date that is not later than the workerd version of wrangler in the root `bun.lock`
+     (`workerd@1.YYYYMMDD.x`). Read the
+     [compatibility flags](https://developers.cloudflare.com/workers/configuration/compatibility-flags/)
+     that become default between the old and the new date.
+  2. Set `COMPATIBILITY_DATE`, then run `mise run check:runtime-pins:fix`. It writes the date into
+     every config and regenerates revision.city's `worker-configuration.d.ts`.
+  3. In the PR, list each Worker whose date moves. The preview deploys and smoke tests prove them.
+     If a Worker fails, move it into `EXCEPTIONS`.
 
 ## How enforcement is wired
 

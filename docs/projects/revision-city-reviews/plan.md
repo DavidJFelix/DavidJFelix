@@ -168,8 +168,10 @@ Steps, each a small PR:
    shape, or comes after 5 minutes is final. A chunk review that the harness saved does not answer
    for the tool loop, and the keys of the tool loop did not change. In a local run across the two
    Workers, the harness reviewed a small diff, and its finding went through the check of findings.
-   Done. On 2026-12-11, Felix set production to `harness`. The dev Worker stays on `tool-loop`,
-   because it has no `REVIEW_AGENT` binding.
+   Done. On 2026-12-13, production used `harness` for its first reviews. In the first run, 6 of 24
+   chunk reviews failed: answers after the step limit were text, not JSON, one answer was a usage
+   limit message, and two answers had one character. Production went back to `tool-loop` until the
+   harness answers are fixed.
 5. **Comparison.** Findings, cost, and time for the harness and the tool loop on the same pull
    requests.
 6. **Delete the tool loop.**

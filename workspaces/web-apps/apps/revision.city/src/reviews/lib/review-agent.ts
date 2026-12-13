@@ -1,13 +1,14 @@
 import {z} from 'zod'
 import type {AskModel, AskModelResult} from './ask-model'
-import {type CompletionUsage, NO_USAGE, type ToolDefinition} from './openrouter'
+import {type CompletionUsage, hasJsonObjectStart, NO_USAGE, type ToolDefinition} from './openrouter'
 import type {FileRead} from './repository-snapshot'
 import {cutText, type ReviewToolCall, type ReviewTools, type ToolOutput} from './review-tools'
 import {
-  CUT_NOTE,
-  MAX_TOOL_CALLS_PER_ROUND,
+  EMPTY_SUBMIT_NOTE,
+  isEmptyObjectText,
   MAX_TOOL_OUTPUT_CHARS,
-  MAX_TOOL_ROUNDS,
+  SUBMIT_ANSWER_TOOL,
+  SUBMIT_NOW_NOTE,
 } from './tool-loop'
 import type {LogWideEvent, WideEventFields} from './wide-event'
 
@@ -61,14 +62,36 @@ export class ReviewAgentError extends Error {
 // twice: once for the review, then once for the checks of its findings.
 export const REVIEW_AGENT_TIMEOUT_MS = 5 * 60_000
 
-// OpenCode makes its last step an answer without tools, as the last round of
-// the tool loop does.
-const MAX_STEPS = MAX_TOOL_ROUNDS + 1
+// Each step sends the whole conversation again, so the budget also bounds the
+// cost. In the first reviews through the harness, an ask that ended before the
+// step limit made at most 10 tool calls.
+const TOOL_CALL_BUDGET = 10
 
-const MAX_TOOL_CALLS = MAX_TOOL_ROUNDS * MAX_TOOL_CALLS_PER_ROUND
+// A read that the budget refuses, an empty submit_answer call, the call with
+// the answer, and the last reply.
+const STEPS_AFTER_READS = 4
 
-const NOT_RUN =
-  'Not run: the tool call limit for this review is used up. Answer with what you have.'
+// OpenCode takes the tools away at the step limit, so a model that follows the
+// tool results ends before it.
+const MAX_STEPS = TOOL_CALL_BUDGET + STEPS_AFTER_READS + 1
+
+const BUDGET_USED_UP = 'the tool budget for this review is used up'
+
+const NOT_RUN_OVER_BUDGET = `Not run: ${BUDGET_USED_UP}. ${SUBMIT_NOW_NOTE}`
+
+const CUT_OVER_BUDGET = `\n(Cut: ${BUDGET_USED_UP}.) ${SUBMIT_NOW_NOTE}`
+
+const ANSWER_IN = 'Your answer is in. End your turn now, with no more tool calls and no text.'
+
+const NOT_RUN_AFTER_ANSWER = `Not run: ${ANSWER_IN}`
+
+const ASK_FOR_ANSWER_AGAIN = `${EMPTY_SUBMIT_NOTE} ${SUBMIT_NOW_NOTE}`
+
+// The agent call event keeps the start of a final text that gave no answer, so
+// a query can count provider messages in place of answers.
+const FINAL_TEXT_CHARS = 200
+
+type AnswerSource = 'submit' | 'text' | 'none'
 
 export interface CreateReviewAgentAskParams {
   agent: ReviewAgent
@@ -90,25 +113,39 @@ export function createReviewAgentAsk({
     // wait for the harness and not the CPU time.
     const startedAt = Date.now()
     const base = {event: 'agent call', ...sharedFields, ...eventFields}
-    const runner = tools === undefined ? undefined : createToolRunner(tools)
+    // The answer comes in as a submit_answer call, as in the tool loop, also
+    // for an ask without read tools: the final text of the model is often not
+    // the JSON answer.
+    const runner = createToolRunner(tools)
     const request: ReviewAgentRequest = {
       prompt,
       system,
       model,
-      ...(tools === undefined || runner === undefined
-        ? {}
-        : {tools: tools.definitions, runTool: runner.runTool, maxSteps: MAX_STEPS}),
+      tools: [...(tools?.definitions ?? []), SUBMIT_ANSWER_TOOL],
+      runTool: runner.runTool,
+      maxSteps: MAX_STEPS,
     }
+    const runFields = () => ({
+      durationMs: Date.now() - startedAt,
+      emptySubmits: runner.emptySubmits(),
+      budgetEnded: runner.budgetEnded(),
+    })
     try {
       const answer = parseAnswer(
-        await askWithTimeLimit({agent, request, timeoutMs, onTimeout: () => runner?.stop()}),
+        await askWithTimeLimit({agent, request, timeoutMs, onTimeout: runner.stop}),
       )
-      const result = toResult({answer, reads: runner?.reads() ?? []})
+      const {result, answerSource, finalText} = toResult({
+        answer,
+        submitted: runner.submitted(),
+        reads: runner.reads(),
+      })
       log({
         ...base,
         outcome: 'error' in result ? 'unanswered' : 'success',
-        reason: 'error' in result ? String(result.error) : undefined,
-        durationMs: Date.now() - startedAt,
+        reason: 'error' in result ? String(result.error) : answer.reason,
+        answerSource,
+        finalText,
+        ...runFields(),
         toolCalls: answer.toolCalls,
         agentModel: answer.model,
         inputTokens: answer.inputTokens,
@@ -119,14 +156,20 @@ export function createReviewAgentAsk({
       })
       return result
     } catch (error) {
+      // A submitted answer stays the answer when the model call after it
+      // fails or passes the time limit. The harness then gives no usage.
+      const submitted = runner.submitted()
       log({
         ...base,
-        outcome: 'error',
+        outcome: submitted === undefined ? 'error' : 'success',
         reason: String(error),
-        durationMs: Date.now() - startedAt,
-        toolCalls: runner?.callCount() ?? 0,
+        answerSource: submitted === undefined ? 'none' : 'submit',
+        ...runFields(),
+        toolCalls: runner.callCount(),
       })
-      return {error, usage: NO_USAGE}
+      return submitted === undefined
+        ? {error, usage: NO_USAGE}
+        : {text: submitted, usage: NO_USAGE, reads: runner.reads()}
     }
   }
 }
@@ -136,45 +179,81 @@ interface ToolRunner {
   // After this, each tool call rejects, so the harness ends the turn and makes
   // no more model calls for it.
   stop: () => void
+  // Every call that came to runTool, submit_answer calls included.
   callCount: () => number
   // Every path that a tool looked up, once per path.
   reads: () => FileRead[]
+  // The arguments of the first submit_answer call that had an answer.
+  submitted: () => string | undefined
+  emptySubmits: () => number
+  // True when a read tool call was cut or not run because a budget was used up.
+  budgetEnded: () => boolean
 }
 
-// Keeps the limits of the tool loop: the count of tool calls, and the
-// characters of tool output that one ask sends to the model.
-function createToolRunner(tools: ReviewTools): ToolRunner {
+// The budgets end the review through the tool results, which tell the model
+// to submit its answer. OpenCode's step limit is only a backstop.
+function createToolRunner(tools: ReviewTools | undefined): ToolRunner {
   let callCount = 0
+  let readCount = 0
   let outputBudget = MAX_TOOL_OUTPUT_CHARS
   let stopped = false
+  let submitted: string | undefined
+  let emptySubmits = 0
+  let budgetEnded = false
   const reads = new Map<string, FileRead>()
+
+  const submit = (call: ReviewToolCall): string => {
+    if (submitted !== undefined) {
+      return ANSWER_IN
+    }
+    if (isEmptyObjectText(call.arguments)) {
+      emptySubmits += 1
+      return ASK_FOR_ANSWER_AGAIN
+    }
+    submitted = call.arguments
+    return ANSWER_IN
+  }
+
+  const read = async (call: ReviewToolCall): Promise<string> => {
+    if (submitted !== undefined) {
+      return NOT_RUN_AFTER_ANSWER
+    }
+    if (tools === undefined || readCount >= TOOL_CALL_BUDGET || outputBudget <= 0) {
+      budgetEnded = true
+      return NOT_RUN_OVER_BUDGET
+    }
+    readCount += 1
+    const output = await tools
+      .run(call)
+      .catch((error: unknown): ToolOutput => ({content: `The tool failed: ${String(error)}`}))
+    if (output.read !== undefined) {
+      reads.set(output.read.path, output.read)
+    }
+    const fits = output.content.length <= outputBudget
+    const content = fits
+      ? output.content
+      : `${cutText(output.content, Math.max(0, outputBudget))}${CUT_OVER_BUDGET}`
+    outputBudget -= output.content.length
+    budgetEnded ||= !fits
+    return content
+  }
+
   return {
     runTool: async (call) => {
       if (stopped) {
         throw new Error('The time limit of the review agent is over.')
       }
       callCount += 1
-      if (callCount > MAX_TOOL_CALLS) {
-        return {content: NOT_RUN}
-      }
-      const output = await tools
-        .run(call)
-        .catch((error: unknown): ToolOutput => ({content: `The tool failed: ${String(error)}`}))
-      if (output.read !== undefined) {
-        reads.set(output.read.path, output.read)
-      }
-      const content =
-        output.content.length <= outputBudget
-          ? output.content
-          : `${cutText(output.content, Math.max(0, outputBudget))}${CUT_NOTE}`
-      outputBudget -= output.content.length
-      return {content}
+      return {content: call.name === SUBMIT_ANSWER_TOOL.name ? submit(call) : await read(call)}
     },
     stop: () => {
       stopped = true
     },
     callCount: () => callCount,
     reads: () => [...reads.values()],
+    submitted: () => submitted,
+    emptySubmits: () => emptySubmits,
+    budgetEnded: () => budgetEnded,
   }
 }
 
@@ -223,19 +302,42 @@ function parseAnswer(value: unknown): ReviewAgentAnswer {
 
 interface ToResultParams {
   answer: ReviewAgentAnswer
+  submitted?: string
   reads: FileRead[]
 }
 
-function toResult({answer, reads}: ToResultParams): AskModelResult {
+interface AskOutcome {
+  result: AskModelResult
+  answerSource: AnswerSource
+  finalText?: string
+}
+
+// As the tool loop does, a final text with a JSON object counts as the answer
+// when no submit_answer call had one.
+function toResult({answer, submitted, reads}: ToResultParams): AskOutcome {
   const usage = toCompletionUsage(answer)
-  if (answer.status === 'unanswered') {
-    const reason = answer.reason ?? 'no reason given'
-    return {error: new ReviewAgentError(`The review agent did not answer: ${reason}`, false), usage}
+  if (submitted !== undefined) {
+    return {result: {text: submitted, usage, reads}, answerSource: 'submit'}
   }
-  if (!answer.text) {
-    return {error: new ReviewAgentError('The review agent gave an empty answer', false), usage}
+  const text = answer.text ?? ''
+  if (answer.status === 'done' && hasJsonObjectStart(text)) {
+    return {result: {text, usage, reads}, answerSource: 'text'}
   }
-  return {text: answer.text, usage, reads}
+  return {
+    result: {error: describeMissingAnswer(answer), usage},
+    answerSource: 'none',
+    finalText: text === '' ? undefined : text.slice(0, FINAL_TEXT_CHARS),
+  }
+}
+
+function describeMissingAnswer({status, text, reason}: ReviewAgentAnswer): ReviewAgentError {
+  const message =
+    status === 'unanswered'
+      ? `The review agent did not answer: ${reason ?? 'no reason given'}`
+      : text
+        ? 'The review agent gave no JSON answer'
+        : 'The review agent gave an empty answer'
+  return new ReviewAgentError(message, false)
 }
 
 // The cost table counts cached input as prompt tokens and reasoning as

@@ -171,7 +171,11 @@ Steps, each a small PR:
    Done. On 2026-12-13, production used `harness` for its first reviews. In the first run, 6 of 24
    chunk reviews failed: answers after the step limit were text, not JSON, one answer was a usage
    limit message, and two answers had one character. Production went back to `tool-loop` until the
-   harness answers are fixed.
+   harness answers are fixed. The fix: as in the tool loop, the model sends its answer in a
+   `submit_answer` call, which the callback keeps. The final text is only a fallback. After 10 tool
+   calls or 48,000 characters of tool output, the tool results tell the model to submit. The step
+   limit of 15 is only a backstop. The `agent call` event tells where the answer came from, and an
+   ask without an answer is a failure in it.
 5. **Comparison.** Findings, cost, and time for the harness and the tool loop on the same pull
    requests.
 6. **Delete the tool loop.**

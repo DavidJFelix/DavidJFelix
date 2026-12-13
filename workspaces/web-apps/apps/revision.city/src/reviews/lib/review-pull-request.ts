@@ -84,7 +84,6 @@ export async function reviewChunk({
   const system = buildSystemPrompt({
     reviewer,
     withTools: tools !== undefined,
-    engine: engine.name,
     guides: selectGuides({guides, path: chunk.path}),
   })
   const key = await chunkReviewKey({

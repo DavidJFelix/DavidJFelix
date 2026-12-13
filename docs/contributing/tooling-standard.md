@@ -154,22 +154,22 @@ The ownership map above covers quality tooling; this covers the rest of what age
 - **Root config files** (`package.json`, `turbo.json`, `biome.jsonc`, `.oxlintrc.jsonc`,
   `.oxfmtrc.json`, `.prettierrc.json`, etc.) are formatted by the root `mise run format` task
   (oxfmt, plus a Biome lint of Biome's own configs) and gated by `ci-repo.yml`.
-- **Repo-owned Markdown** (`docs/`, root `*.md`, `.github/`) is format-gated by the root
-  `mise run format:md` task (a bare `prettier --check .`, scope set by `.prettierignore`) and
-  `ci-docs.yml`. Apps are excluded — their per-app format gates own their markdown, and djf.io's
-  blog content keeps its semantic line breaks via the app's own `.prettierignore`. The legacy dirs
-  and the hash-locked `.agents/` skills are excluded too.
+- **Repo-owned Markdown** (`docs/`, root `*.md`, `.github/`, the exercise trees, `dotfiles/`) is
+  format-gated by the root `mise run format:md` task (a bare `prettier --check .`, scope set by
+  `.prettierignore`) and `ci-docs.yml`. Apps are excluded — their per-app format gates own their
+  markdown, and djf.io's blog content keeps its semantic line breaks via the app's own
+  `.prettierignore`. The hash-locked `.agents/` skills are excluded too.
 
 ## Known caveats / open decisions
 
 - **Two trees stay outside every check on purpose.** `workspaces/daily-ui/` (no manifest) and the
   Zig day of Advent of Code 2023 are non-compiling one-offs: no workspace, lint, format, spell, or
-  Markdown check reads them. Every other tree is in scope. The spell check reads `workspaces/`,
-  `Exercism/`, and `dotfiles/`; `.config/cspell.jsonc` leaves out the puzzle inputs, the docs that
-  the Exercism CLI writes, and an iTerm2 preferences export by path. The root Markdown check covers
-  the same trees, with three exceptions: the web apps and shared packages, which own their Markdown;
-  the Exercism CLI docs; and the Joy of React course licenses. The JavaScript and TypeScript
-  exercises under `workspaces/joy-of-react/` and `workspaces/advent-of-code/2020/` are members of
-  the root bun workspace, and `ci-web-apps.yml` runs their lint, format, typecheck, and build
-  scripts with the web apps. Every Rust crate is a member of the root Cargo workspace, which the
-  `CI rust` workflow lints, formats, and tests (see [Rust](#rust)).
+  Markdown check reads them. The exercise trees and `dotfiles/` are in scope. The spell check reads
+  `workspaces/`, `Exercism/`, and `dotfiles/`; `.config/cspell.jsonc` leaves out the puzzle inputs,
+  the docs that the Exercism CLI writes, and an iTerm2 preferences export by path. The root Markdown
+  check covers the same trees, with three exceptions: the web apps and shared packages, which own
+  their Markdown; the Exercism CLI docs; and the Joy of React course licenses. The JavaScript and
+  TypeScript exercises under `workspaces/joy-of-react/` and `workspaces/advent-of-code/2020/` are
+  members of the root bun workspace, and `ci-web-apps.yml` runs their lint, format, typecheck, and
+  build scripts with the web apps. Every Rust crate is a member of the root Cargo workspace, which
+  the `CI rust` workflow lints, formats, and tests (see [Rust](#rust)).

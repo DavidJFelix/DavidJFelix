@@ -2,6 +2,8 @@
 # upstream source of the revision.city /diffs viewer port. Used in changelog
 # entries, project docs, and provenance comments.
 diffshub
+# Part of the @pierre/diffs hunk fields noEOFCRDeletions and noEOFCRAdditions
+EOFCR
 pierrecdn
 # GitHub org of Pierre Computer Company, the PierreJS upstream
 pierrecomputer

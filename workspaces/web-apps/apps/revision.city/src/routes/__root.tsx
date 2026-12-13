@@ -1,13 +1,15 @@
 import {ogSite, ogTags} from '@davidjfelix/og'
 import {createThemeBootstrapScript} from '@davidjfelix/theme/bootstrap'
 import {TanStackDevtools} from '@tanstack/react-devtools'
-import {createRootRoute, HeadContent, ScriptOnce, Scripts} from '@tanstack/react-router'
+import {createRootRoute, HeadContent, Outlet, ScriptOnce, Scripts} from '@tanstack/react-router'
 import {TanStackRouterDevtoolsPanel} from '@tanstack/react-router-devtools'
 
 import {css} from 'styled-system/css'
 
 import {SCHEME_THEME_COLOR} from '@/diffs/components/contexts/theme-context'
 import {MODE_KEY} from '@/diffs/state/theme-controller'
+import {FlagsProvider} from '@/flags/flags-context'
+import {loadFlags} from '@/flags/flags-loader'
 import {site} from '@/site'
 import appCss from '../styles.css?url'
 
@@ -58,8 +60,21 @@ export const Route = createRootRoute({
       ],
     }
   },
+  // The flags change only with the flag-overrides cookie, so they load once for
+  // each page load. A change to the cookie shows after a reload.
+  loader: () => loadFlags(),
+  shouldReload: false,
   shellComponent: RootDocument,
+  component: RootLayout,
 })
+
+function RootLayout() {
+  return (
+    <FlagsProvider on={Route.useLoaderData()}>
+      <Outlet />
+    </FlagsProvider>
+  )
+}
 
 function RootDocument({children}: {children: React.ReactNode}) {
   return (

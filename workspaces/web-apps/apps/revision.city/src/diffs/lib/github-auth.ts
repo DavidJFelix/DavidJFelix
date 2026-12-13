@@ -1,3 +1,4 @@
+import {parseCookies} from '@/lib/cookies'
 import {createGitHubApiUrl, createGitHubHeaders, type GitHubFetch} from '@/lib/github-http'
 import {isRecord, readOptionalNumber, readOptionalString} from '@/lib/json-read'
 
@@ -704,22 +705,6 @@ function readCookiePayload(request: Request, name: string): Record<string, unkno
   } catch {
     return undefined
   }
-}
-
-function parseCookies(header: string | null): Map<string, string> {
-  const cookies = new Map<string, string>()
-  if (isNullish(header)) {
-    return cookies
-  }
-
-  for (const pair of header.split(';')) {
-    const separatorIndex = pair.indexOf('=')
-    if (separatorIndex <= 0) {
-      continue
-    }
-    cookies.set(pair.slice(0, separatorIndex).trim(), pair.slice(separatorIndex + 1).trim())
-  }
-  return cookies
 }
 
 function serializeSessionCookie(session: GitHubAuthSession, secure: boolean): string {

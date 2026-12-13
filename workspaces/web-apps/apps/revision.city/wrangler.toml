@@ -80,7 +80,7 @@ script_name = "revision-city-harness-opencode"
 # bindings. `[env.dev]` has no `REVIEW_AGENT` binding, so `[env.dev.vars]` sets
 # "tool-loop": a review with "harness" and no binding fails.
 [vars]
-REVIEW_ENGINE = "harness"
+REVIEW_ENGINE = "tool-loop"
 
 [[d1_databases]]
 binding = "DB"

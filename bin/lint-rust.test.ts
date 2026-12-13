@@ -12,13 +12,15 @@ const span = {
   is_primary: true,
 }
 
+const rendered =
+  'warning: binding name is too similar\n  --> Exercism/rust/rpn-calculator/src/lib.rs:12:9\n'
+
 const warning: Diagnostic = {
   level: 'warning',
   message: 'binding name is too similar: `cost`, `cast`',
   code: {code: 'clippy::similar_names'},
   spans: [span],
-  rendered:
-    'warning: binding name is too similar\n  --> Exercism/rust/rpn-calculator/src/lib.rs:12:9\n',
+  rendered,
 }
 
 const line = (message: Diagnostic): string => JSON.stringify({reason: 'compiler-message', message})
@@ -49,7 +51,7 @@ test('a diagnostic without a lint code gets a generic title', () => {
 
 test('the report prints each rendered diagnostic once and adds annotations only when asked', () => {
   const lines = [line(warning), line(warning), '{"reason":"build-finished","success":true}', '']
-  expect(report({lines, annotate: false})).toEqual([warning.rendered?.trimEnd()])
+  expect(report({lines, annotate: false})).toEqual([rendered.trimEnd()])
   const annotated = report({lines, annotate: true})
   expect(annotated).toHaveLength(2)
   expect(annotated[1]).toStartWith('::warning ')

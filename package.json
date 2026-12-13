@@ -66,10 +66,13 @@
     "@biomejs/biome": "2.6.10",
     "@cspell/cspell-junit-reporter": "10.7.0",
     "@earendil-works/pi-coding-agent": "1.8.0",
+    "@types/bun": "catalog:",
     "cspell": "10.7.0",
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0",
+    "oxlint-tsgolint": "catalog:",
     "prettier": "3.10.2",
-    "turbo": "2.11.13"
+    "turbo": "2.11.13",
+    "typescript": "7.0.2"
   }
 }

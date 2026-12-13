@@ -26,7 +26,7 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     return new Response('Method not allowed', {status: 405, headers: {allow: 'GET, HEAD'}})
   }
   const key = decodeURIComponent(new URL(request.url).pathname.slice(1))
-  const file =
+  const file: (GameFileHead & {readonly body?: ReadableStream}) | null =
     request.method === 'HEAD' ? await env.GAME_FILES.head(key) : await env.GAME_FILES.get(key)
   if (file === null) {
     return new Response('Not found', {status: 404})
@@ -34,7 +34,7 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
   // The deploy stores the content type and the cache policy on each object.
   const headers = new Headers({etag: file.httpEtag})
   file.writeHttpMetadata(headers)
-  return new Response('body' in file ? file.body : null, {headers})
+  return new Response(file.body, {headers})
 }
 
 export default {fetch: handleRequest}

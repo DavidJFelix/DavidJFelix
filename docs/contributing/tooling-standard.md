@@ -151,9 +151,14 @@ The ownership map above covers quality tooling; this covers the rest of what age
   root runs the whole graph, and one `ci-web-apps.yml` workflow does the same in CI. What actually
   executes is decided by the dependency graph and the cache, not by path filters -- a change to a
   shared package re-runs its consumers because they depend on it.
-- **Root config files** (`package.json`, `turbo.json`, `biome.jsonc`, `.oxlintrc.jsonc`,
-  `.oxfmtrc.json`, `.prettierrc.json`, etc.) are formatted by the root `mise run format` task
-  (oxfmt, plus a Biome lint of Biome's own configs) and gated by `ci-repo.yml`.
+- **Repo-root files** that no workspace member owns are gated by `ci-repo.yml`. The root
+  `mise run format` task runs oxfmt over two globs: every file at the root (`package.json`,
+  `turbo.json`, `tsconfig.json`, the lint and format configs), and the root-owned directories
+  (`bin/`, the session hook in `.claude/hooks/`, `.config/`, `.github/`, `.vscode/`, and the
+  battleground scripts). Biome lints its own configs. The TypeScript in `bin/`, the session hook,
+  and `workspaces/battleground` gets the same checks as a web app: `mise run typecheck:scripts`
+  (tsc, with the root `tsconfig.json` and the battleground's own) and `mise run lint:scripts`
+  (type-aware oxlint).
 - **Repo-owned Markdown** (`docs/`, root `*.md`, `.github/`) is format-gated by the root
   `mise run format:md` task (a bare `prettier --check .`, scope set by `.prettierignore`) and
   `ci-docs.yml`. Apps are excluded — their per-app format gates own their markdown, and djf.io's

@@ -147,7 +147,7 @@ if (import.meta.main) {
       check: () => checkRoute({base, route, fetch, headers}),
     })
     if (problem === null) {
-      console.log(`OK: ${new URL(route, base)} serves a working bundle`)
+      console.log(`OK: ${new URL(route, base).href} serves a working bundle`)
     } else {
       failures.push(problem)
     }

@@ -213,10 +213,10 @@ test('the PR commit list is walked page by page until a short page', async () =>
   expect(calls.filter((call) => call.startsWith(`GET ${pullsPath}`))).toHaveLength(2)
 })
 
-test('a failing PR commit list is an error, not an empty comment', async () => {
+test('a failing PR commit list is an error, not an empty comment', () => {
   const {gh} = fakeGh({[pullsPath]: () => ({status: 403, body: 'rate limited'})})
 
-  await expect(
+  expect(
     resolveChangedCommits({
       gh,
       repo,

@@ -9,9 +9,9 @@ This skill keeps the repo's packages and tools current. It runs in two modes: lo
 
 ## Ecosystems covered
 
-1. **npm** — every `package.json` outside `node_modules` (see Discovery below). The repo root is the one bun workspace, with one `bun.lock`. Its `package.json` pins the npm CLIs the repo runs as tools: biome, oxlint, oxfmt, prettier, cspell, pi, and turbo. Its `workspaces.catalog` pins the dev tooling that members share, so bump the catalog entry, not the `catalog:` references. Each harness under `workspaces/harnesses/` is its own install root with its own `bun.lock`.
+1. **npm** — every `package.json` outside `node_modules` (see Discovery below). The repo root is the one bun workspace, with one `bun.lock`. Its `package.json` pins the npm CLIs the repo runs as tools: biome, oxlint and oxlint-tsgolint, oxfmt, prettier, cspell, pi, turbo, and typescript (with `@types/bun`) for the repo scripts. Its `workspaces.catalog` pins the dev tooling that members share, so bump the catalog entry, not the `catalog:` references. Each harness under `workspaces/harnesses/` is its own install root with its own `bun.lock`.
 2. **mise** — runtimes and non-npm CLIs in `.config/mise.toml` (`mise.lock` is the source of truth for resolved versions).
-3. **Cargo** — Rust workspace at the repo root, members under `Advent-of-Code/2022/rust/*` plus standalone crates under `Exercism/rust/*`.
+3. **Cargo** — one Rust workspace at the repo root, with one `Cargo.lock`. Every crate in the repo is a member: the `members` list in the root `Cargo.toml` is the full list (`crates/`, `Exercism/rust/`, the Advent of Code Rust days, and `workspaces/battleground`).
 
 If new ecosystems appear (Go, etc.), extend this skill rather than forking it.
 
@@ -23,9 +23,9 @@ For each run:
 
 Build a single list of `(ecosystem, project, package, current, latest)` rows.
 
-- **npm**: for each `package.json` outside `node_modules`, run `pnpm outdated --format json` (or equivalent). Capture dependencies and devDependencies.
+- **npm**: at each install root (the repo root and each harness under `workspaces/harnesses/`), run `bun outdated --recursive`, which lists every workspace member. Capture dependencies and devDependencies. A `catalog:` reference resolves to the root `workspaces.catalog` entry.
 - **mise**: parse `.config/mise.toml`. For each tool, look up the latest via `mise latest <tool>`.
-- **Cargo**: for each `Cargo.toml`, run `cargo outdated` (if installed) or compare `[dependencies]` entries to `cargo search <crate> --limit 1`.
+- **Cargo**: at the repo root, run `cargo outdated --workspace` (if installed) or compare the `[dependencies]` entries of each member's `Cargo.toml` to `cargo search <crate> --limit 1`.
 
 Skip packages pinned to an exact version with an inline comment marker `# freshness:hold` (or equivalent for JSON — a sibling `freshness-hold` field in a `_meta` block).
 
@@ -60,8 +60,8 @@ For each batch:
 Per project touched by the batch:
 
 - Run the project's `lint`, `test` (or `test:unit` if both unit and e2e exist), and `build` scripts when they exist.
-- For Cargo crates: `cargo check` + `cargo test`.
-- For mise tool bumps: run `mise install` and any project script that exercises that tool (e.g. `pnpm lint` for biome/oxlint bumps).
+- For Cargo crates: `mise run lint:rust` and `mise run test:rust` at the repo root.
+- For tool bumps: run `mise install` (for a mise tool) or `bun install` (for a root npm CLI), then the tasks that exercise that tool. For biome, oxlint, oxfmt, or typescript, that is `mise run check` (turbo runs every member's scripts) plus the root `mise run format`, `mise run lint:scripts`, and `mise run typecheck:scripts`.
 
 Capture stdout/stderr and the exit code per script for the PR body.
 
@@ -82,7 +82,7 @@ Each PR body MUST include:
 
 ## Verification
 
-- [x] `mise run check` (workspaces/web-apps) — passed
+- [x] `mise run check` (repo root) — passed
 - [x] `bun run test` (djf.io) — passed
 - [ ] `bun run build` (djf.io) — **failed** (see below)
 
@@ -112,7 +112,7 @@ Open a separate follow-up issue (assigned to `@DavidJFelix`, following the human
 
 - Treat all `package.json` files outside `node_modules`, `dist`, `build`, `.next`, `.astro` as in-scope.
 - Currently in scope: the repo-root bun workspace (one `bun.lock` covering the tooling CLIs, every web app and package, and the exercise packages under `workspaces/joy-of-react/` and `workspaces/advent-of-code/2020/`), and each harness under `workspaces/harnesses/` (its own `bun.lock`).
-- `Joy-of-React/*` projects are learning exercises — they are in scope for freshness but a failing verification there should be a low-priority issue, not a blocker.
+- The `workspaces/joy-of-react/*` and `workspaces/advent-of-code/2020/*/typescript` projects are learning exercises — they are in scope for freshness but a failing verification there should be a low-priority issue, not a blocker.
 
 ## Lockfile hygiene
 
@@ -121,7 +121,7 @@ While running, verify each project has exactly one lockfile. If a `pnpm-lock.yam
 ## Triggers
 
 - **Slash command**: `/dependency-freshness` — see `.claude/commands/dependency-freshness.md`.
-- **Cron**: Depot CI workflow at `.depot/workflows/cron-dependency-freshness.yml`.
+- **Cron**: no freshness workflow exists. Renovate runs the scheduled updates (`.depot/workflows/cron-renovate.yml`).
 
 ## What this skill is not
 

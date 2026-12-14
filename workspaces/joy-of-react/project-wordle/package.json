@@ -24,8 +24,5 @@
     "format": "oxfmt --check .",
     "format:fix": "oxfmt ."
   },
-  "browserslist": "> 0.5%, last 2 versions, not dead",
-  "engines": {
-    "node": ">=22"
-  }
+  "browserslist": "> 0.5%, last 2 versions, not dead"
 }

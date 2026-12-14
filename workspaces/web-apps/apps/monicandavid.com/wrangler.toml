@@ -1,6 +1,6 @@
 #:schema node_modules/wrangler/config-schema.json
 name = "monicandavid-com"
-compatibility_date = "2026-06-01"
+compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 
 # This worker serves via custom domains; explicitly keep workers.dev preview

@@ -32,7 +32,7 @@
     "@davidjfelix/og": "workspace:*",
     "@sentry/browser": "catalog:",
     "drizzle-orm": "catalog:",
-    "jose": "6.3.0",
+    "jose": "6.3.1",
     "mode-watcher": "catalog:",
     "posthog-js": "catalog:"
   },

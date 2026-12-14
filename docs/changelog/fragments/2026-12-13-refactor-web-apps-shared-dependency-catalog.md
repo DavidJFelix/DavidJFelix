@@ -5,8 +5,7 @@ Each dependency that two or more workspace members declare now has one exact ver
 entries. Before this change, react had four ranges, and react-dom, zod, and posthog-js had three
 each. f311x and the calendar visualizer also used their own ranges for `@cloudflare/vite-plugin` and
 the React types, although the catalog already had them. Each new entry has the version that
-`bun.lock` already resolved, so the only resolution change is `@fontsource/inter` 5.3.0 to 5.3.1 in
-the og package.
+`bun.lock` already resolved, so no package resolves to a new version.
 
 `typescript` has two named catalogs: `typescript-6` for the apps whose framework checker needs the
 TypeScript JS compiler API (the Astro, Svelte, and Nuxt apps), and `typescript-7` for every other

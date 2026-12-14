@@ -1,8 +1,5 @@
 # Day 6: Custom Customs
 
-<!-- The puzzle example answers are not words. -->
-<!-- cSpell:ignore abcx abcy abcz -->
-
 As your flight approaches the regional airport where you'll switch to a much larger plane,
 [customs declaration forms](https://en.wikipedia.org/wiki/Customs_declaration) are distributed to
 the passengers.

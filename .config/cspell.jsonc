@@ -178,6 +178,14 @@
     // Inline SVG data URIs.
     "data:image/svg\\+xml[^\"]+",
   ],
+  "overrides": [
+    {
+      // Advent of Code puzzle copies put their example data (boarding passes,
+      // rucksack contents) in code, so skip the code blocks and code spans there.
+      "filename": "**/workspaces/advent-of-code/**/*.md",
+      "ignoreRegExpList": ["/^```[\\s\\S]*?^```/gm", "/`[^`\\n]+`/g"],
+    },
+  ],
   // Only globally recognizable words belong here -- see
   // docs/contributing/spelling.md for the full decision ladder.
   "words": [

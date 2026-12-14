@@ -1,8 +1,5 @@
 # Day 2: Password Philosophy
 
-<!-- The puzzle example password is not a word. -->
-<!-- cSpell:ignore cdefg -->
-
 Your flight departs in a few days from the coastal airport; the easiest way down to the coast from
 here is via **toboggan**.
 

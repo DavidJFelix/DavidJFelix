@@ -15,6 +15,7 @@
     "css",
     "bash",
     "software-terms",
+    "advent-of-code",
     "companies",
     "companies-extra",
     "dns",
@@ -39,6 +40,11 @@
   // named `<bundled>-extra` and enabled beside the bundled one above; a repo
   // definition that reuses a bundled name replaces that dictionary silently.
   "dictionaryDefinitions": [
+    {
+      "name": "advent-of-code",
+      "path": "dictionaries/advent-of-code.txt",
+      "description": "Advent of Code puzzle vocabulary, by year and day",
+    },
     {
       "name": "companies-extra",
       "path": "dictionaries/companies-extra.txt",
@@ -286,7 +292,6 @@
     "bsky",
     "divmod", // the quotient-and-remainder function (Python builtin, Exercism exercise)
     "fqns", // fully qualified names -- how alchemy keys resource state
-    "intcode", // the Advent of Code 2019 virtual machine
     "pageleave",
     "pkce",
     "rkey",

@@ -13,7 +13,6 @@ enum Instruction {
     AddX(i64),
 }
 
-// cSpell:words addx -- the add instruction of the puzzle CPU
 fn parse_instruction(line: &str) -> color_eyre::Result<Instruction> {
     match line.split_once(' ') {
         None if line == "noop" => Ok(Instruction::Noop),

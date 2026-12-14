@@ -12,8 +12,8 @@ carry a list layout.
 
 The change fixes typos in place: test names and test data in the Exercism tests, three typos in
 `dotfiles/`, and the variable names in the dotfiles setup script. New topic dictionaries hold the
-Homebrew, Vim, macOS, JetBrains, and git names in `dotfiles/`. The bundled `fonts` and `git`
-dictionaries are now on, so `words` no longer needs `consolas`, `menlo`, `grotesk`, and `worktree`.
-Prettier reformats 34 Markdown files, and a cspell override skips the code blocks and code spans in
-the Advent of Code Markdown, where the puzzle example data sits. The `ci-docs` path filters now
-match the new trees.
+Homebrew, Vim, macOS, JetBrains, and git names in `dotfiles/`, and an `advent-of-code` dictionary
+holds puzzle vocabulary by year and day. The bundled `fonts` and `git` dictionaries are now on, so
+`words` no longer needs `consolas`, `menlo`, `grotesk`, and `worktree`. Prettier reformats 34
+Markdown files, and a cspell override skips the code blocks and code spans in the Advent of Code
+Markdown, where the puzzle example data sits. The `ci-docs` path filters now match the new trees.

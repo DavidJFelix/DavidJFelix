@@ -1,6 +1,5 @@
 use std::{collections::HashMap, fmt::Error, num::ParseIntError};
 
-// cSpell:words multispace -- the nom parser for one or more whitespace characters
 use nom::{
     IResult, Parser,
     branch::alt,

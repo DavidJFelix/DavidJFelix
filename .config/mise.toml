@@ -35,8 +35,10 @@ worktrunk = "latest"
 [env]
 _.path = ["{{config_root}}/node_modules/.bin"]
 
-# Repo-root checks. The format tasks cover only the config files that no
-# workspace member owns. Turbo runs the format and lint scripts of each member
+# Repo-root checks. The format and format:fix tasks cover only the config files
+# that no workspace member owns. The format:md tasks run Prettier over the
+# Markdown of every tree that .prettierignore keeps in scope, member trees
+# included. Turbo runs the format and lint scripts of each member
 # of the root workspace. The spell tasks also read every project tree:
 # workspaces/, Exercism/, and dotfiles/. The ignorePaths list in
 # .config/cspell.jsonc names the paths that they skip.

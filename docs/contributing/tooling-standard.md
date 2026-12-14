@@ -138,8 +138,8 @@ The ownership map above covers quality tooling; this covers the rest of what age
 ## How enforcement is wired
 
 - **Spell check** is a single repo-wide gate. cspell is a root tool (a devDependency of the
-  repo-root `package.json`), run via `mise run spell` over the repo's own sources
-  (`workspaces/web-apps/`, `docs/`, `bin/`, root markdown, `.config/`, `.github/`). Noise is
+  repo-root `package.json`), run via `mise run spell` over the repo's own sources (`workspaces/`,
+  `Exercism/`, `dotfiles/`, `docs/`, `bin/`, root markdown, `.config/`, `.github/`). Noise is
   filtered by `ignorePaths` in `.config/cspell.jsonc` (node_modules, build output, generated trees,
   lockfiles). The `ci-spell.yml` workflow runs it on every push and PR — no paths filter, because
   it's universal. CI runs `mise run spell:ci`, the same check with the JUnit reporter swapped in on

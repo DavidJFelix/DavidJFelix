@@ -23,9 +23,9 @@
 #   and alchemy in one group, so the pins stay aligned (see the "alchemy
 #   packages" rule in .github/renovate.json).
 
-# Astro app "devDependencies" context: each Astro app pins @astrojs/check
-# beside typescript 6.0.3, the same hold the Svelte and Nuxt apps carry for
-# svelte-check and vue-tsc. astro check is built on the TypeScript JS compiler
+# Astro app "devDependencies" context: each Astro app declares @astrojs/check
+# beside typescript from the typescript-6 catalog, the same hold the Svelte and
+# Nuxt apps carry for svelte-check and vue-tsc. astro check is built on the TypeScript JS compiler
 # API, which typescript 7 (native) does not ship. From 2026-08 to 2026-09 the
 # root package.json carried @astrojs/check + typescript 6.0.3 instead, so the
 # apps could run typescript 7 while astro check walked up to the root's 6:
@@ -33,8 +33,8 @@
 # wherever it is declared decides which compiler checks the .astro files. astro
 # 7.3.4 closed that seam (withastro/astro#18053): `astro check` now resolves
 # typescript from the app directory first and refuses to run when that is 7,
-# whatever @astrojs/check would have peered with. Renovate holds typescript
-# below 7 in every framework-checked app; the Astro apps move to 7 once
+# whatever @astrojs/check would have peered with. Renovate holds the
+# typescript-6 catalog below 7; the Astro apps move to 7 once
 # `astro check` is replaced by tsgo plus @astrojs/ts-content-mapper, which
 # needs typescript 7.1 (https://github.com/withastro/roadmap/discussions/1321).
 

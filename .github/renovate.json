@@ -17,16 +17,16 @@
   },
   "customManagers": [
     {
-      "description": "the bun manager does not read bun catalogs (renovatebot/renovate#42909 adds it), so it never sees the repo-root workspaces.catalog that pins the shared dev tooling; read the catalog here, and delete this manager and its bun.lock packageRule once a Renovate release extracts bun catalogs",
+      "description": "this manager reads the repo-root catalogs: the default workspaces.catalog, and each named catalog in workspaces.catalogs (the two typescript majors). It gives each dependency the depType catalog, or catalog:<name> for a named catalog. The bun manager did not read bun catalogs when this manager was added. Renovate 45.32.3 does, so the bun manager now extracts the same dependencies. Delete this manager and its bun.lock packageRule when a bun manager catalog update shows that it refreshes bun.lock",
       "customType": "jsonata",
       "fileFormat": "json",
       "managerFilePatterns": ["/^package\\.json$/"],
       "matchStrings": [
-        "$each(workspaces.catalog, function($v, $k) { {\"depName\": $k, \"currentValue\": $v} })"
+        "$each(workspaces.catalog, function($v, $k) { {\"depName\": $k, \"currentValue\": $v, \"depType\": \"catalog\"} })",
+        "$reduce($each(workspaces.catalogs, function($catalog, $name) { $each($catalog, function($v, $k) { {\"depName\": $k, \"currentValue\": $v, \"depType\": \"catalog:\" & $name} }) }), $append, [])"
       ],
       "datasourceTemplate": "npm",
-      "versioningTemplate": "npm",
-      "depTypeTemplate": "catalog"
+      "versioningTemplate": "npm"
     },
     {
       "description": "each biome.json and biome.jsonc names a schema version in its $schema URL. Biome prints a schema-mismatch notice on every run when that version is not the CLI version. This manager reads the URL as an @biomejs/biome dependency, so the biome packages group moves the URLs in the same PR as the CLI pins",
@@ -52,16 +52,9 @@
       }
     },
     {
-      "description": "svelte-check, vue-tsc, and astro check embed the TypeScript JS compiler API, which typescript 7 (native) no longer ships; hold these at 6.x until the framework checkers support TS 7 (expected ~7.1). The Astro apps are held too since astro 7.3.4: astro check now resolves typescript from the app itself and refuses to run when that is 7, so the workspace-root 6.x that used to serve @astrojs/check no longer helps (see the bunfig.toml devDependencies note)",
+      "description": "svelte-check, vue-tsc, and astro check embed the TypeScript JS compiler API, which typescript 7 (native) no longer ships. Hold the typescript-6 catalog below 7 until the framework checkers support TS 7 (expected ~7.1). The Svelte, Nuxt, and Astro apps take typescript from that catalog. Since astro 7.3.4, astro check resolves typescript from the app itself and refuses to run when that is 7 (see the bunfig.toml devDependencies note). The rule names the depType that each catalog reader gives: catalog:typescript-6 from the custom manager above, and bun.catalog.typescript-6 from the bun manager",
       "matchPackageNames": ["typescript"],
-      "matchFileNames": [
-        "workspaces/web-apps/apps/alchemy-state-viewer/**",
-        "workspaces/web-apps/apps/calendar-visualizer/**",
-        "workspaces/web-apps/apps/davidjfelix.com/**",
-        "workspaces/web-apps/apps/djf.io/**",
-        "workspaces/web-apps/apps/monicandavid.com/**",
-        "workspaces/web-apps/apps/pkg.dog/**"
-      ],
+      "matchDepTypes": ["catalog:typescript-6", "bun.catalog.typescript-6"],
       "allowedVersions": "<7"
     },
     {

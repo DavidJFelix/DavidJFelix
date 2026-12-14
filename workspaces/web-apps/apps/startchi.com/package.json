@@ -24,23 +24,24 @@
     "test:e2e:update": "playwright test --update-snapshots"
   },
   "dependencies": {
-    "@ark-ui/react": "^5.37.2",
+    "@ark-ui/react": "catalog:",
     "@davidjfelix/og": "workspace:*",
     "@davidjfelix/theme": "workspace:*",
-    "@sentry/cloudflare": "11.23.0",
-    "@sentry/react": "11.23.0",
+    "@sentry/cloudflare": "catalog:",
+    "@sentry/react": "catalog:",
     "@tanstack/react-devtools": "catalog:",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-router-devtools": "catalog:",
     "@tanstack/react-start": "catalog:",
-    "posthog-js": "^1.393.0",
-    "react": "^19.2.7",
-    "react-dom": "^19.2.7",
-    "zod": "^4.4.3"
+    "posthog-js": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
+    "@davidjfelix/tsconfig": "workspace:*",
     "@pandacss/dev": "catalog:",
     "@pandacss/preset-base": "catalog:",
     "@pandacss/preset-panda": "catalog:",
@@ -54,7 +55,7 @@
     "@vitest/coverage-v8": "catalog:",
     "jsdom": "catalog:",
     "oxlint-tsgolint": "catalog:",
-    "typescript": "7.0.2",
+    "typescript": "catalog:typescript-7",
     "vite": "catalog:",
     "vitest": "catalog:",
     "wrangler": "catalog:"

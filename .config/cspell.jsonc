@@ -19,8 +19,11 @@
     "companies-extra",
     "dns",
     "fonts",
+    "git",
+    "git-extra",
     "homebrew",
     "ics",
+    "jetbrains",
     "lezer",
     "licenses",
     "macos",
@@ -42,6 +45,11 @@
       "description": "Company names the bundled companies dictionary lacks",
     },
     {"name": "dns", "path": "dictionaries/dns.txt", "description": "DNS response codes"},
+    {
+      "name": "git-extra",
+      "path": "dictionaries/git-extra.txt",
+      "description": "git config keys the bundled git dictionary lacks",
+    },
     {
       "name": "golang-extra",
       "path": "dictionaries/golang-extra.txt",
@@ -66,6 +74,11 @@
       "name": "ics",
       "path": "dictionaries/ics.txt",
       "description": "iCalendar (RFC 5545) property names",
+    },
+    {
+      "name": "jetbrains",
+      "path": "dictionaries/jetbrains.txt",
+      "description": "JetBrains IDE file and plugin names (dotfiles global gitignore)",
     },
     {
       "name": "macos",
@@ -213,6 +226,7 @@
     "lintable",
     "lockfiles",
     "longhands",
+    "lzma", // the LZMA compression format
     "misallocated",
     "orchestrable",
     "papercut",
@@ -258,7 +272,6 @@
     "upserts",
     "virtuals",
     "wordmark",
-    "worktree",
     // Domain terms: AT Protocol, PostHog event vocabulary, standards.
     "atproto",
     "autocapture",
@@ -303,6 +316,7 @@
     "miniflare",
     "modelcontextprotocol", // the @modelcontextprotocol npm scope (Model Context Protocol SDK)
     "msgpackr",
+    "msvc", // Microsoft Visual C++
     "NCEES", // US engineering licensure body that ran the software PE exam
     "Neue", // Helvetica Neue, in font stacks
     "nuxtjs", // the @nuxtjs npm scope (color-mode module)

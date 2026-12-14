@@ -1,11 +1,12 @@
 # Vim option and command names from the dotfiles vimrc and ftplugin files, and
-# the .netrwhist history file that the global gitignore skips.
+# the Sessionx.vim and .netrwhist files that the global gitignore skips.
 expandtab
 ftplugin
 inoremap
 netrwhist
 noeb
 noexpandtab
+sessionx
 setlocal
 shiftwidth
 unnamedplus

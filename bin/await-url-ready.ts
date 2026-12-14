@@ -99,14 +99,14 @@ export async function awaitReady(options: AwaitReadyOptions): Promise<AwaitReady
   let lastDetail = 'never probed'
   while (Date.now() - start < deadlineMs) {
     const results = await Promise.all(
-      routes.map(async route => ({route, ...(await probe(new URL(route, url).toString()))})),
+      routes.map(async (route) => ({route, ...(await probe(new URL(route, url).toString()))})),
     )
     rounds += 1
-    const failures = results.filter(result => !result.ok)
+    const failures = results.filter((result) => !result.ok)
     const detail =
       failures.length === 0
         ? `all ${routes.length} route(s) OK`
-        : failures.map(failure => `${failure.route} -> ${failure.detail}`).join('; ')
+        : failures.map((failure) => `${failure.route} -> ${failure.detail}`).join('; ')
     if (failures.length === 0) {
       if (streak === 0 && rounds > 1) {
         log(`first all-OK round after ${seconds(Date.now() - start)}`)

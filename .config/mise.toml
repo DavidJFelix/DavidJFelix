@@ -35,26 +35,36 @@ worktrunk = "latest"
 [env]
 _.path = ["{{config_root}}/node_modules/.bin"]
 
-# Repo-root checks. The format and format:fix tasks cover only the config files
-# that no workspace member owns. The format:md tasks run Prettier over the
+# Repo-root checks. The format, lint, and typecheck tasks cover the files that
+# no workspace member owns: the root configs, the bin/ scripts, the session
+# hook, and the battleground scripts. The format:md tasks run Prettier over the
 # Markdown of every tree that .prettierignore keeps in scope, member trees
-# included. Turbo runs the format and lint scripts of each member
-# of the root workspace. The spell tasks also read every project tree:
-# workspaces/, Exercism/, and dotfiles/. The ignorePaths list in
-# .config/cspell.jsonc names the paths that they skip.
-[tasks.format]
-description = "Check formatting of repo-root config files (oxfmt; Biome lints its own configs)"
+# included. Turbo runs the format and lint scripts of each member of the root
+# workspace. The spell tasks also read every project tree: workspaces/,
+# Exercism/, and dotfiles/. The ignorePaths list in .config/cspell.jsonc names
+# the paths that they skip.
+#
+# The oxfmt scope is two globs, because a pattern without a slash matches in
+# every directory. The first glob takes only the files at the root. The second
+# takes the root-owned directories. Prettier owns the Markdown (format:md).
 # --ignore-path: the root .prettierignore ignores everything but md/mdx (it
-# scopes Prettier), which would blank oxfmt's explicit file list too
+# scopes Prettier), which would blank oxfmt's globs too.
+[vars]
+oxfmt_root_files = "--ignore-path=.gitignore '*' '!*/**' '!*.md'"
+oxfmt_root_dirs = "--ignore-path=.gitignore 'bin/**' '.claude/hooks/**' '.claude/*.json' '.config/*' '.github/*' '.vscode/*' 'workspaces/battleground/**' 'workspaces/joy-of-react/*.jsonc' '!**/*.md'"
+
+[tasks.format]
+description = "Check formatting of the repo-root files: configs, scripts, the session hook, battleground scripts (oxfmt; Biome lints its own configs)"
 run = [
-  "oxfmt --check --ignore-path=.gitignore package.json turbo.json biome.jsonc .oxfmtrc.json .oxlintrc.jsonc bin/.oxlintrc.jsonc workspaces/joy-of-react/.oxlintrc.jsonc .prettierrc.json .config/cspell.jsonc .github/renovate.json .vscode/settings.json .vscode/extensions.json",
+  "oxfmt --check {{vars.oxfmt_root_files}}",
+  "oxfmt --check {{vars.oxfmt_root_dirs}}",
   "biome lint biome.jsonc .vscode/settings.json .vscode/extensions.json",
 ]
 dir = "{{config_root}}"
 
 [tasks."format:fix"]
-description = "Apply formatting fixes to repo-root config files"
-run = "oxfmt --ignore-path=.gitignore package.json turbo.json biome.jsonc .oxfmtrc.json .oxlintrc.jsonc bin/.oxlintrc.jsonc workspaces/joy-of-react/.oxlintrc.jsonc .prettierrc.json .config/cspell.jsonc .github/renovate.json .vscode/settings.json .vscode/extensions.json"
+description = "Apply formatting fixes to the repo-root files"
+run = ["oxfmt {{vars.oxfmt_root_files}}", "oxfmt {{vars.oxfmt_root_dirs}}"]
 dir = "{{config_root}}"
 
 [tasks."format:md"]
@@ -88,10 +98,17 @@ run = [
 ]
 dir = "{{config_root}}"
 
-[tasks."lint:bin"]
-description = "Lint the repo-root bin/ scripts (oxlint, bin/.oxlintrc.jsonc)"
-run = "oxlint"
-dir = "{{config_root}}/bin"
+# oxlint is type-aware here. tsgolint reads the root tsconfig.json for bin/ and
+# the hook, and workspaces/battleground/tsconfig.json for the battleground.
+[tasks."lint:scripts"]
+description = "Lint the bin/ scripts, the session hook, and the battleground scripts (oxlint)"
+run = "oxlint bin .claude/hooks workspaces/battleground"
+dir = "{{config_root}}"
+
+[tasks."typecheck:scripts"]
+description = "Type-check the bin/ scripts, the session hook, and the battleground scripts (tsc)"
+run = ["tsc -p tsconfig.json", "tsc -p workspaces/battleground/tsconfig.json"]
+dir = "{{config_root}}"
 
 [tasks."test:bin"]
 description = "Unit-test the repo-root bin/ scripts (bun test)"

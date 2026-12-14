@@ -37,7 +37,9 @@ if (envFile) {
   appendFileSync(envFile, `export BASH_ENV=${quoted}\nsource ${quoted}\n`)
 }
 
-if (!isRemote) process.exit(0)
+if (!isRemote) {
+  process.exit(0)
+}
 
 // 1. Install mise itself if the container doesn't already have it.
 if (!existsSync(join(localBin, 'mise')) && !Bun.which('mise')) {
@@ -66,9 +68,13 @@ await $`mise install`.cwd(repo)
 //    remains.
 for (const legacy of ['apps', 'packages']) {
   const legacyDir = join(repo, legacy)
-  if (!existsSync(legacyDir)) continue
+  if (!existsSync(legacyDir)) {
+    continue
+  }
   const tracked = await $`git ls-files -- ${legacy}`.cwd(repo).quiet()
-  if (tracked.stdout.toString().trim() !== '') continue
+  if (tracked.stdout.toString().trim() !== '') {
+    continue
+  }
   console.log(`==> removing pre-workspace residue: ${legacy}/`)
   rmSync(legacyDir, {recursive: true, force: true})
 }

@@ -69,7 +69,7 @@ function isFenceDelimiter(line: string): boolean {
 export function validateFragmentBody({name, body}: {name: string; body: string}): string[] {
   const errors: string[] = []
   const lines = body.split('\n')
-  const firstContent = lines.find(line => line.trim() !== '')
+  const firstContent = lines.find((line) => line.trim() !== '')
   if (!firstContent?.startsWith('### ')) {
     errors.push(`${name}: entry must start with a "### type(scope): description" heading`)
   }
@@ -133,10 +133,10 @@ export function renderMonthFile(doc: MonthDoc): string {
 }
 
 export function foldFragments({doc, fragments}: {doc: MonthDoc; fragments: Fragment[]}): MonthDoc {
-  const days = doc.days.map(day => ({...day}))
+  const days = doc.days.map((day) => ({...day}))
   const sorted = fragments.toSorted((a, b) => a.name.localeCompare(b.name, 'en'))
   for (const fragment of sorted) {
-    const existing = days.find(day => day.date === fragment.date)
+    const existing = days.find((day) => day.date === fragment.date)
     if (existing) {
       existing.entries = existing.entries
         ? `${existing.entries}\n\n${fragment.body}`
@@ -163,7 +163,7 @@ export function updateFilesList({readme, months}: {readme: string; months: strin
   }
   const list = months
     .toSorted((a, b) => b.localeCompare(a, 'en'))
-    .map(month => `- [${month}.md](./${month}.md)`)
+    .map((month) => `- [${month}.md](./${month}.md)`)
   return [...lines.slice(0, start), '## Files', '', ...list, '', ...lines.slice(end)].join('\n')
 }
 
@@ -209,8 +209,8 @@ async function refreshFilesList(changelogDir: string): Promise<void> {
   }
   const names = await readdir(changelogDir)
   const months = names
-    .filter(name => /^\d{4}-\d{2}\.md$/u.test(name))
-    .map(name => name.slice(0, -3))
+    .filter((name) => /^\d{4}-\d{2}\.md$/u.test(name))
+    .map((name) => name.slice(0, -3))
   const readme = await readmeFile.text()
   const updated = updateFilesList({readme, months})
   if (updated !== readme) {
@@ -229,7 +229,7 @@ export async function rollupChangelog({
     return {folded: 0, months: []}
   }
 
-  const months = [...new Set(fragments.map(fragment => fragment.month))].toSorted()
+  const months = [...new Set(fragments.map((fragment) => fragment.month))].toSorted()
   for (const month of months) {
     const path = join(changelogDir, `${month}.md`)
     const file = Bun.file(path)
@@ -237,7 +237,7 @@ export async function rollupChangelog({
     const doc = parseMonthFile({month, content})
     const folded = foldFragments({
       doc,
-      fragments: fragments.filter(fragment => fragment.month === month),
+      fragments: fragments.filter((fragment) => fragment.month === month),
     })
     await Bun.write(path, renderMonthFile(folded))
   }

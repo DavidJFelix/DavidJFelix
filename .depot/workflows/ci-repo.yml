@@ -10,21 +10,20 @@ on:
   push:
     branches: [main]
     paths:
-      - 'turbo.json'
-      - 'biome.jsonc'
+      # The files that the root format, lint, and typecheck tasks read. `*`
+      # matches every file at the root, for example package.json and bun.lock.
+      - '*'
       - '.oxlintrc.jsonc'
-      - 'workspaces/joy-of-react/.oxlintrc.jsonc'
       - '.oxfmtrc.json'
       - '.prettierrc.json'
-      - '.config/cspell.jsonc'
-      - '.config/mise.toml'
-      - '.config/mise.lock'
-      - 'package.json'
-      - 'bun.lock'
-      - '.github/renovate.json'
-      - '.vscode/settings.json'
-      - '.vscode/extensions.json'
+      - '.config/*'
+      - '.github/*'
+      - '.vscode/*'
+      - '.claude/hooks/**'
+      - '.claude/*.json'
       - 'bin/**'
+      - 'workspaces/battleground/**'
+      - 'workspaces/joy-of-react/*.jsonc'
       - '.agents/agents/**'
       - '.claude/agents/**'
       - '.depot/workflows/ci-repo.yml'
@@ -36,21 +35,20 @@ on:
       - '**/package.json'
   pull_request:
     paths:
-      - 'turbo.json'
-      - 'biome.jsonc'
+      # The files that the root format, lint, and typecheck tasks read. `*`
+      # matches every file at the root, for example package.json and bun.lock.
+      - '*'
       - '.oxlintrc.jsonc'
-      - 'workspaces/joy-of-react/.oxlintrc.jsonc'
       - '.oxfmtrc.json'
       - '.prettierrc.json'
-      - '.config/cspell.jsonc'
-      - '.config/mise.toml'
-      - '.config/mise.lock'
-      - 'package.json'
-      - 'bun.lock'
-      - '.github/renovate.json'
-      - '.vscode/settings.json'
-      - '.vscode/extensions.json'
+      - '.config/*'
+      - '.github/*'
+      - '.vscode/*'
+      - '.claude/hooks/**'
+      - '.claude/*.json'
       - 'bin/**'
+      - 'workspaces/battleground/**'
+      - 'workspaces/joy-of-react/*.jsonc'
       - '.agents/agents/**'
       - '.claude/agents/**'
       - '.depot/workflows/ci-repo.yml'
@@ -64,7 +62,7 @@ env:
   MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
 jobs:
   format:
-    name: format check (root config files)
+    name: format check (repo-root files)
     runs-on: depot-ubuntu-latest # was: ubuntu-latest. Mapped standard GitHub runner to Depot equivalent.
     timeout-minutes: 10
     permissions:
@@ -93,8 +91,8 @@ jobs:
         uses: ./.depot/actions/setup-mise
       - name: test bin
         run: mise run test:bin
-  bin-lint:
-    name: oxlint (bin/)
+  scripts-lint:
+    name: oxlint (bin/, session hook, battleground scripts)
     runs-on: depot-ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -106,8 +104,23 @@ jobs:
           persist-credentials: false
       - name: mise
         uses: ./.depot/actions/setup-mise
-      - name: lint bin
-        run: mise run lint:bin
+      - name: lint scripts
+        run: mise run lint:scripts
+  scripts-typecheck:
+    name: tsc (bin/, session hook, battleground scripts)
+    runs-on: depot-ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: mise
+        uses: ./.depot/actions/setup-mise
+      - name: typecheck scripts
+        run: mise run typecheck:scripts
   check-agents:
     name: check agents (persona frontmatter + symlink mirror)
     runs-on: depot-ubuntu-latest

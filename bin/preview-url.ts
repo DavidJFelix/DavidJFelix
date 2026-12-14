@@ -31,7 +31,7 @@ export interface ResolveSubdomainParams {
   accountId: string
   apiToken: string
   // Test seam: the API call without credentials or a network.
-  fetch?: typeof fetch
+  fetch?: (url: string, init?: RequestInit) => Promise<Response>
 }
 
 // GET /accounts/:id/workers/subdomain answers {result: {subdomain}}; the token

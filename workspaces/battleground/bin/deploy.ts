@@ -17,7 +17,7 @@ const dist = join(root, 'dist')
 $.cwd(root)
 
 const created = await $`${wrangler} r2 bucket create ${bucket}`.nothrow().quiet()
-const createOutput = `${created.stdout}${created.stderr}`
+const createOutput = `${created.stdout.toString()}${created.stderr.toString()}`
 if (created.exitCode !== 0 && !/already exists/i.test(createOutput)) {
   console.error(createOutput)
   process.exit(1)

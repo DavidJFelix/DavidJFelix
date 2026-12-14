@@ -21,10 +21,10 @@ test('agrees with the URL upload-preview.ts derives from wrangler output after t
 
 test('reads the subdomain from the Cloudflare API with the bearer token', async () => {
   const calls: Array<{url: string; headers: unknown}> = []
-  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    calls.push({url: String(input), headers: init?.headers})
+  const fetchImpl = async (url: string, init?: RequestInit) => {
+    calls.push({url, headers: init?.headers})
     return Response.json({success: true, result: {subdomain: 'felixdj'}})
-  }) as typeof fetch
+  }
   expect(await resolveSubdomain({accountId: 'acct', apiToken: 'tok', fetch: fetchImpl})).toBe(
     'felixdj',
   )
@@ -36,21 +36,27 @@ test('reads the subdomain from the Cloudflare API with the bearer token', async 
   ])
 })
 
-test('rejects an unsuccessful API response with its status and errors', async () => {
-  const fetchImpl = (async () =>
-    Response.json(
-      {success: false, errors: [{code: 10000, message: 'Authentication error'}]},
-      {status: 403},
-    )) as typeof fetch
-  await expect(
-    resolveSubdomain({accountId: 'acct', apiToken: 'tok', fetch: fetchImpl}),
+test('rejects an unsuccessful API response with its status and errors', () => {
+  expect(
+    resolveSubdomain({
+      accountId: 'acct',
+      apiToken: 'tok',
+      fetch: async () =>
+        Response.json(
+          {success: false, errors: [{code: 10000, message: 'Authentication error'}]},
+          {status: 403},
+        ),
+    }),
   ).rejects.toThrow('HTTP 403')
 })
 
-test('rejects a successful response that carries no subdomain', async () => {
+test('rejects a successful response that carries no subdomain', () => {
   // An account with workers.dev disabled answers success with a null result.
-  const fetchImpl = (async () => Response.json({success: true, result: null})) as typeof fetch
-  await expect(
-    resolveSubdomain({accountId: 'acct', apiToken: 'tok', fetch: fetchImpl}),
+  expect(
+    resolveSubdomain({
+      accountId: 'acct',
+      apiToken: 'tok',
+      fetch: async () => Response.json({success: true, result: null}),
+    }),
   ).rejects.toThrow('HTTP 200')
 })

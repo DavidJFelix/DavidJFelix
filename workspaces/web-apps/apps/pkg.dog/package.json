@@ -23,12 +23,12 @@
   "dependencies": {
     "@ark-ui/vue": "^5.37.2",
     "@davidjfelix/og": "workspace:*",
-    "@sentry/browser": "11.23.0",
+    "@sentry/browser": "catalog:",
     "h3": "^2.0.0",
     "nuxt": "^4.4.8",
-    "posthog-js": "^1.393.0",
+    "posthog-js": "catalog:",
     "vue": "^3.5.38",
-    "zod": "^4.4.3"
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@nuxtjs/color-mode": "4.2.0",
@@ -38,9 +38,9 @@
     "@playwright/test": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "oxlint-tsgolint": "catalog:",
-    "typescript": "6.0.3",
+    "typescript": "catalog:typescript-6",
     "vitest": "catalog:",
-    "vue-tsc": "3.4.0",
+    "vue-tsc": "3.4.1",
     "wrangler": "catalog:"
   }
 }

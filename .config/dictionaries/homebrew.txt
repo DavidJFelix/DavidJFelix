@@ -1,0 +1,34 @@
+# Homebrew names: the Brewfile manifest, the formula, cask, and tap names in
+# the dotfiles Brewfile and its parts, and the `brew shellenv` command that the
+# fish config runs.
+asciinema
+awscli
+bazelbuild
+brewfile
+byobu
+capnp
+cocoapods
+ctop
+dockutil
+doctl
+duti
+gifski
+gifsicle
+iftop
+ipcalc
+keybase
+kitematic
+kompose
+libcroco
+librsvg
+loginitems
+netcat
+nethogs
+nmap
+ojford
+pango
+pixbuf
+powerline
+shellenv
+streamlabs
+wireshark

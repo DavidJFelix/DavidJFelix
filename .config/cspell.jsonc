@@ -15,14 +15,22 @@
     "css",
     "bash",
     "software-terms",
+    "advent-of-code",
     "companies",
     "companies-extra",
     "dns",
+    "fonts",
+    "git",
+    "git-extra",
+    "homebrew",
     "ics",
+    "jetbrains",
     "lezer",
     "licenses",
+    "macos",
     "people-names",
     "pierre",
+    "vim",
     "web-platform",
     "wasm",
   ],
@@ -33,11 +41,21 @@
   // definition that reuses a bundled name replaces that dictionary silently.
   "dictionaryDefinitions": [
     {
+      "name": "advent-of-code",
+      "path": "dictionaries/advent-of-code.txt",
+      "description": "Advent of Code puzzle vocabulary, by year and day",
+    },
+    {
       "name": "companies-extra",
       "path": "dictionaries/companies-extra.txt",
       "description": "Company names the bundled companies dictionary lacks",
     },
     {"name": "dns", "path": "dictionaries/dns.txt", "description": "DNS response codes"},
+    {
+      "name": "git-extra",
+      "path": "dictionaries/git-extra.txt",
+      "description": "git config keys the bundled git dictionary lacks",
+    },
     {
       "name": "golang-extra",
       "path": "dictionaries/golang-extra.txt",
@@ -54,9 +72,24 @@
       "description": "Vocabulary from verbatim license legal codes",
     },
     {
+      "name": "homebrew",
+      "path": "dictionaries/homebrew.txt",
+      "description": "Homebrew formula, cask, and tap names (dotfiles Brewfile)",
+    },
+    {
       "name": "ics",
       "path": "dictionaries/ics.txt",
       "description": "iCalendar (RFC 5545) property names",
+    },
+    {
+      "name": "jetbrains",
+      "path": "dictionaries/jetbrains.txt",
+      "description": "JetBrains IDE file and plugin names (dotfiles global gitignore)",
+    },
+    {
+      "name": "macos",
+      "path": "dictionaries/macos.txt",
+      "description": "macOS system file names, defaults domains, and keys (dotfiles)",
     },
     {
       "name": "npm-extra",
@@ -82,6 +115,11 @@
       "name": "web-platform",
       "path": "dictionaries/web-platform.txt",
       "description": "Web-platform acronyms",
+    },
+    {
+      "name": "vim",
+      "path": "dictionaries/vim.txt",
+      "description": "Vim option and command names (dotfiles)",
     },
     {
       "name": "wasm",
@@ -121,6 +159,20 @@
     // drizzle-kit's migration journal and schema snapshots (the .sql files
     // beside them are still checked).
     "**/drizzle/meta/**",
+    // The two non-compiling one-offs that stay outside every check on purpose.
+    "**/workspaces/daily-ui",
+    "**/workspaces/advent-of-code/2023/zig",
+    // Advent of Code puzzle inputs: puzzle data, not prose.
+    "**/workspaces/advent-of-code/**/input.txt",
+    "**/workspaces/advent-of-code/*/inputs",
+    // Exercise docs and metadata that the Exercism CLI writes on each download.
+    // They are upstream text, and the next download would overwrite a fix.
+    "**/Exercism/*/*/HELP.md",
+    "**/Exercism/*/*/HINTS.md",
+    "**/Exercism/*/*/README.md",
+    "**/Exercism/*/*/.exercism",
+    // An iTerm2 preferences export, written by the app.
+    "**/dotfiles/iterm2/*.plist",
   ],
   "ignoreRegExpList": [
     // Bluesky DID identifiers (did:plc:...) -- prefix-anchored so the pattern
@@ -131,6 +183,14 @@
     "GHSA(-[0-9a-z]{4}){3}",
     // Inline SVG data URIs.
     "data:image/svg\\+xml[^\"]+",
+  ],
+  "overrides": [
+    {
+      // Advent of Code puzzle copies put their example data (boarding passes,
+      // rucksack contents) in code, so skip the code blocks and code spans there.
+      "filename": "**/workspaces/advent-of-code/**/*.md",
+      "ignoreRegExpList": ["/^```[\\s\\S]*?^```/gm", "/`[^`\\n]+`/g"],
+    },
   ],
   // Only globally recognizable words belong here -- see
   // docs/contributing/spelling.md for the full decision ladder.
@@ -173,11 +233,14 @@
     "headshot",
     "idempotently",
     "inlines",
+    "keypresses",
     "lerp",
     "letterforms",
+    "libexec", // the Unix directory for helper programs
     "lintable",
     "lockfiles",
     "longhands",
+    "lzma", // the LZMA compression format
     "misallocated",
     "orchestrable",
     "papercut",
@@ -188,6 +251,7 @@
     "prerendering",
     "prerenders",
     "pushback",
+    "relatedly",
     "relitigate",
     "repoints",
     "reprioritize",
@@ -207,6 +271,7 @@
     "templatized",
     "templatizing",
     "timebox",
+    "trackpad",
     "unawaited",
     "uncloneable",
     "unconfigured",
@@ -221,11 +286,11 @@
     "upserts",
     "virtuals",
     "wordmark",
-    "worktree",
     // Domain terms: AT Protocol, PostHog event vocabulary, standards.
     "atproto",
     "autocapture",
     "bsky",
+    "divmod", // the quotient-and-remainder function (Python builtin, Exercism exercise)
     "fqns", // fully qualified names -- how alchemy keys resource state
     "pageleave",
     "pkce",
@@ -241,9 +306,9 @@
     "atumsoft",
     "codeberg", // the Forgejo-based code host whose diffs revision.city shows
     "codemode", // the @cloudflare/codemode npm package (a dep of the agents SDK)
-    "consolas",
     "dall", // DALL-E
     "devbox",
+    "direnv",
     "diffsitter", // tree-sitter-based semantic diff tool -- prior art for revision.city symbols
     "difftastic", // syntax-aware structural diff tool -- prior art for revision.city symbols
     "earendil", // the @earendil-works npm scope (pi coding agent)
@@ -254,7 +319,6 @@
     "getsentry",
     "ghalint",
     "gitea",
-    "grotesk",
     "httpx",
     "hyperdrive",
     "instameals",
@@ -262,10 +326,10 @@
     "iterm",
     "jsonata", // the JSONata JSON query language (a Renovate custom manager type)
     "mattpocock", // renovate config preset handle
-    "menlo",
     "miniflare",
     "modelcontextprotocol", // the @modelcontextprotocol npm scope (Model Context Protocol SDK)
     "msgpackr",
+    "msvc", // Microsoft Visual C++
     "NCEES", // US engineering licensure body that ran the software PE exam
     "Neue", // Helvetica Neue, in font stacks
     "nuxtjs", // the @nuxtjs npm scope (color-mode module)
@@ -284,6 +348,7 @@
     "pyproject",
     "rasterizes",
     "renovatebot", // Renovate's GitHub org
+    "rubocop",
     "rspack",
     "schibsted",
     "scip", // Sourcegraph's code intelligence index format
@@ -297,7 +362,8 @@
     "unhead", // the head manager behind Nuxt's useHead
     "vinxi",
     "vndly",
-    "withastro", // Astro's GitHub org
+    "withastro",
+    "wordle", // Astro's GitHub org
     "workerd",
     "worktrunk",
     "xtask",

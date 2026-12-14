@@ -12,7 +12,7 @@ mod divmod {
     }
 
     #[test]
-    fn powerup() {
+    fn power_up() {
         assert_eq!(divmod(100, 3), Some((33, 1)));
     }
 
@@ -64,7 +64,7 @@ mod evens {
     }
 
     #[test]
-    fn strs() {
+    fn string_slices() {
         let input = "You really must never be above joking.".split_whitespace();
         let expected: Vec<_> = "You must be joking.".split_whitespace().collect();
         let out: Vec<_> = evens(input).collect();

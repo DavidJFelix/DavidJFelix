@@ -25,7 +25,7 @@ export const Website = Cloudflare.Website.Vite(
     const stage = yield* Alchemy.Stage
     return {
       compatibility: {
-        date: '2026-05-01',
+        date: '2026-12-01',
         flags: ['nodejs_compat'],
       },
       // Logs and traces ship to Grafana Cloud through the account-level

@@ -106,12 +106,10 @@ function longRunMilesByWeek(args: {
     peak,
     Math.max(PLAN_RULES.longRunFloorMiles, weeklyMileage * PLAN_RULES.longRunStartFraction),
   )
-  const progressionIndices = phases
-    .map((phase, weekIndex) => weekIndex)
-    .filter(
-      (weekIndex) =>
-        !stepbacks[weekIndex] && phases[weekIndex] !== 'taper' && phases[weekIndex] !== 'race',
-    )
+  const progressionIndices = [...phases.keys()].filter(
+    (weekIndex) =>
+      !stepbacks[weekIndex] && phases[weekIndex] !== 'taper' && phases[weekIndex] !== 'race',
+  )
   const lastStep = Math.max(1, progressionIndices.length - 1)
 
   let previousFullLong = start

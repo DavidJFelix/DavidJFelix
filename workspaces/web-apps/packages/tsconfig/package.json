@@ -1,0 +1,13 @@
+{
+  "name": "@davidjfelix/tsconfig",
+  "private": true,
+  "license": "(MIT OR Apache-2.0)",
+  "type": "module",
+  "exports": {
+    "./base.json": "./base.json"
+  },
+  "scripts": {
+    "format": "oxfmt --check . && prettier --check --no-error-on-unmatched-pattern \"**/*.md\"",
+    "format:fix": "oxfmt . && prettier --write --no-error-on-unmatched-pattern \"**/*.md\""
+  }
+}

@@ -7,7 +7,7 @@ name = "ravrun"
 # (PostHog proxy at /diag, Sentry tunnel at /bugs -- src/routes/{diag,bugs}).
 # nodejs_compat is required by @sentry/cloudflare.
 main = "src/server.ts"
-compatibility_date = "2026-04-29"
+compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 
 # This worker serves via custom domains; explicitly keep workers.dev preview

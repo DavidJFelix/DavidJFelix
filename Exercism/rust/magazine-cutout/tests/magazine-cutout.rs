@@ -13,7 +13,7 @@ fn magazine_has_fewer_words_available_than_needed() {
 
 #[test]
 fn fn_returns_true_for_good_input() {
-    let magazine = "The metro orchestra unveiled its new grand piano today. Its donor paraphrased Nathn Hale: \"I only regret that I have but one to give \"".split_whitespace().collect::<Vec<&str>>();
+    let magazine = "The metro orchestra unveiled its new grand piano today. Its donor paraphrased Nathan Hale: \"I only regret that I have but one to give \"".split_whitespace().collect::<Vec<&str>>();
     let note = "give one grand today."
         .split_whitespace()
         .collect::<Vec<&str>>();
@@ -51,7 +51,7 @@ fn case_sensitivity() {
 }
 
 #[test]
-fn magzine_has_more_than_words_available_than_needed() {
+fn magazine_has_more_than_words_available_than_needed() {
     let magazine = "Enough is enough when enough is enough"
         .split_whitespace()
         .collect::<Vec<&str>>();

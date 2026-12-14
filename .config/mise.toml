@@ -37,9 +37,12 @@ _.path = ["{{config_root}}/node_modules/.bin"]
 
 # Repo-root checks. The format, lint, and typecheck tasks cover the files that
 # no workspace member owns: the root configs, the bin/ scripts, the session
-# hook, and the battleground scripts. Turbo runs the format and lint scripts of
-# each member of the root workspace. The spell tasks also read the web-apps and
-# harness trees.
+# hook, and the battleground scripts. The format:md tasks run Prettier over the
+# Markdown of every tree that .prettierignore keeps in scope, member trees
+# included. Turbo runs the format and lint scripts of each member of the root
+# workspace. The spell tasks also read every project tree: workspaces/,
+# Exercism/, and dotfiles/. The ignorePaths list in .config/cspell.jsonc names
+# the paths that they skip.
 #
 # The oxfmt scope is two globs, because a pattern without a slash matches in
 # every directory. The first glob takes only the files at the root. The second
@@ -81,7 +84,7 @@ dir = "{{config_root}}"
 
 [tasks.spell]
 description = "Spell-check repo-owned sources (cspell)"
-run = "cspell --config .config/cspell.jsonc --no-progress --dot 'workspaces/web-apps/**' 'workspaces/harnesses/**' 'docs/**' 'bin/**' '*.md' 'package.json' 'turbo.json' '*.jsonc' 'bunfig.toml' '.agents/agents/**' '.config/**' '.github/**'"
+run = "cspell --config .config/cspell.jsonc --no-progress --dot 'workspaces/**' 'Exercism/**' 'dotfiles/**' 'docs/**' 'bin/**' '*.md' 'package.json' 'turbo.json' '*.jsonc' 'bunfig.toml' '.agents/agents/**' '.config/**' '.github/**'"
 dir = "{{config_root}}"
 
 # Same check, reported as JUnit XML for Depot's test results view. The reporter
@@ -91,7 +94,7 @@ dir = "{{config_root}}"
 description = "Spell-check like `spell`, writing a JUnit report to test-results/ instead of the console (CI)"
 run = [
   "mkdir -p test-results",
-  "cspell --config .config/cspell.jsonc --no-progress --dot --reporter @cspell/cspell-junit-reporter 'workspaces/web-apps/**' 'workspaces/harnesses/**' 'docs/**' 'bin/**' '*.md' 'package.json' 'turbo.json' '*.jsonc' 'bunfig.toml' '.agents/agents/**' '.config/**' '.github/**' > test-results/cspell-junit.xml",
+  "cspell --config .config/cspell.jsonc --no-progress --dot --reporter @cspell/cspell-junit-reporter 'workspaces/**' 'Exercism/**' 'dotfiles/**' 'docs/**' 'bin/**' '*.md' 'package.json' 'turbo.json' '*.jsonc' 'bunfig.toml' '.agents/agents/**' '.config/**' '.github/**' > test-results/cspell-junit.xml",
 ]
 dir = "{{config_root}}"
 
@@ -115,6 +118,21 @@ dir = "{{config_root}}"
 [tasks."check:agents"]
 description = "Verify agent persona frontmatter and the .claude/agents symlink mirror"
 run = "bun bin/check-agents.ts"
+dir = "{{config_root}}"
+
+[tasks."check:runtime-pins"]
+description = "Verify every Worker uses the repo compatibility date and no package.json declares engines.node"
+run = "bun bin/check-runtime-pins.ts"
+dir = "{{config_root}}"
+
+# revision.city commits the types that `wrangler types` generates from its
+# compatibility date, and its typecheck fails when they are stale.
+[tasks."check:runtime-pins:fix"]
+description = "Write the repo compatibility date into every Worker config and regenerate revision.city's Worker types"
+run = [
+  "bun bin/check-runtime-pins.ts --write",
+  "bun run --cwd workspaces/web-apps/apps/revision.city types",
+]
 dir = "{{config_root}}"
 
 # Rust: one Cargo workspace at the repo root holds every crate. mise installs

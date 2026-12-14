@@ -31,7 +31,7 @@ Applies to every JS/TS app (Astro, React, Vue, Svelte, TanStack Start, Nuxt, pla
 | Format (JS/TS/JSX/TSX, JSON/JSONC, CSS, Vue)                            | oxfmt                        | root `.oxfmtrc.json`                                                  |
 | Format (`.astro` frontmatter, `.svelte` script blocks)                  | Biome                        | root `biome.jsonc` (`formatter.includes`)                             |
 | Import organizing                                                       | Biome assist                 | root `biome.jsonc`                                                    |
-| Type checking                                                           | tsc (`typescript` 7, native) | per-app `tsconfig.json`                                               |
+| Type checking                                                           | tsc (`typescript` 7, native) | app `tsconfig.json` extends `@davidjfelix/tsconfig` or its framework  |
 | Markdown / MDX formatting                                               | Prettier (md/mdx only)       | root `.prettierrc.json` (`proseWrap: always`), root `.prettierignore` |
 
 Oxlint is the primary linter and oxfmt the primary formatter; Biome remains only where oxc does not
@@ -45,12 +45,17 @@ sorting).
 Type checking is the native `tsc` (`typescript` 7) wherever the check is bare tsc. Framework apps
 keep their framework checker -- `astro check`, `svelte-check`, `vue-tsc` (via `nuxt typecheck`) --
 and those embed the TypeScript JS compiler API that the native compiler no longer ships, so every
-framework-checked app pins `typescript` 6 outright, with `@astrojs/check` declared beside it in the
-Astro apps. (The Astro apps ran `typescript` 7 for a while by keeping `@astrojs/check` and a
-`typescript` 6 at the web-apps workspace root for `astro check` to walk up to; astro 7.3.4 closed
-that seam by resolving `typescript` from the app itself and refusing 7 -- rationale note in the root
-`bunfig.toml`.) Renovate holds the pinned spots below 7 until the checkers support TS 7, expected
-around 7.1.
+framework-checked app takes `typescript` 6 from the `typescript-6` catalog, with `@astrojs/check`
+declared beside it in the Astro apps. (The Astro apps ran `typescript` 7 for a while by keeping
+`@astrojs/check` and a `typescript` 6 at the web-apps workspace root for `astro check` to walk up
+to; astro 7.3.4 closed that seam by resolving `typescript` from the app itself and refusing 7 --
+rationale note in the root `bunfig.toml`.) Renovate holds the `typescript-6` catalog below 7 until
+the checkers support TS 7, expected around 7.1.
+
+An app that has no framework-owned `tsconfig.json` extends `@davidjfelix/tsconfig/base.json` from
+`workspaces/web-apps/packages/tsconfig`, and so do the shared packages. The base holds the compiler
+options. The app keeps only what is its own: `include`, `exclude`, `paths`, and `types`. The Astro,
+SvelteKit, and Nuxt apps extend the config that their framework generates.
 
 ### Rust
 
@@ -82,7 +87,10 @@ The ownership map above covers quality tooling; this covers the rest of what age
   `.config/mise.lock` pins exact versions. Whenever you add a tool or bump a version, run
   `mise install` and commit the resulting `mise.lock` change in the same PR -- CI fails on a stale
   lockfile. (If `mise install` hits the GitHub releases API rate limit, set `GITHUB_TOKEN` -- a
-  no-scope PAT works -- and retry. Do not skip the lockfile update.)
+  no-scope PAT works -- and retry. Do not skip the lockfile update.) The mise pin is the only Node
+  version: no `package.json` declares `engines.node`, and `mise run check:runtime-pins` fails on
+  one. The field does nothing here: bun does not enforce it, no package is published, and the
+  Workers do not run on Node.
 - **npm-distributed tools**: the repo-root `package.json` pins every npm CLI the repo runs as a tool
   -- `@biomejs/biome`, `oxlint`, `oxfmt`, `prettier`, `cspell` and its JUnit reporter, the pi coding
   agent, `turbo` -- as exact-version devDependencies of the root workspace package, locked by the
@@ -96,15 +104,16 @@ The ownership map above covers quality tooling; this covers the rest of what age
   only the tools install them with `bun install --frozen-lockfile --filter ./`, which skips the
   dependencies of every member. Bump a tool by editing the root manifest, running `bun install`
   there, and committing the lockfile with it.
-- **Catalogs**: shared dev tooling (vitest and its coverage/browser packages, Playwright, wrangler,
-  vite and its React plugin, the oxlint plugins, `@types/bun` / `@types/node` / React types, jsdom,
-  Panda, the Cloudflare plugin and worker types, svelte-check) and the dependencies the exercise
-  packages share (Parcel, lodash) are pinned once in the root `package.json`'s `workspaces.catalog`
-  and referenced as `catalog:` from every member. Add a new shared tool to the catalog rather than
-  pinning it per app. Renovate's bun manager does not read bun catalogs. A JSONata custom manager in
-  `.github/renovate.json` tracks the root catalog instead. A post-upgrade
-  `bun install --lockfile-only` refreshes `bun.lock` after each catalog update. When a Renovate
-  release reads bun catalogs, delete the custom manager and its post-upgrade task.
+- **Catalogs**: each dependency that two or more members declare is pinned once, at an exact
+  version, in the root `package.json`'s `workspaces.catalog`, and every member references it as
+  `catalog:`, peer dependencies included, so that members stay on one version. A dependency that
+  only one member declares stays in that member's manifest. When a second member adds it, move it to
+  the catalog. `typescript` has two named catalogs in `workspaces.catalogs`: the framework-checked
+  apps reference `catalog:typescript-6`, and every other member references `catalog:typescript-7`.
+  The Renovate bun manager now reads both kinds of catalog. The JSONata custom manager in
+  `.github/renovate.json` reads them too, and its post-upgrade `bun install --lockfile-only`
+  refreshes `bun.lock` after each catalog update. Delete the custom manager and its post-upgrade
+  task when a bun manager catalog update shows that it refreshes `bun.lock`.
 - **JS/TS package manager**: `bun` -- installer (`bun install`), script runner (`bun run`), and
   local-bin runner (`bun x`). Node stays the toolchain runtime: vitest, Playwright, wrangler, and
   the framework CLIs all run on the mise-pinned node, and `bun test` does not replace vitest. `npm`
@@ -134,12 +143,28 @@ The ownership map above covers quality tooling; this covers the rest of what age
   found. Do not introduce new task tooling (moon, Taskfile, etc.) without an explicit ask.
 - **Deployment**: Cloudflare. (Vercel has been dropped -- remove references when encountered.)
   Pulumi / SST / Alchemy may come in later; not needed yet.
+- **Workers compatibility date**: every Worker uses one compatibility date, `COMPATIBILITY_DATE` in
+  `bin/check-runtime-pins.ts`. `mise run check:runtime-pins` (in `ci-repo.yml`) fails when a
+  wrangler config, or a file in the script's `MIRRORS` list, states another date. A Worker that
+  cannot use the date yet goes in the script's `EXCEPTIONS`, with the reason. Move the date on
+  purpose, in a PR of its own, because it changes runtime behavior. Renovate's cloudflare group PR
+  reminds you, but does not move it. The steps:
+  1. Pick a date that is not later than the oldest workerd that a Worker uses. Look in the root
+     `bun.lock` (wrangler and `@cloudflare/vite-plugin`), the harness `bun.lock`, and the
+     `wrangler@` pin in `workspaces/battleground/bin/deploy.ts`. A workerd version `1.YYYYMMDD.x`
+     supports dates up to `YYYY-MM-DD`. Read the
+     [compatibility flags](https://developers.cloudflare.com/workers/configuration/compatibility-flags/)
+     that become default between the old and the new date.
+  2. Set `COMPATIBILITY_DATE`, then run `mise run check:runtime-pins:fix`. It writes the date into
+     every config and regenerates revision.city's `worker-configuration.d.ts`.
+  3. In the PR, list each Worker whose date moves. The preview deploys and smoke tests prove them.
+     If a Worker fails, move it into `EXCEPTIONS`.
 
 ## How enforcement is wired
 
 - **Spell check** is a single repo-wide gate. cspell is a root tool (a devDependency of the
-  repo-root `package.json`), run via `mise run spell` over the repo's own sources
-  (`workspaces/web-apps/`, `docs/`, `bin/`, root markdown, `.config/`, `.github/`). Noise is
+  repo-root `package.json`), run via `mise run spell` over the repo's own sources (`workspaces/`,
+  `Exercism/`, `dotfiles/`, `docs/`, `bin/`, root markdown, `.config/`, `.github/`). Noise is
   filtered by `ignorePaths` in `.config/cspell.jsonc` (node_modules, build output, generated trees,
   lockfiles). The `ci-spell.yml` workflow runs it on every push and PR — no paths filter, because
   it's universal. CI runs `mise run spell:ci`, the same check with the JUnit reporter swapped in on
@@ -159,19 +184,22 @@ The ownership map above covers quality tooling; this covers the rest of what age
   and `workspaces/battleground` gets the same checks as a web app: `mise run typecheck:scripts`
   (tsc, with the root `tsconfig.json` and the battleground's own) and `mise run lint:scripts`
   (type-aware oxlint).
-- **Repo-owned Markdown** (`docs/`, root `*.md`, `.github/`) is format-gated by the root
-  `mise run format:md` task (a bare `prettier --check .`, scope set by `.prettierignore`) and
-  `ci-docs.yml`. Apps are excluded — their per-app format gates own their markdown, and djf.io's
-  blog content keeps its semantic line breaks via the app's own `.prettierignore`. The legacy dirs
-  and the hash-locked `.agents/` skills are excluded too.
+- **Repo-owned Markdown** (`docs/`, root `*.md`, `.github/`, the exercise trees, `dotfiles/`) is
+  format-gated by the root `mise run format:md` task (a bare `prettier --check .`, scope set by
+  `.prettierignore`) and `ci-docs.yml`. Apps are excluded — their per-app format gates own their
+  markdown, and djf.io's blog content keeps its semantic line breaks via the app's own
+  `.prettierignore`. The hash-locked `.agents/` skills are excluded too.
 
 ## Known caveats / open decisions
 
-- **Exercise trees are partly out of scope.** The spell gate and the root Markdown gate skip
-  `Exercism/` and the exercise trees under `workspaces/`. Their code is in scope. The JavaScript and
+- **Two trees stay outside every check on purpose.** `workspaces/daily-ui/` (no manifest) and the
+  Zig day of Advent of Code 2023 are non-compiling one-offs: no workspace, lint, format, spell, or
+  Markdown check reads them. The exercise trees and `dotfiles/` are in scope. The spell check reads
+  `workspaces/`, `Exercism/`, and `dotfiles/`; `.config/cspell.jsonc` leaves out the puzzle inputs,
+  the docs that the Exercism CLI writes, and an iTerm2 preferences export by path. The root Markdown
+  check covers the same trees, with three exceptions: the web apps and shared packages, which own
+  their Markdown; the Exercism CLI docs; and the Joy of React course licenses. The JavaScript and
   TypeScript exercises under `workspaces/joy-of-react/` and `workspaces/advent-of-code/2020/` are
   members of the root bun workspace, and `ci-web-apps.yml` runs their lint, format, typecheck, and
   build scripts with the web apps. Every Rust crate is a member of the root Cargo workspace, which
-  the `CI rust` workflow lints, formats, and tests (see [Rust](#rust)). Two trees stay outside every
-  workspace and every gate on purpose, as non-compiling one-offs: `workspaces/daily-ui/` (no
-  manifest) and the Zig day of Advent of Code 2023.
+  the `CI rust` workflow lints, formats, and tests (see [Rust](#rust)).

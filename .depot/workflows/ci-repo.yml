@@ -27,6 +27,12 @@ on:
       - '.agents/agents/**'
       - '.claude/agents/**'
       - '.depot/workflows/ci-repo.yml'
+      - '**/wrangler.toml'
+      - '**/wrangler.json'
+      - '**/wrangler.jsonc'
+      - '**/alchemy.run.ts'
+      - '**/playwright.config.ts'
+      - '**/package.json'
   pull_request:
     paths:
       # The files that the root format, lint, and typecheck tasks read. `*`
@@ -46,6 +52,12 @@ on:
       - '.agents/agents/**'
       - '.claude/agents/**'
       - '.depot/workflows/ci-repo.yml'
+      - '**/wrangler.toml'
+      - '**/wrangler.json'
+      - '**/wrangler.jsonc'
+      - '**/alchemy.run.ts'
+      - '**/playwright.config.ts'
+      - '**/package.json'
 env:
   MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
 jobs:
@@ -124,3 +136,18 @@ jobs:
         uses: ./.depot/actions/setup-mise
       - name: check agents
         run: mise run check:agents
+  check-runtime-pins:
+    name: check runtime pins (Workers compatibility date + no engines.node)
+    runs-on: depot-ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: mise
+        uses: ./.depot/actions/setup-mise
+      - name: check runtime pins
+        run: mise run check:runtime-pins

@@ -2,7 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "revision-city-harness-opencode",
   "main": "src/index.ts",
-  "compatibility_date": "2026-06-01",
+  "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   // Without `workers_dev: false`, wrangler gives a Worker that has no route a
   // workers.dev host.

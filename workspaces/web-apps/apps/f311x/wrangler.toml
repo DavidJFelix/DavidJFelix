@@ -6,7 +6,7 @@ name = "f311x"
 # the default server bundle (dist/server/server.js) that smoke/dev boot. Server-
 # side Sentry reads VITE_PUBLIC_SENTRY_DSN (inlined at build); no-op until set.
 main = "src/server.ts"
-compatibility_date = "2026-05-01"
+compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 
 # Deploy and bindings are otherwise managed by Alchemy v2 (see alchemy.run.ts).

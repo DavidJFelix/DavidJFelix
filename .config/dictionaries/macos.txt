@@ -1,0 +1,13 @@
+# macOS names from the dotfiles setup scripts and the gitignore files: system
+# file names (.apdisk, .fseventsd, .com.apple.timemachine.donotpresent),
+# `defaults` domains and keys (com.apple.menuextra, swipescrolldirection, the
+# iTerm2 Prefs keys under com.googlecode.iterm2), and killall.
+apdisk
+donotpresent
+fseventsd
+googlecode
+killall
+menuextra
+prefs
+swipescrolldirection
+timemachine

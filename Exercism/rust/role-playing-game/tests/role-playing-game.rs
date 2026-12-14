@@ -120,15 +120,15 @@ fn cast_spell_with_insufficient_mana() {
 
 #[test]
 fn cast_spell_with_no_mana_pool() {
-    let mut underleveled_player = Player {
+    let mut low_level_player = Player {
         health: 87,
         mana: None,
         level: 6,
     };
 
-    assert_eq!(underleveled_player.cast_spell(10), 0);
+    assert_eq!(low_level_player.cast_spell(10), 0);
     assert_eq!(
-        underleveled_player,
+        low_level_player,
         Player {
             health: 77,
             mana: None,
@@ -139,15 +139,15 @@ fn cast_spell_with_no_mana_pool() {
 
 #[test]
 fn cast_large_spell_with_no_mana_pool() {
-    let mut underleveled_player = Player {
+    let mut low_level_player = Player {
         health: 20,
         mana: None,
         level: 6,
     };
 
-    assert_eq!(underleveled_player.cast_spell(30), 0);
+    assert_eq!(low_level_player.cast_spell(30), 0);
     assert_eq!(
-        underleveled_player,
+        low_level_player,
         Player {
             health: 0,
             mana: None,

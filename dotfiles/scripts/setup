@@ -1,9 +1,9 @@
 #! /bin/bash
 
 # Install all dotfiles into the home directory
-DOTFILESDIRREL=$(dirname $0)
-cd $DOTFILESDIRREL/..
-DOTFILESDIR=$(pwd -P)
+DOTFILES_DIR_REL=$(dirname $0)
+cd $DOTFILES_DIR_REL/..
+DOTFILES_DIR=$(pwd -P)
 
 [ $(uname -s) = "Darwin" ] && export MACOS=1 && export UNIX=1
 [ $(uname -s) = "Linux" ] && export LINUX=1 && export UNIX=1
@@ -21,34 +21,34 @@ then
 fi
 
 for DOTFILE in *; do
-  HOMEFILE="$HOME/.$DOTFILE"
+  HOME_FILE="$HOME/.$DOTFILE"
   [ -d $DOTFILE ] && DOTFILE="$DOTFILE/"
-  DIRFILE="$DOTFILESDIR/$DOTFILE"
+  DIR_FILE="$DOTFILES_DIR/$DOTFILE"
 
   echo $DOTFILE | egrep -q '(^script/$|\.txt$|\.md$)' && continue
   echo $DOTFILE | grep -q 'vscode-settings' &&
-       HOMEFILE="$VSCODE/settings.json" &&
+       HOME_FILE="$VSCODE/settings.json" &&
        mkdir -p "$VSCODE"
 
   echo $DOTFILE | grep -q '\.sh' &&
-       HOMEFILE="$HOME/.$(echo $DOTFILE | sed -e 's/\.sh//')"
+       HOME_FILE="$HOME/.$(echo $DOTFILE | sed -e 's/\.sh//')"
 
   if echo $DOTFILE | grep -q 'rubocop.yml'
   then
-    HOMEFILE="$HOME/Documents/.rubocop.yml"
+    HOME_FILE="$HOME/Documents/.rubocop.yml"
   fi
 
   if [ $UNIX ]
   then
-    if [ -L "$HOMEFILE" ] && ! [ -d $DOTFILE ]
+    if [ -L "$HOME_FILE" ] && ! [ -d $DOTFILE ]
     then
-      ln -sfv "$DIRFILE" "$HOMEFILE"
+      ln -sfv "$DIR_FILE" "$HOME_FILE"
     else
-      rm -rv "$HOMEFILE"
-      ln -sv "$DIRFILE" "$HOMEFILE"
+      rm -rv "$HOME_FILE"
+      ln -sv "$DIR_FILE" "$HOME_FILE"
     fi
   else
-    cp -rv "$DIRFILE" "$HOMEFILE"
+    cp -rv "$DIR_FILE" "$HOME_FILE"
   fi
 done
 

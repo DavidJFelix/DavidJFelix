@@ -157,8 +157,8 @@ The ownership map above covers quality tooling; this covers the rest of what age
 ## How enforcement is wired
 
 - **Spell check** is a single repo-wide gate. cspell is a root tool (a devDependency of the
-  repo-root `package.json`), run via `mise run spell` over the repo's own sources
-  (`workspaces/web-apps/`, `docs/`, `bin/`, root markdown, `.config/`, `.github/`). Noise is
+  repo-root `package.json`), run via `mise run spell` over the repo's own sources (`workspaces/`,
+  `Exercism/`, `dotfiles/`, `docs/`, `bin/`, root markdown, `.config/`, `.github/`). Noise is
   filtered by `ignorePaths` in `.config/cspell.jsonc` (node_modules, build output, generated trees,
   lockfiles). The `ci-spell.yml` workflow runs it on every push and PR — no paths filter, because
   it's universal. CI runs `mise run spell:ci`, the same check with the JUnit reporter swapped in on
@@ -173,19 +173,22 @@ The ownership map above covers quality tooling; this covers the rest of what age
 - **Root config files** (`package.json`, `turbo.json`, `biome.jsonc`, `.oxlintrc.jsonc`,
   `.oxfmtrc.json`, `.prettierrc.json`, etc.) are formatted by the root `mise run format` task
   (oxfmt, plus a Biome lint of Biome's own configs) and gated by `ci-repo.yml`.
-- **Repo-owned Markdown** (`docs/`, root `*.md`, `.github/`) is format-gated by the root
-  `mise run format:md` task (a bare `prettier --check .`, scope set by `.prettierignore`) and
-  `ci-docs.yml`. Apps are excluded — their per-app format gates own their markdown, and djf.io's
-  blog content keeps its semantic line breaks via the app's own `.prettierignore`. The legacy dirs
-  and the hash-locked `.agents/` skills are excluded too.
+- **Repo-owned Markdown** (`docs/`, root `*.md`, `.github/`, the exercise trees, `dotfiles/`) is
+  format-gated by the root `mise run format:md` task (a bare `prettier --check .`, scope set by
+  `.prettierignore`) and `ci-docs.yml`. Apps are excluded — their per-app format gates own their
+  markdown, and djf.io's blog content keeps its semantic line breaks via the app's own
+  `.prettierignore`. The hash-locked `.agents/` skills are excluded too.
 
 ## Known caveats / open decisions
 
-- **Exercise trees are partly out of scope.** The spell gate and the root Markdown gate skip
-  `Exercism/` and the exercise trees under `workspaces/`. Their code is in scope. The JavaScript and
+- **Two trees stay outside every check on purpose.** `workspaces/daily-ui/` (no manifest) and the
+  Zig day of Advent of Code 2023 are non-compiling one-offs: no workspace, lint, format, spell, or
+  Markdown check reads them. The exercise trees and `dotfiles/` are in scope. The spell check reads
+  `workspaces/`, `Exercism/`, and `dotfiles/`; `.config/cspell.jsonc` leaves out the puzzle inputs,
+  the docs that the Exercism CLI writes, and an iTerm2 preferences export by path. The root Markdown
+  check covers the same trees, with three exceptions: the web apps and shared packages, which own
+  their Markdown; the Exercism CLI docs; and the Joy of React course licenses. The JavaScript and
   TypeScript exercises under `workspaces/joy-of-react/` and `workspaces/advent-of-code/2020/` are
   members of the root bun workspace, and `ci-web-apps.yml` runs their lint, format, typecheck, and
   build scripts with the web apps. Every Rust crate is a member of the root Cargo workspace, which
-  the `CI rust` workflow lints, formats, and tests (see [Rust](#rust)). Two trees stay outside every
-  workspace and every gate on purpose, as non-compiling one-offs: `workspaces/daily-ui/` (no
-  manifest) and the Zig day of Advent of Code 2023.
+  the `CI rust` workflow lints, formats, and tests (see [Rust](#rust)).

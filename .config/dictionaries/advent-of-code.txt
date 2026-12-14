@@ -1,0 +1,7 @@
+# Advent of Code puzzle vocabulary that the solutions and puzzle copies use.
+# 2019 day 2: Intcode is the name of the puzzle's virtual machine, which the
+# puzzle text and the solution both use.
+intcode
+# 2022 day 10: addx is the add instruction of the puzzle CPU, which the
+# solution parses from the puzzle input.
+addx

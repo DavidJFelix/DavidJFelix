@@ -1,5 +1,9 @@
+# Wrangler's file of paths to leave out of a static assets upload
+assetsignore
 harfbuzzjs
 libdom
+# Bun shell's method that returns a failed command's result instead of throwing
+nothrow
 resvg
 takumi
 tsgolint

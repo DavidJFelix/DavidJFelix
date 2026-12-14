@@ -1,0 +1,3 @@
+# git config keys the bundled git dictionary lacks, from the dotfiles gitconfig.
+excludesfile
+gitdir

@@ -16,7 +16,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "smoke": "bun bin/smoke-local.ts",
-    "deploy": "bun run build && wrangler deploy",
+    "deploy": "bun run build && cf deploy --prebuilt",
     "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "lint": "biome check . && oxlint",
     "lint:fix": "biome check --write . && oxlint --fix",
@@ -36,13 +36,13 @@
     "@types/bun": "catalog:",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
+    "cf": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "svelte": "catalog:",
     "svelte-check": "catalog:",
     "typescript": "catalog:typescript-6",
     "vite": "catalog:",
-    "vitest": "catalog:",
-    "wrangler": "catalog:"
+    "vitest": "catalog:"
   },
   "dependencies": {
     "@ark-ui/svelte": "^5.25.1",

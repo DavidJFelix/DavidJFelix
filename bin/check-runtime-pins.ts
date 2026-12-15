@@ -21,7 +21,7 @@ export const COMPATIBILITY_DATE = '2026-12-01'
 // Give the reason in a comment beside each entry.
 export const EXCEPTIONS: Record<string, string> = {}
 
-// Files other than a wrangler config that state a Worker's date. Alchemy
+// Files other than a Worker config that state a Worker's date. Alchemy
 // deploys f311x from alchemy.run.ts. The f311x Playwright config runs under
 // Node, which cannot import wrangler.toml.
 export const MIRRORS: Record<string, RegExp> = {
@@ -29,14 +29,18 @@ export const MIRRORS: Record<string, RegExp> = {
   'workspaces/web-apps/apps/f311x/playwright.config.ts': /const COMPAT_DATE = '([^']*)'/g,
 }
 
-const WRANGLER_PATTERNS: Record<string, RegExp> = {
+// The Worker configs, by file name: cloudflare.config.ts for the apps that
+// deploy with cf, a wrangler config for the rest. Each pattern reads a key at
+// the start of its line, so a commented-out date is not read.
+const CONFIG_PATTERNS: Record<string, RegExp> = {
+  'cloudflare.config.ts': /^\s*compatibilityDate:\s*'([^']*)'/gm,
   'wrangler.toml': /^compatibility_date\s*=\s*"([^"]*)"/gm,
   'wrangler.json': /"compatibility_date"\s*:\s*"([^"]*)"/g,
   'wrangler.jsonc': /"compatibility_date"\s*:\s*"([^"]*)"/g,
 }
 
 export function datePattern(file: string): RegExp | undefined {
-  return MIRRORS[file] ?? WRANGLER_PATTERNS[basename(file)]
+  return MIRRORS[file] ?? CONFIG_PATTERNS[basename(file)]
 }
 
 export function expectedDate(file: string): string {

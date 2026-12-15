@@ -16,7 +16,7 @@ node = "26"
 # scripts in apps/*/bin -- repo rule: scripts are bun, not bash). Declared here
 # because CI's `mise install` runs at the repo root and does not read app-level
 # mise.toml [tools]. Node stays the toolchain runtime for vitest, Playwright,
-# wrangler, and the framework CLIs.
+# cf, wrangler, and the framework CLIs.
 bun = "1.4.5"
 actionlint = "1"
 ghalint = "1"
@@ -125,14 +125,9 @@ description = "Verify every Worker uses the repo compatibility date and no packa
 run = "bun bin/check-runtime-pins.ts"
 dir = "{{config_root}}"
 
-# revision.city commits the types that `wrangler types` generates from its
-# compatibility date, and its typecheck fails when they are stale.
 [tasks."check:runtime-pins:fix"]
-description = "Write the repo compatibility date into every Worker config and regenerate revision.city's Worker types"
-run = [
-  "bun bin/check-runtime-pins.ts --write",
-  "bun run --cwd workspaces/web-apps/apps/revision.city types",
-]
+description = "Write the repo compatibility date into every Worker config"
+run = "bun bin/check-runtime-pins.ts --write"
 dir = "{{config_root}}"
 
 # Rust: one Cargo workspace at the repo root holds every crate. mise installs

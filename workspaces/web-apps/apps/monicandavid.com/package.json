@@ -16,7 +16,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "smoke": "bun bin/smoke-local.ts",
-    "deploy": "bun run build && wrangler deploy",
+    "deploy": "bun run build && cf deploy --prebuilt",
     "lint": "biome check . && oxlint",
     "lint:fix": "biome check --write . && oxlint --fix",
     "format": "oxfmt --check . && biome format . && prettier --check --no-error-on-unmatched-pattern \"**/*.md\" \"**/*.mdx\"",
@@ -47,6 +47,7 @@
     "@types/node": "catalog:",
     "@vitest/browser-playwright": "catalog:",
     "@vitest/coverage-v8": "catalog:",
+    "cf": "catalog:",
     "drizzle-kit": "catalog:",
     "fast-check": "catalog:",
     "oxlint-tsgolint": "catalog:",
@@ -55,7 +56,6 @@
     "typescript": "catalog:typescript-6",
     "vite": "catalog:",
     "vitest": "catalog:",
-    "vitest-browser-svelte": "3.1.0",
-    "wrangler": "catalog:"
+    "vitest-browser-svelte": "3.1.0"
   }
 }

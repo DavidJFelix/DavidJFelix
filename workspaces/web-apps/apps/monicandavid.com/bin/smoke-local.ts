@@ -1,17 +1,13 @@
 /// <reference types="bun" />
 // Pre-merge smoke gate: boots the *built* worker locally under workerd (via
-// `wrangler dev`) and checks the critical path serves a working bundle -- the
+// `vite preview`) and checks the critical path serves a working bundle -- the
 // route returns 200, the response is a complete HTML document, and any hashed
 // client asset it references itself serves. Catches the "deployed but broken"
 // class before merge, not after.
 //
-// Why wrangler dev and not `vite preview`: monicandavid.com is SvelteKit on
-// Cloudflare (adapter-cloudflare). SvelteKit's `vite preview` runs the SSR app
-// under *Node*, not workerd -- it would pass while smoking the wrong runtime.
-// Booting the adapter's worker under wrangler exercises the artifact that
-// actually ships. The build writes .wrangler/deploy/config.json, which points
-// wrangler at the adapter's output config. That config holds the worker entry,
-// the assets dir, and the compatibility settings from wrangler.toml, so the
+// monicandavid.com is SvelteKit on Cloudflare (adapter-cloudflare). The adapter
+// writes the built worker to .cloudflare/output, and `vite preview` serves that
+// build output in workerd with the settings from cloudflare.config.ts, so the
 // local runtime matches the deployed one. Assumes `vite build` has run (the
 // `smoke` task depends on `build`); parameterized via SMOKE_ROUTES / SMOKE_PORT.
 
@@ -20,21 +16,21 @@ import {existsSync} from 'node:fs'
 const PORT = Number(process.env.SMOKE_PORT ?? 4385)
 const BASE_URL = `http://127.0.0.1:${PORT}`
 const ROUTES = (process.env.SMOKE_ROUTES ?? '/').split(',')
-const WORKER = '.svelte-kit/cloudflare/worker/index.js'
+const BUILD_OUTPUT = '.cloudflare/output/v1/config.json'
 const READY_TIMEOUT_MS = 60_000
 
-if (!existsSync(WORKER)) {
-  console.error(`::error::${WORKER} is missing -- run \`mise run build\` first`)
+if (!existsSync(BUILD_OUTPUT)) {
+  console.error(`::error::${BUILD_OUTPUT} is missing -- run \`mise run build\` first`)
   process.exit(1)
 }
 
-// Spawn the wrangler binary directly (not via `bun x`): killing the bun
-// wrapper does not cascade to wrangler/workerd, which would then outlive
-// teardown and keep holding the port.
+// Spawn the vite binary directly (not via `bun x`): killing the bun wrapper
+// does not cascade to vite/workerd, which would then outlive teardown and keep
+// holding the port.
 const worker = Bun.spawn(
-  ['node_modules/.bin/wrangler', 'dev', '--port', String(PORT), '--ip', '127.0.0.1'],
+  ['node_modules/.bin/vite', 'preview', '--port', String(PORT), '--host', '127.0.0.1'],
   {
-    env: {...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false'},
+    env: {...process.env, CI: 'true'},
     stdout: 'ignore',
     stderr: 'inherit',
   },

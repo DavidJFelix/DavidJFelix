@@ -67,11 +67,11 @@ const setupCode = css({
   <section class={setup}>
     <h1 class={title}>Not connected to a state store</h1>
     <p>
-      This viewer is configured entirely in <code>wrangler.toml</code>: the
+      This viewer is configured entirely in <code>cloudflare.config.ts</code>: the
       <code>ALCHEMY_STATE_URL</code> var points at the state store worker
       (<code>https://alchemy-state-store.&lt;subdomain&gt;.workers.dev</code>) and the bearer token
       is read through the <code>ALCHEMY_STATE_TOKEN_SECRET</code> Secrets Store binding. Seeing
-      this page means the URL var is unset or blank here. For local dev, set
+      this page means the URL var or the token is unset or blank here. For local dev, set
       <code>ALCHEMY_STATE_TOKEN</code> in <code>.dev.vars</code> (see
       <code>.dev.vars.example</code>).
     </p>

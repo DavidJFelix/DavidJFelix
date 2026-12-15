@@ -3,7 +3,7 @@ import {expect, test} from '@playwright/test'
 // Markdown for Agents (src/lib/markdown-for-agents.ts, wired in src/worker.ts):
 // `Accept: text/markdown` gets a markdown rendition of any page, everything
 // else keeps getting HTML. Exercised against the built worker in workerd, so
-// this also proves wrangler's run_worker_first routing hands page requests to
+// this also proves the `runWorkerFirst` routing hands page requests to
 // the worker.
 
 const MARKDOWN_ACCEPT = {accept: 'text/markdown'}

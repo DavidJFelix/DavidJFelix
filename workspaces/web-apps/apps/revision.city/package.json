@@ -8,19 +8,18 @@
   },
   "scripts": {
     "dev": "vite dev --port 3005",
-    "prepare": "panda codegen",
+    "prepare": "panda codegen && cf workers types",
     "build": "vite build",
     "preview": "vite preview",
     "smoke": "bun bin/smoke-local.ts",
     "review": "bun bin/review-pull-request.ts",
     "db:generate": "drizzle-kit generate",
-    "deploy": "bun run build && wrangler deploy",
+    "deploy": "bun run build && cf deploy --prebuilt",
     "lint": "biome check . && oxlint",
     "lint:fix": "biome check --write . && oxlint --fix",
     "format": "oxfmt --check . && prettier --check --no-error-on-unmatched-pattern \"**/*.md\" \"**/*.mdx\"",
     "format:fix": "oxfmt . && prettier --write --no-error-on-unmatched-pattern \"**/*.md\" \"**/*.mdx\"",
-    "types": "wrangler types --env-file /dev/null",
-    "typecheck": "wrangler types --check --env-file /dev/null && tsc --noEmit",
+    "typecheck": "cf workers types && tsc --noEmit",
     "test": "vitest run --coverage",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
@@ -85,7 +84,7 @@
     "@pandacss/preset-base": "catalog:",
     "@pandacss/preset-panda": "catalog:",
     "@playwright/test": "catalog:",
-    "@sentry/vite-plugin": "11.23.0",
+    "@sentry/vite-plugin": "11.27.0",
     "@tanstack/devtools-vite": "catalog:",
     "@testing-library/dom": "catalog:",
     "@testing-library/jest-dom": "8.0.0",
@@ -96,6 +95,7 @@
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "@vitest/coverage-v8": "catalog:",
+    "cf": "catalog:",
     "drizzle-kit": "catalog:",
     "fast-check": "catalog:",
     "jsdom": "catalog:",
@@ -103,7 +103,6 @@
     "oxlint-tsgolint": "catalog:",
     "typescript": "catalog:typescript-7",
     "vite": "catalog:",
-    "vitest": "catalog:",
-    "wrangler": "catalog:"
+    "vitest": "catalog:"
   }
 }

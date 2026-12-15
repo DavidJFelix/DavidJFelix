@@ -6,9 +6,9 @@ interface ToFlagEnvironmentParams {
   deployEnv: string | undefined
 }
 
-// The `dev` wrangler environment builds the dev worker and the pull request
-// previews. Every other build is production, also when `vite preview` serves
-// it on this computer.
+// The `dev` build mode builds the dev worker and the pull request previews.
+// Every other build is production, also when `vite preview` serves it on this
+// computer.
 export function toFlagEnvironment({
   isDevServer,
   deployEnv,

@@ -149,13 +149,13 @@
     ".vinxi",
     ".tanstack",
     ".wrangler",
+    ".cloudflare",
     ".vercel",
     ".alchemy",
     "coverage",
     "playwright-report",
     "test-results",
     ".turbo",
-    "worker-configuration.d.ts",
     // drizzle-kit's migration journal and schema snapshots (the .sql files
     // beside them are still checked).
     "**/drizzle/meta/**",

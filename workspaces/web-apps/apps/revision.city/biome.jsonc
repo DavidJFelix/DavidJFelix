@@ -5,10 +5,9 @@
   "files": {
     "includes": [
       "**",
-      "!worker-configuration.d.ts",
       "!src/routeTree.gen.ts",
       "!styled-system",
-      "!.wrangler",
+      "!.cloudflare",
       "!dist",
       "!node_modules",
     ],

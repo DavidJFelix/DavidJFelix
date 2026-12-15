@@ -40,10 +40,10 @@ export default defineConfig({
     server: {deps: {inline: ['@pierre/icons']}},
     // The coverage gate covers the unit-tested logic: the helpers in src/lib, the
     // client-config resolver, the PR review engine (src/reviews/lib), the inbox
-    // logic (src/inbox/lib), the flag list (src/flags), the XState stores
-    // (src/**/state), and the viewer and Symbols modules that have full coverage.
-    // The build and the smoke test exercise the route glue, the flags loader and
-    // the client bootstrap instead.
+    // logic (src/inbox/lib), the Semantic Diff logic (src/semantic-diff/lib), the
+    // flag list (src/flags), the XState stores (src/**/state), and the viewer and
+    // Symbols modules that have full coverage. The build and the smoke test
+    // exercise the route glue, the flags loader and the client bootstrap instead.
     coverage: {
       provider: 'v8',
       include: [
@@ -51,6 +51,7 @@ export default defineConfig({
         'src/observability/config.ts',
         'src/reviews/lib/**',
         'src/inbox/lib/**',
+        'src/semantic-diff/lib/**',
         'src/flags/{flags,resolve-flags}.ts',
         'src/diffs/lib/{annotation,base-moved-on-text,codeberg-diff-file-endpoint,codeberg-diff-source,constants,diff-share-text,get-patch-viewer-href,github-access-remedy,github-app-budget,github-app-installations,github-auth,github-compare-status-endpoint,github-diff-file-endpoint,github-diff-source,gutter-detector,loader-error,normalize-github-path,nullish,pull-request-reference,read-limited-text,resolve-diffs-viewer-route,site,status-panel-text,theme-names,types,worker-failure}.ts',
         'src/diffs/lib/theme/chrome-theme-props.ts',

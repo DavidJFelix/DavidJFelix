@@ -1,6 +1,8 @@
-# Local secrets for `vite dev` and `vite preview` (read by the Cloudflare Vite
-# plugin). Copy to .dev.vars (gitignored) and fill in. Production sets the same
-# names with `wrangler secret put`.
+# Local secrets for `vite dev` (read by the Cloudflare Vite plugin). Copy to
+# .dev.vars (gitignored) and fill in. The plugin reads only the secrets that
+# cloudflare.config.ts declares, and it declares these in the `development` mode
+# only, so for `vite preview` build with `bun run build --mode development`
+# first. Production sets the same names with `cf workers secrets update`.
 
 # OpenRouter API key behind /api/chat (https://openrouter.ai/keys). Leave unset
 # and the route answers 503; the shell shows that chat is not set up.

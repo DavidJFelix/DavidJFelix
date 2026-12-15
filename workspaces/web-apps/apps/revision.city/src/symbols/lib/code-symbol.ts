@@ -110,6 +110,9 @@ export interface CodeSymbol {
   // Present when the symbol's value is an ordered sequence (a JSON array
   // property), holding one fingerprint per element for the sequence diff.
   readonly elements?: readonly SequenceElement[]
+  // True when code in another file can name the symbol. Absent when the
+  // language has no export rule yet.
+  readonly isExported?: boolean
 }
 
 export interface SymbolChange {
@@ -127,6 +130,9 @@ export interface SymbolChange {
   // Only present on modified sequence-valued symbols whose elements moved:
   // which indexes gained or lost an element.
   readonly detail?: SequenceDetail
+  // True when code in another file can name the symbol in the old or the new
+  // revision. Absent when the language has no export rule yet.
+  readonly isExported?: boolean
 }
 
 export interface SymbolDiffSummary {
@@ -188,6 +194,17 @@ export interface SymbolSpec {
   readonly leading?: (params: ResolveSymbolNameParams) => readonly SyntaxNode[]
 }
 
+export interface ExportRuleParams extends ResolveSymbolNameParams {
+  name: string
+  // Undefined for a symbol at the top level of the file.
+  enclosingKind?: SymbolKind
+}
+
+// Tells if code in another file can name a symbol. The extractor calls it
+// only when the symbol around this one is exported, or when there is none:
+// a member of a symbol that is not exported is never exported.
+export type ExportRule = (params: ExportRuleParams) => boolean
+
 // Attached to node types via `parser.configure({props})`, which every Lezer
 // parser supports. Because the prop rides on the node type rather than a lookup
 // table keyed by name, mixed-language trees (JS in HTML, CSS in a template)
@@ -199,3 +216,19 @@ export const symbolProp = new NodeProp<SymbolSpec>({perNode: false})
 // inside one is a local even though no symbol frame encloses it, so `top-level`
 // scoping must count these too.
 export const anonymousScopeProp = new NodeProp<boolean>({perNode: false})
+
+// Attached to the top node type of a language that has an export rule. The
+// extractor makes the rule once for each file, so a rule can first read the
+// whole file, for example the names in a JavaScript `export {a, b}` list.
+export const exportRuleProp = new NodeProp<(file: ResolveSymbolNameParams) => ExportRule>({
+  perNode: false,
+})
+
+// The `isExported` field of a change: true when one of the symbols is
+// exported, false when none is, and absent when no symbol has a mark.
+export function exportMarkOf(symbols: readonly CodeSymbol[]): Pick<SymbolChange, 'isExported'> {
+  const marks = symbols.flatMap((symbol) =>
+    symbol.isExported === undefined ? [] : [symbol.isExported],
+  )
+  return marks.length === 0 ? {} : {isExported: marks.includes(true)}
+}

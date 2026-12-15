@@ -56,6 +56,9 @@ The non-negotiable rules, one line each. Follow the link before working in that 
 - **Commits/PRs**: [conventional commit](https://www.conventionalcommits.org/) PR titles; every PR
   adds a changelog fragment in `docs/changelog/fragments/` -- monthly files are written only by the
   roll-up (`mise run changelog:rollup`), never by PRs -- [CONTRIBUTING.md](CONTRIBUTING.md)
+- **Review findings**: fix only the Revision City findings the PR owner picks, in one push; after
+  the push, reply in each thread you addressed and resolve it --
+  [CONTRIBUTING.md](CONTRIBUTING.md#answering-revision-city-findings)
 - **Testing**: co-located tests, no `describe` blocks, no lifecycle hooks; deployed apps carry a
   smoke gate -- [testing.md](docs/contributing/testing.md)
 - **Scripts**: mise task first, then a bun script in `bin/`; bash only when trivial; `sed` and

@@ -4,7 +4,7 @@ import {SESSION_COOKIE, signSession} from '../src/lib/server/session'
 // /admin is gated by the session cookie (src/hooks.server.ts). The unsigned
 // cases prove the gate is closed on any deployment. The signed cases mint
 // tokens with the worker's own secret, so they run only where that secret is
-// known: the local production boot (playwright.config.ts passes it to wrangler
+// known: the local production boot (playwright.config.ts passes it to the worker
 // and exposes it as E2E_SESSION_SECRET) or a preview given the same variable.
 
 // An action input that was not supplied arrives as '', which is also absent.

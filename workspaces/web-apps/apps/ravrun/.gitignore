@@ -9,7 +9,7 @@ dist/
 .vinxi
 .output
 .netlify
-.wrangler
+.cloudflare
 
 # IDE
 !.vscode/extensions.json

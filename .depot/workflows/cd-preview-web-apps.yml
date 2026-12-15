@@ -9,8 +9,8 @@ name: CD Preview web-apps
 # another workflow file.
 #
 # Each preview uploads a non-active version with a pr-<N> alias, smokes it, runs
-# the app's Playwright suite against it, and posts the URL. No teardown --
-# `wrangler versions upload` never serves production. Forks have no secrets and
+# the app's Playwright suite against it, and posts the URL. No teardown -- a
+# version upload never serves production. Forks have no secrets and
 # will fail the deploy step -- acceptable for a personal monorepo; do NOT switch
 # to pull_request_target.
 #
@@ -95,8 +95,8 @@ jobs:
           worker-name: ${{ matrix.app.worker }}
           pr-number: ${{ github.event.pull_request.number }}
           smoke-routes: ${{ matrix.app.smokeRoutes }}
-          wrangler-config: ${{ matrix.app.wranglerConfig }}
-          cloudflare-env: ${{ matrix.app.cloudflareEnv }}
+          cli: ${{ matrix.app.cli }}
+          mode: ${{ matrix.app.mode }}
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           github-token: ${{ secrets.GITHUB_TOKEN }}

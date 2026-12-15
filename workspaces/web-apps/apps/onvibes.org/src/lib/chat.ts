@@ -52,6 +52,6 @@ export const chatRequestSchema = z.object({
 
 export type ChatRequest = z.infer<typeof chatRequestSchema>
 
-// The worker binding the endpoint needs. Set with `wrangler secret put
+// The worker binding the endpoint needs. Set with `cf workers secrets update
 // OPENROUTER_API_KEY`; `.dev.vars` locally (see .dev.vars.example).
 export const chatEnvSchema = z.object({OPENROUTER_API_KEY: z.string().min(1)})

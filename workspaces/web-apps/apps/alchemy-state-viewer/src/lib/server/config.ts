@@ -43,7 +43,7 @@ const isFetcherBinding = (value: unknown): value is {fetch: FetchLike} =>
 
 /**
  * Resolve the state-store connection. The URL comes from the
- * `ALCHEMY_STATE_URL` var (committed in wrangler.toml; overridable via env).
+ * `ALCHEMY_STATE_URL` text binding in cloudflare.config.ts.
  * The bearer token prefers the `ALCHEMY_STATE_TOKEN` string env (local dev
  * via .dev.vars), then falls back to the `ALCHEMY_STATE_TOKEN_SECRET`
  * Secrets Store binding -- the deployed path, which reads the token alchemy
@@ -56,9 +56,7 @@ const isFetcherBinding = (value: unknown): value is {fetch: FetchLike} =>
  * Cloudflare anyway. The dev path (string token) keeps global fetch, which
  * works from outside Cloudflare.
  *
- * Both process env and platform env are consulted for the strings: wrangler
- * serves vars/.dev.vars through the platform env, while `vite dev` and the
- * smoke gate see plain process env.
+ * Each string comes from `env` first, then from `platformEnv`.
  *
  * Returns undefined when unconfigured so routes can render setup
  * instructions instead of erroring -- that keeps the smoke gate secret-free.

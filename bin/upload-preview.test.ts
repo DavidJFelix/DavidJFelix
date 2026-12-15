@@ -1,40 +1,50 @@
 import {expect, test} from 'bun:test'
-import {parsePreviewUrl, uploadCommand} from './upload-preview'
+import {isPreviewCli, parsePreviewUrl, uploadCommand} from './upload-preview'
 
-test('uploads a non-active version under the pr alias from the app wrangler.toml', () => {
-  expect(uploadCommand({prNumber: '42'})).toEqual([
+test('uploads the prebuilt Build Output as a non-active version under the pr alias with cf', () => {
+  expect(uploadCommand({prNumber: '42', cli: 'cf'})).toEqual([
     'bun',
     'x',
-    'wrangler',
+    'cf',
+    'workers',
     'versions',
-    'upload',
+    'create',
+    '--prebuilt',
     '--preview-alias',
     'pr-42',
   ])
 })
 
-test('points wrangler at an explicit config and at the dev environment when given', () => {
-  // A dev-worker preview (plan-affected-apps.ts devEnv) is a version of the
-  // dev worker, so the environment reaches wrangler as --env.
-  expect(uploadCommand({prNumber: '7', config: 'dist/server/wrangler.json', env: 'dev'})).toEqual([
+test('uploads a non-active version under the pr alias from the app wrangler.toml with wrangler', () => {
+  expect(uploadCommand({prNumber: '7', cli: 'wrangler'})).toEqual([
     'bun',
     'x',
     'wrangler',
     'versions',
     'upload',
-    '-c',
-    'dist/server/wrangler.json',
-    '--env',
-    'dev',
     '--preview-alias',
     'pr-7',
   ])
 })
 
-test('treats an empty config and environment as absent', () => {
+test('accepts only the two upload CLIs', () => {
+  expect(isPreviewCli('cf')).toBe(true)
+  expect(isPreviewCli('wrangler')).toBe(true)
   // The action passes its inputs through verbatim, and an unset input is ''.
-  expect(uploadCommand({prNumber: '3', config: '', env: ''})).toEqual(
-    uploadCommand({prNumber: '3'}),
+  expect(isPreviewCli('')).toBe(false)
+  expect(isPreviewCli(undefined)).toBe(false)
+})
+
+test('constructs the alias URL from the subdomain in the version URLs that cf prints', () => {
+  const output = [
+    'Worker Version ID: 1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d',
+    'Version Preview URL: https://1a2b3c4d-revision-city-dev.felixdj.workers.dev',
+    'Version Preview Alias URL: https://pr-9-revision-city-dev.felixdj.workers.dev',
+    '',
+  ].join('\n')
+
+  expect(parsePreviewUrl(output, {prNumber: '9', workerName: 'revision-city-dev'})).toBe(
+    'https://pr-9-revision-city-dev.felixdj.workers.dev/',
   )
 })
 
@@ -70,6 +80,6 @@ test('reads the subdomain from any workers.dev URL in the output', () => {
 test('throws when no preview URL is present (preview URLs not enabled)', () => {
   const stdout = 'Uploaded version but no preview URL was generated.\n'
   expect(() => parsePreviewUrl(stdout, {prNumber: '3', workerName: 'onvibes'})).toThrow(
-    /preview_urls/,
+    /previewUrls/,
   )
 })

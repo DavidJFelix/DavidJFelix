@@ -115,22 +115,22 @@ The ownership map above covers quality tooling; this covers the rest of what age
   refreshes `bun.lock` after each catalog update. Delete the custom manager and its post-upgrade
   task when a bun manager catalog update shows that it refreshes `bun.lock`.
 - **JS/TS package manager**: `bun` -- installer (`bun install`), script runner (`bun run`), and
-  local-bin runner (`bun x`). Node stays the toolchain runtime: vitest, Playwright, wrangler, and
-  the framework CLIs all run on the mise-pinned node, and `bun test` does not replace vitest. `npm`
-  projects should be converted unless there's a good reason; `yarn` and `pnpm` are retired. The repo
-  root is one bun workspace: the web apps, their shared packages, and the exercise packages under
-  `workspaces/joy-of-react/` and `workspaces/advent-of-code/2020/` are its members, so a single
-  `bun install` at the root covers every project and shared code resolves through workspace links --
-  no per-project install ordering, and no `file:` dependency to install first. The root owns the
-  settings that used to be copied per project: one `bunfig.toml` with `minimumReleaseAge = 86400`
-  (bun's release-age cooldown is off by default and the file is not inherited from parent
-  directories), and one `trustedDependencies` allowlist for native build scripts -- note that
-  declaring the field replaces bun's default trust list, so it must name everything any project
-  relies on (esbuild, workerd, sharp, and friends), not just additions. Dependency `overrides` also
-  apply workspace-wide and live in the root package.json. That is why the OpenCode harness
-  (`workspaces/harnesses/opencode`) keeps its own install root: the root overrides pin `effect` to
-  4.2.0 for every member, `@opencode/sdk` depends on `effect` 4.1.0 exactly, and a bun override
-  cannot be scoped to one member.
+  local-bin runner (`bun x`). Node stays the toolchain runtime: vitest, Playwright, cf, wrangler,
+  and the framework CLIs all run on the mise-pinned node, and `bun test` does not replace vitest.
+  `npm` projects should be converted unless there's a good reason; `yarn` and `pnpm` are retired.
+  The repo root is one bun workspace: the web apps, their shared packages, and the exercise packages
+  under `workspaces/joy-of-react/` and `workspaces/advent-of-code/2020/` are its members, so a
+  single `bun install` at the root covers every project and shared code resolves through workspace
+  links -- no per-project install ordering, and no `file:` dependency to install first. The root
+  owns the settings that used to be copied per project: one `bunfig.toml` with
+  `minimumReleaseAge = 86400` (bun's release-age cooldown is off by default and the file is not
+  inherited from parent directories), and one `trustedDependencies` allowlist for native build
+  scripts -- note that declaring the field replaces bun's default trust list, so it must name
+  everything any project relies on (esbuild, workerd, sharp, and friends), not just additions.
+  Dependency `overrides` also apply workspace-wide and live in the root package.json. That is why
+  the OpenCode harness (`workspaces/harnesses/opencode`) keeps its own install root: the root
+  overrides pin `effect` to 4.2.0 for every member, `@opencode/sdk` depends on `effect` 4.1.0
+  exactly, and a bun override cannot be scoped to one member.
 - **Lockfiles**: one per package-manager root. That is one `bun.lock` at the repo root for the whole
   workspace, plus one for each harness under `workspaces/harnesses/`. If a root has both
   `pnpm-lock.yaml` and `bun.lock`, keep `bun.lock` and delete `pnpm-lock.yaml`.
@@ -144,19 +144,22 @@ The ownership map above covers quality tooling; this covers the rest of what age
 - **Deployment**: Cloudflare. (Vercel has been dropped -- remove references when encountered.)
   Pulumi / SST / Alchemy may come in later; not needed yet.
 - **Workers compatibility date**: every Worker uses one compatibility date, `COMPATIBILITY_DATE` in
-  `bin/check-runtime-pins.ts`. `mise run check:runtime-pins` (in `ci-repo.yml`) fails when a
-  wrangler config, or a file in the script's `MIRRORS` list, states another date. A Worker that
-  cannot use the date yet goes in the script's `EXCEPTIONS`, with the reason. Move the date on
-  purpose, in a PR of its own, because it changes runtime behavior. Renovate's cloudflare group PR
-  reminds you, but does not move it. The steps:
+  `bin/check-runtime-pins.ts`. `mise run check:runtime-pins` (in `ci-repo.yml`) fails when a Worker
+  config (`cloudflare.config.ts`, or a wrangler config for the Workers that still deploy with
+  wrangler), or a file in the script's `MIRRORS` list, states another date. A `cloudflare.config.ts`
+  states the date once, also when its modes build more than one worker. A Worker that cannot use the
+  date yet goes in the script's `EXCEPTIONS`, with the reason. Move the date on purpose, in a PR of
+  its own, because it changes runtime behavior. Renovate's cloudflare group PR reminds you, but does
+  not move it. The steps:
   1. Pick a date that is not later than the oldest workerd that a Worker uses. Look in the root
-     `bun.lock` (wrangler and `@cloudflare/vite-plugin`), the harness `bun.lock`, and the
+     `bun.lock` (wrangler, `cf`, and `@cloudflare/vite-plugin`), the harness `bun.lock`, and the
      `wrangler@` pin in `workspaces/battleground/bin/deploy.ts`. A workerd version `1.YYYYMMDD.x`
      supports dates up to `YYYY-MM-DD`. Read the
      [compatibility flags](https://developers.cloudflare.com/workers/configuration/compatibility-flags/)
      that become default between the old and the new date.
   2. Set `COMPATIBILITY_DATE`, then run `mise run check:runtime-pins:fix`. It writes the date into
-     every config and regenerates revision.city's `worker-configuration.d.ts`.
+     every config. The worker types follow on their own: each build and `cf workers types` generate
+     them from the config into the gitignored `.cloudflare/types/`.
   3. In the PR, list each Worker whose date moves. The preview deploys and smoke tests prove them.
      If a Worker fails, move it into `EXCEPTIONS`.
 

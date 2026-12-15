@@ -1,8 +1,9 @@
-name: Preview (wrangler)
+name: Preview (worker version)
 description: >-
-  Per-PR preview for a wrangler app. Builds the app, uploads a NON-ACTIVE
-  version via `wrangler versions upload --preview-alias pr-<N>` (deterministic
-  preview URL, no production routes touched, nothing to tear down), smokes the
+  Per-PR preview for a Workers app. Builds the app, uploads a NON-ACTIVE
+  version under the alias pr-<N> with `cf workers versions create --prebuilt`
+  (`wrangler versions upload` for a wrangler app) -- deterministic preview
+  URL, no production routes touched, nothing to tear down -- smokes the
   preview URL, runs the app's Playwright screenshot suite against it, and upserts
   a sticky PR comment. The caller runs checkout + setup-web-apps first (one
   bun install at the repo root covers every app and package); this action
@@ -10,7 +11,7 @@ description: >-
 
 inputs:
   worker-name:
-    description: The wrangler.toml `name` of the worker (used to build the preview URL).
+    description: The name of the worker (used to build the preview URL).
     required: true
   pr-number:
     description: The pull-request number (preview alias pr-<N>).
@@ -19,21 +20,17 @@ inputs:
     description: Comma-separated routes to smoke against the preview.
     required: false
     default: "/"
-  wrangler-config:
+  cli:
     description: >-
-      Optional path (relative to the app dir) to an explicit wrangler config for
-      the upload, for adapters that emit a resolved config elsewhere (e.g.
-      @astrojs/cloudflare -> dist/server/wrangler.json). Default: the app's own
-      wrangler.toml.
-    required: false
-    default: ""
-  cloudflare-env:
+      The CLI that uploads the version: `cf` (the app's cloudflare.config.ts)
+      or `wrangler` (the app's wrangler.toml).
+    required: true
+  mode:
     description: >-
-      Optional wrangler environment the build resolves (CLOUDFLARE_ENV). Set for
-      apps whose previews are versions of a non-production worker -- e.g.
-      revision.city previews ride its dev worker so they share the dev GitHub
-      App. Empty: the top-level config. Build-time only; the upload reads the
-      already-resolved config the build emitted.
+      Optional build mode (cloudflare.config.ts). Set for apps whose previews
+      are versions of a non-production worker -- e.g. revision.city previews
+      ride its dev worker so they share the dev GitHub App. Empty: the default
+      mode. Build-time only; the upload reuses the mode the build recorded.
     required: false
     default: ""
   cloudflare-api-token:
@@ -87,40 +84,38 @@ runs:
         CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
       run: bun "$GITHUB_WORKSPACE/bin/preview-url.ts"
 
-    # CLOUDFLARE_ENV is exported only when an environment is requested: an
-    # empty string is a named environment to wrangler's config resolution, not
-    # an absent one. The preview URL reaches each framework's build under its
-    # own public prefix (Astro PUBLIC_, Vite VITE_PUBLIC_, Nuxt NUXT_PUBLIC_),
-    # the same way the production deploy hands over the observability keys.
+    # The mode reaches the build script as `--mode` only when one is requested.
+    # The preview URL reaches each framework's build under its own public
+    # prefix (Astro PUBLIC_, Vite VITE_PUBLIC_, Nuxt NUXT_PUBLIC_), the same way
+    # the production deploy hands over the observability keys.
     - name: build
       shell: bash
       env:
-        PREVIEW_CLOUDFLARE_ENV: ${{ inputs.cloudflare-env }}
+        PREVIEW_MODE: ${{ inputs.mode }}
         PUBLIC_SITE_URL: ${{ steps.preview-url.outputs.url }}
         VITE_PUBLIC_SITE_URL: ${{ steps.preview-url.outputs.url }}
         NUXT_PUBLIC_SITE_URL: ${{ steps.preview-url.outputs.url }}
       run: |
-        if [ -n "$PREVIEW_CLOUDFLARE_ENV" ]; then
-          export CLOUDFLARE_ENV="$PREVIEW_CLOUDFLARE_ENV"
+        if [ -n "$PREVIEW_MODE" ]; then
+          bun run build --mode "$PREVIEW_MODE"
+        else
+          mise run build
         fi
-        mise run build
 
-    # Builds the app's `dist`/worker, uploads a preview version, and resolves the
-    # deterministic pr-<N> alias URL into `url` for the steps below. The
-    # environment reaches wrangler as `--env` (empty means the top-level
-    # config), so an app that deploys straight from its wrangler.toml uploads
-    # as a version of its dev worker; a build that already resolved the
-    # environment into a redirected config passes wrangler's match check.
+    # Uploads the build above as a preview version, and resolves the
+    # deterministic pr-<N> alias URL into `url` for the steps below. A
+    # `--prebuilt` cf upload reuses the mode the build recorded, so a dev-mode
+    # build uploads as a version of the dev worker.
     - name: upload preview
       id: deploy
       shell: bash
       env:
         PR_NUMBER: ${{ inputs.pr-number }}
         WORKER_NAME: ${{ inputs.worker-name }}
-        WRANGLER_CONFIG: ${{ inputs.wrangler-config }}
-        CLOUDFLARE_ENV: ${{ inputs.cloudflare-env }}
+        PREVIEW_CLI: ${{ inputs.cli }}
         CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
         CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+        CF_SEND_TELEMETRY: "false"
       run: bun "$GITHUB_WORKSPACE/bin/upload-preview.ts"
 
     # The pr-<N> alias hostname is brand new on the PR's first upload, and a

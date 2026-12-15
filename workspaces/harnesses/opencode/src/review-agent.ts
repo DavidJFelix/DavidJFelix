@@ -3,6 +3,7 @@ import {OpenCodeHarness} from 'agents/harness/opencode'
 import {Lifecycle} from 'agents/lifecycle'
 import {
   callerToolsPlugin,
+  ENDED_BY_CALLER,
   type LiveRequest,
   REVIEW_AGENT_ID,
   type ReviewAgentRequest,
@@ -115,10 +116,11 @@ export class ReviewAgent extends DurableObject<ReviewAgentEnv> {
         await session.setModel({providerID: PROVIDER_ID, id: model})
       }
       const {status, text, reason, messages} = await session.prompt(request.prompt)
+      const isTurnEnded = this.requests.get(session.id)?.isTurnEnded === true
       return {
-        status,
-        text,
-        reason: runError(messages) ?? reason,
+        ...(isTurnEnded
+          ? {status: 'done', reason: ENDED_BY_CALLER}
+          : {status, text, reason: runError(messages) ?? reason}),
         model,
         toolCalls: countToolCalls(messages),
         ...summarizeUsage(messages),

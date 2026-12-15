@@ -1,6 +1,7 @@
 // The D1 schema (Drizzle, SQLite dialect). `drizzle-kit generate` (the
 // `db:generate` task) diffs this file against drizzle/meta and writes the next
-// migration into drizzle/; wrangler applies those to the bound database.
+// migration into drizzle/; `cf d1 migrations apply` applies those to the bound
+// database.
 //
 // Accounts are identity-only: a user is a display name, and each way they can
 // prove who they are is an authentication row pointing at them. There are no

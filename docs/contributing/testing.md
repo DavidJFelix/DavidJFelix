@@ -38,10 +38,12 @@ it (`djf.io`):
   chat endpoint and requires the echo stream). Deterministic and secret-free, so it runs on every
   PR.
 - **Boot per stack** (reference scripts live in each app's `bin/smoke-local.ts`, bun): static Astro
-  -> `astro preview`; Vite SPA -> `vite preview`; Cloudflare Worker / SSR -> `wrangler dev` on the
-  built worker (workerd), because `*-preview` only serves static assets. Spawn the preview **binary
-  directly** (`node_modules/.bin/...`), not via `bun run` -- killing the runner wrapper doesn't
-  cascade to the server, so it outlives teardown and holds the port.
+  -> `astro preview`; Vite SPA -> `vite preview`; Cloudflare Worker / SSR -> `vite preview` or
+  `astro preview` too, because the Cloudflare plugins make them serve the built worker in workerd
+  from `.cloudflare/output` (`astro preview` also takes `--ignore-lock`, so it stays in the
+  foreground under an agent); Nitro and Alchemy apps -> `wrangler dev` on the built worker. Spawn
+  the preview **binary directly** (`node_modules/.bin/...`), not via `bun run` -- killing the runner
+  wrapper doesn't cascade to the server, so it outlives teardown and holds the port.
 - **Knobs**: `SMOKE_*` env vars (URLs / routes / port) keep the same checks pointable at a local
   boot now and a per-PR preview deploy later.
 - **CI**: a `smoke` job per deployed app, mirroring the `vitest` job.

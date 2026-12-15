@@ -1,6 +1,9 @@
+import type {Parser} from '@lezer/common'
 import {expect, test} from 'vitest'
 
 import type {CodeSymbol, SequenceElement, SymbolKind, SymbolSpan} from './code-symbol'
+import {extractSymbols} from './extract-symbols'
+import {LANGUAGES} from './language-registry'
 import {matchSymbols} from './match-symbols'
 
 // Long enough to clear the matcher's minimum for structural matching, so cases
@@ -198,6 +201,53 @@ test('reports symbols present on only one side', () => {
     {type: 'deleted', qualifiedName: 'removed'},
   ])
 })
+
+// Each language with an export rule, with several types of change.
+const MARKED_REVISIONS = [
+  {
+    language: 'typescript',
+    oldSource: 'export function load() {\n  return 1\n}\nfunction gone() {}\nclass Cache {}\n',
+    newSource:
+      'export function load() {\n  return 2\n}\nexport function added() {}\nclass Store {}\n',
+  },
+  {
+    language: 'go',
+    oldSource: 'package p\nfunc Load() int {\n  return 1\n}\nfunc gone() {}\ntype Old struct{}\n',
+    newSource: 'package p\nfunc Load() int {\n  return 2\n}\nfunc Added() {}\nvar fresh = 1\n',
+  },
+]
+
+function extractFor(source: string, parser: Parser): readonly CodeSymbol[] {
+  const extraction = extractSymbols({source, parser})
+  return extraction.tooLarge ? [] : extraction.symbols
+}
+
+function withoutMark<T extends {isExported?: boolean}>(item: T): Omit<T, 'isExported'> {
+  const {isExported: _isExported, ...rest} = item
+  return rest
+}
+
+test.each(MARKED_REVISIONS)(
+  'pairs $language symbols the same with and without the export mark',
+  async ({language, oldSource, newSource}) => {
+    const parser = await LANGUAGES.find((entry) => entry.id === language)?.loadParser()
+    if (parser === undefined) {
+      throw new Error(`No language registered for ${language}`)
+    }
+    const oldSymbols = extractFor(oldSource, parser)
+    const newSymbols = extractFor(newSource, parser)
+
+    const marked = matchSymbols({oldSymbols, newSymbols})
+    const unmarked = matchSymbols({
+      oldSymbols: oldSymbols.map(withoutMark),
+      newSymbols: newSymbols.map(withoutMark),
+    })
+
+    expect(unmarked.length).toBeGreaterThan(1)
+    expect(marked.map(withoutMark)).toEqual(unmarked)
+    expect(marked.every((change) => typeof change.isExported === 'boolean')).toBe(true)
+  },
+)
 
 function repeatToken(token: string, count: number): string[] {
   return Array.from({length: count}, () => token)

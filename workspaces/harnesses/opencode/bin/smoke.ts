@@ -14,10 +14,12 @@
 //    OpenCode, and one with a model that is not in the list. The first must
 //    reach the model server with its model. The second must end without a
 //    model call, and its reason must name the model.
-// 4. `/smoke/tools` sends three requests at the same time, each with one tool.
+// 4. `/smoke/tools` sends four requests at the same time, each with one tool.
 //    The model must get only the tool and the system prompt of its request.
 //    The tool result must be in the next model call. The request whose
-//    callback fails must end without another model call.
+//    callback fails must end without another model call. The request whose
+//    tool result ends the turn must also end without another model call, and
+//    its answer must be `done` with the reason "ended by the caller".
 // 5. `/smoke/concurrent` sends many requests with the three read tools at the
 //    same time. Each must answer, each callback must get only the tool call of
 //    its request, and the first model calls of all requests must be open on
@@ -291,6 +293,16 @@ function checkToolCase(result: Record<string, unknown>): string | null {
     return answer.status === 'unanswered' && callsOfCase.length === 1
       ? null
       : `${system} A failed callback did not end the turn: ${JSON.stringify({answer, callsOfCase})}`
+  }
+  if (result.endTurn === true) {
+    const ended =
+      answer.status === 'done' &&
+      answer.reason === 'ended by the caller' &&
+      answer.toolCalls === 1 &&
+      answer.outputTokens === USAGE.completion_tokens
+    return ended && callsOfCase.length === 1
+      ? null
+      : `${system} The tool result did not end the turn: ${JSON.stringify({answer, callsOfCase})}`
   }
   const [, second] = callsOfCase
   if (

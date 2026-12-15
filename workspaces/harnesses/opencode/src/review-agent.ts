@@ -19,7 +19,19 @@ import {SessionCleanup} from './session-cleanup'
 
 const PROVIDER_ID = 'openrouter'
 
-const DEFAULT_MODEL = {providerID: PROVIDER_ID, id: 'deepseek/deepseek-v4.1-flash'}
+const DEFAULT_MODEL = {providerID: PROVIDER_ID, id: 'deepseek/deepseek-v4.1-flash-1214'}
+
+// OpenRouter models that are newer than the model list in the OpenCode
+// package. OpenCode refuses a model that is not in its list, so each one must
+// be here until a new OpenCode package lists it.
+const NEWER_MODELS = {
+  [DEFAULT_MODEL.id]: {
+    name: 'DeepSeek V4.1 Flash 1214',
+    family: 'deepseek-flash',
+    capabilities: {tools: true, input: ['text', 'image'], output: ['text'], temperature: true},
+    limit: {context: 1_048_576, output: 393_216},
+  },
+}
 
 export interface ReviewAgentEnv {
   // A Worker secret. Without it, OpenRouter refuses each model call.
@@ -61,6 +73,7 @@ export class ReviewAgent extends DurableObject<ReviewAgentEnv> {
                 apiKey: this.env.OPENROUTER_API_KEY,
                 ...(this.env.OPENROUTER_BASE_URL ? {baseURL: this.env.OPENROUTER_BASE_URL} : {}),
               },
+              models: NEWER_MODELS,
             },
           },
         },

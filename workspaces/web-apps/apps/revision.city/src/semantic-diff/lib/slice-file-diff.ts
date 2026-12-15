@@ -18,8 +18,8 @@ export interface SliceSymbolChangeDiffParams {
 
 // Keeps the rows of `fileDiff` that are in `change` and in none of `excludedChanges`. A deleted row
 // is in a change when its old line is in the old range. An added row is in it when its new line is
-// in the new range, and a context row when either line is in its range. The result is `undefined`
-// when it has no deleted or added row.
+// in the new range, and a context row when either line is in its range. The result leaves out a
+// hunk that has only context rows, and is `undefined` when no hunk is left.
 export function sliceSymbolChangeDiff({
   fileDiff,
   change,
@@ -38,8 +38,8 @@ export interface SliceDiffOutsideSymbolChangesParams {
   changes: readonly SymbolChangeRanges[]
 }
 
-// Keeps the rows of `fileDiff` that are in none of `changes`. A row is in a change by the rule of
-// `sliceSymbolChangeDiff`.
+// Keeps the rows of `fileDiff` that are in none of `changes`. The rules of `sliceSymbolChangeDiff`
+// say when a row is in a change and which hunks the result leaves out.
 export function sliceDiffOutsideSymbolChanges({
   fileDiff,
   changes,

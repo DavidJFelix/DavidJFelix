@@ -1,6 +1,6 @@
 import type {FlagEnvironment} from '@davidjfelix/flags'
 import {saveFlagOverride} from '@davidjfelix/flags/browser'
-import {useCallback} from 'react'
+import {useCallback, useState} from 'react'
 
 import {css} from 'styled-system/css'
 
@@ -57,6 +57,14 @@ const switchClass = css({
   gap: '4',
 })
 
+const saveErrorClass = css({
+  mb: '4',
+  color: 'diffs.destructive',
+  fontSize: 'sm',
+  lineHeight: '[1.25rem]',
+  textWrap: '[pretty]',
+})
+
 const nameClass = css({fontFamily: 'diffs.mono', fontWeight: 'medium'})
 
 const detailClass = css({color: 'diffs.muted.foreground', textWrap: '[pretty]'})
@@ -74,23 +82,32 @@ export interface FlagChange {
 
 export function FlagsPage() {
   const environment = readFlagEnvironment()
+  const [hasSaveFailed, setHasSaveFailed] = useState(false)
   const changeFlag = useCallback(
     ({name, isOn}: FlagChange) => {
-      void saveFlagOverride({definitions: FLAGS, environment, name, isOn}).then(() => {
-        window.location.reload()
-      })
+      saveFlagOverride({definitions: FLAGS, environment, name, isOn}).then(
+        () => {
+          window.location.reload()
+        },
+        () => {
+          setHasSaveFailed(true)
+        },
+      )
     },
     [environment],
   )
-  return <FlagsView environment={environment} onFlagChange={changeFlag} />
+  return (
+    <FlagsView environment={environment} hasSaveFailed={hasSaveFailed} onFlagChange={changeFlag} />
+  )
 }
 
 interface FlagsViewProps {
   environment: FlagEnvironment
+  hasSaveFailed: boolean
   onFlagChange: (change: FlagChange) => void
 }
 
-export function FlagsView({environment, onFlagChange}: FlagsViewProps) {
+export function FlagsView({environment, hasSaveFailed, onFlagChange}: FlagsViewProps) {
   return (
     <div className={pageClass}>
       <main className={mainClass}>
@@ -102,6 +119,11 @@ export function FlagsView({environment, onFlagChange}: FlagsViewProps) {
           A flag turns an unfinished feature on or off. A change here is for this browser only, and
           the page reloads to apply it.
         </p>
+        {hasSaveFailed && (
+          <p role="alert" className={saveErrorClass}>
+            Couldn’t save the flag in this browser. Allow cookies for this site, then try again.
+          </p>
+        )}
         <ul className={listClass}>
           {FLAG_NAMES.map((name) => (
             <FlagRow key={name} name={name} environment={environment} onFlagChange={onFlagChange} />

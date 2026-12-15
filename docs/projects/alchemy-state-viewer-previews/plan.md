@@ -20,8 +20,8 @@ revision.city uses.
       there, since it is the one deterministic page.
 - [ ] `playwright.config.ts` mirroring revision.city's dual-mode shape: `PREVIEW_URL` set (CI
       preview) means no local boot; unset means boot the production build locally. This app's local
-      boot is `wrangler dev` on `.svelte-kit/cloudflare/_worker.js` (the same boot
-      `bin/smoke-local.ts` uses), not `vite preview`.
+      boot is `vite preview` on the built worker in `.cloudflare/output` (the same boot
+      `bin/smoke-local.ts` uses).
 - [ ] `test:e2e` / `test:e2e:update` package scripts and a `test:e2e` mise task with
       `depends = ["build"]`, matching the other apps.
 - [ ] `cd-preview-alchemy-state-viewer.yml` calling `preview-wrangler` with
@@ -31,7 +31,7 @@ revision.city uses.
 
 ## Design note: previews inherit the worker's secrets and Access posture
 
-`wrangler versions upload` creates a version of the same worker, so once `ALCHEMY_STATE_*` are set
+`cf workers versions create` creates a version of the same worker, so once `ALCHEMY_STATE_*` are set
 in production, preview versions serve real state too -- they must be covered by the same Cloudflare
 Access policy as the production workers.dev route (Access on workers.dev can include preview URLs).
 That in turn means the action's unauthenticated smoke/screenshot probes of `/` will see the Access

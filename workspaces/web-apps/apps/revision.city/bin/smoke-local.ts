@@ -18,14 +18,14 @@ const PORT = Number(process.env.SMOKE_PORT ?? 4389)
 const BASE_URL = `http://127.0.0.1:${PORT}`
 const ROUTES = (process.env.SMOKE_ROUTES ?? '/,/diffs,/inbox').split(',')
 const READY_TIMEOUT_MS = 60_000
-const CLIENT_ASSETS_DIR = 'dist/client/assets'
+const CLIENT_ASSETS_DIR = '.cloudflare/output/v1/workers/default/assets/assets'
 // The largest client asset is the diffs worker, at about 1.3 MiB. An asset over this limit is most
 // likely a worker that includes the shiki grammars again, for example after an update of
 // @pierre/diffs.
 const MAX_CLIENT_ASSET_BYTES = 2 * 1024 * 1024
 
-if (!existsSync('dist')) {
-  console.error('::error::dist is missing -- run `mise run build` first')
+if (!existsSync('.cloudflare/output/v1/config.json')) {
+  console.error('::error::.cloudflare/output is missing -- run `mise run build` first')
   process.exit(1)
 }
 

@@ -14,7 +14,7 @@ export {ReviewWorkflow} from './reviews/review-workflow'
 // workerd-native (no @sentry/node, so it sidesteps getsentry/sentry-javascript#20038);
 // the client SDK is wired separately in src/observability. The DSN is the same
 // VITE_PUBLIC_SENTRY_DSN inlined into the client build (no runtime var); no-op
-// until it's set. `main` in wrangler.toml points
+// until it's set. `entrypoint` in cloudflare.config.ts points
 // @cloudflare/vite-plugin at this wrapper instead of @tanstack/react-start/server-entry
 // directly (cloudflare/workers-sdk#11100).
 export default withSentry(

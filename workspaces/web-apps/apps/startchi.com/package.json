@@ -12,7 +12,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "smoke": "bun bin/smoke-local.ts",
-    "deploy": "bun run build && wrangler deploy",
+    "deploy": "bun run build && cf deploy --prebuilt",
     "lint": "biome check . && oxlint",
     "lint:fix": "biome check --write . && oxlint --fix",
     "format": "oxfmt --check . && prettier --check --no-error-on-unmatched-pattern \"**/*.md\" \"**/*.mdx\"",
@@ -53,11 +53,11 @@
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "@vitest/coverage-v8": "catalog:",
+    "cf": "catalog:",
     "jsdom": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "typescript": "catalog:typescript-7",
     "vite": "catalog:",
-    "vitest": "catalog:",
-    "wrangler": "catalog:"
+    "vitest": "catalog:"
   }
 }

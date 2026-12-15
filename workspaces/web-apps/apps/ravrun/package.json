@@ -31,14 +31,14 @@
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "@vitest/coverage-v8": "catalog:",
+    "cf": "catalog:",
     "jsdom": "catalog:",
     "oxlint-tailwindcss": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:typescript-7",
     "vite": "catalog:",
-    "vitest": "catalog:",
-    "wrangler": "catalog:"
+    "vitest": "catalog:"
   },
   "dependencies": {
     "@davidjfelix/og": "workspace:*",

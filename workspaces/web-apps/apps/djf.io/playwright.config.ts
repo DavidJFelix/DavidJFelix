@@ -29,12 +29,12 @@ export default defineConfig({
   webServer: PREVIEW_URL
     ? undefined
     : {
-        // Boot the built worker + static assets in workerd via `wrangler dev`,
-        // not `astro preview` (which serves only assets and would 404 the
-        // tunnel endpoint). Point at the @astrojs/cloudflare adapter's generated
-        // config (built into dist/server) and spawn the wrangler binary directly
-        // so Playwright's teardown kills workerd along with it.
-        command: `./node_modules/.bin/wrangler dev -c dist/server/wrangler.json --ip 127.0.0.1 --port ${PORT}`,
+        // Boot the built worker + static assets in workerd via `astro preview`:
+        // the @astrojs/cloudflare adapter serves the build output through the
+        // Cloudflare vite plugin, so the tunnel endpoint resolves. Spawn the
+        // astro binary directly so Playwright's teardown kills workerd along
+        // with it; `--ignore-lock` keeps the server in the foreground.
+        command: `./node_modules/.bin/astro preview --host 127.0.0.1 --port ${PORT} --ignore-lock`,
         url: BASE_URL,
         reuseExistingServer: !process.env.CI,
         timeout: 120_000,

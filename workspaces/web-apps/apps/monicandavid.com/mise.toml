@@ -31,7 +31,7 @@ description = "Write the next D1 migration from src/lib/server/db/schema.ts into
 run = "bun run db:generate"
 
 [tasks.smoke]
-description = "Smoke-test a local production boot (workerd via wrangler dev)"
+description = "Smoke-test a local production boot (workerd via vite preview)"
 depends = ["build"]
 run = "bun run smoke"
 

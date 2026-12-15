@@ -1,6 +1,9 @@
-# Local secrets for `vite dev` and `vite preview` (read by the Cloudflare Vite
-# plugin). Copy to .dev.vars (gitignored) and fill in. Production sets the same
-# names with `wrangler secret put`. See README.md.
+# Local secrets for `vite dev` (read by the Cloudflare Vite plugin). Copy to
+# .dev.vars (gitignored) and fill in. The plugin reads only the secrets that
+# cloudflare.config.ts declares, and it declares these in the `development` mode
+# only, so for `vite preview` build with `bun run build --mode development`
+# first. Production sets the same names with `cf workers secrets update`. See
+# README.md.
 
 # GitHub App sign-in (src/diffs/lib/github-auth.ts). Leave unset and the
 # /api/auth/github routes answer 503. Placeholders are enough for the sign-in

@@ -16,27 +16,27 @@ const BASE_URL = `http://127.0.0.1:${PORT}`
 const ROUTES = (process.env.SMOKE_ROUTES ?? '/').split(',')
 const READY_TIMEOUT_MS = 60_000
 
-if (!existsSync('dist/server/wrangler.json')) {
-  console.error('::error::dist/server/wrangler.json is missing -- run `mise run build` first')
+if (!existsSync('.cloudflare/output/v1/config.json')) {
+  console.error('::error::.cloudflare/output is missing -- run `mise run build` first')
   process.exit(1)
 }
 
-// Boot the built worker + static assets in workerd via `wrangler dev`, not
-// `astro preview` (which the Cloudflare adapter does not support and which would
-// 404 the on-demand /diag and /bugs routes). Point at the @astrojs/cloudflare
-// adapter's generated config (built into dist/server). Spawn the wrangler binary
-// directly (not through `bun run`): killing the bun wrapper does not cascade to
-// the server, so it would outlive teardown and hold the port.
+// Boot the built worker + static assets in workerd via `astro preview`: the
+// @astrojs/cloudflare adapter serves the build output through the Cloudflare
+// vite plugin, so the on-demand /diag and /bugs routes resolve. `--ignore-lock`
+// keeps the server in the foreground, also when astro detects an AI agent.
+// Spawn the astro binary directly (not through `bun run`): killing the bun
+// wrapper does not cascade to the server, so it would outlive teardown and hold
+// the port.
 const server = Bun.spawn(
   [
-    'node_modules/.bin/wrangler',
-    'dev',
-    '-c',
-    'dist/server/wrangler.json',
-    '--ip',
+    'node_modules/.bin/astro',
+    'preview',
+    '--host',
     '127.0.0.1',
     '--port',
     String(PORT),
+    '--ignore-lock',
   ],
   {env: {...process.env, CI: 'true'}, stdout: 'ignore', stderr: 'ignore'},
 )

@@ -1,0 +1,146 @@
+import {bindings, defineConfig, exports} from 'cf/config'
+
+// Settings both workers share. Each mode below returns a complete worker:
+// nothing is inherited between them.
+const shared = {
+  // The custom entry wraps the TanStack Start handler with `withSentry` from
+  // @sentry/cloudflare. Server-side Sentry reads VITE_PUBLIC_SENTRY_DSN, which
+  // the build inlines, and does nothing until the DSN is set.
+  entrypoint: './src/server.ts',
+  compatibilityDate: '2026-12-01',
+  compatibilityFlags: ['nodejs_compat'],
+  // Cloudflare lets a Workflow instance make 10,000 subrequests by default.
+  // Each fetch and each D1 query counts, and after the limit each call fails. A
+  // review run at its size limits needs more. The worst case of one run:
+  // - `MAX_REVIEWED_CHUNKS` (150) x 3 reviewers gives 450 chunk reviews.
+  // - A chunk review runs 1 review loop and `MAX_VERIFIED_FINDINGS` (5) check
+  //   loops.
+  // - A loop makes at most 6 model calls and `MAX_TOOL_ROUNDS` (4) x
+  //   `MAX_TOOL_CALLS_PER_ROUND` (6) = 24 tool runs. A tool run reads at most 1
+  //   blob.
+  // - The OpenRouter client sends a model call at most 3 times
+  //   (`DEFAULT_RETRY_DELAYS_MS`).
+  // - So one chunk review makes 6 x 6 x 3 = 108 OpenRouter requests, 6 x 24 =
+  //   144 blob reads and 2 D1 queries: 254 subrequests.
+  // 450 x 254 = 114,300, plus about 1,000 for the rest of the run. The
+  // remainder, about 34,700, lets about 45 review steps (3 chunk reviews each)
+  // run again. The limit applies to the whole Worker, and the dev worker has
+  // it too, so the viewer routes get the same limit.
+  limits: {subrequests: 150_000},
+  // Logs and traces go to Honeycomb through the observability destinations
+  // that the account sets in the dashboard.
+  observability: {
+    logs: {enabled: true, destinations: ['honeycomb-logs']},
+    traces: {enabled: true, destinations: ['honeycomb-traces']},
+  },
+}
+
+// Bindings both workers share.
+const sharedEnv = {
+  // The deployed version's id, for the share card routes
+  // (src/deployed-version.ts).
+  CF_VERSION_METADATA: bindings.versionMetadata(),
+  // Which engine asks the model for a review: "tool-loop"
+  // (src/reviews/lib/tool-loop.ts) or "harness" (the `ReviewAgent` below). The
+  // dev worker has no `REVIEW_AGENT` binding, so it keeps "tool-loop": a review
+  // with "harness" and no binding fails.
+  REVIEW_ENGINE: bindings.text('tool-loop'),
+}
+
+// GitHub App sign-in (src/diffs/lib/github-auth.ts, served under
+// /api/auth/github) reads two secrets from the worker env: GITHUB_APP_CLIENT_ID
+// and GITHUB_APP_CLIENT_SECRET. Set them with `cf workers secrets update`.
+// Without them the auth routes return 503, the viewer stays public-only, and a
+// signed-out diff has no API fallback when the public github.com route fails.
+// The app's public slug is not config -- it is a constant in
+// src/diffs/lib/github-repo-access.ts, since one app serves every deploy today.
+//
+// The worker gets a local value from .dev.vars (see .dev.vars.example) only for
+// a declared secret, and a deploy fails if a declared secret is not set. A
+// deploy does not need these secrets, so the config declares them only in the
+// `development` mode, which `vite dev` uses.
+const localSecrets = {
+  GITHUB_APP_CLIENT_ID: bindings.secret(),
+  GITHUB_APP_CLIENT_SECRET: bindings.secret(),
+  GITHUB_APP_PRIVATE_KEY: bindings.secret(),
+  GITHUB_WEBHOOK_SECRET: bindings.secret(),
+  OPENROUTER_API_KEY: bindings.secret(),
+  REVIEW_MODEL: bindings.secret(),
+}
+
+export default defineConfig(({mode}) => {
+  // The dev worker, which a build with `--mode dev` selects: a second
+  // deployment of this same app on a stable workers.dev host, used as the OAuth
+  // redirect target for per-PR previews. Previews cannot be registered as
+  // callback URLs (GitHub allows no wildcards), so they proxy sign-in through
+  // this one, which does have a registered callback on its own GitHub App. It
+  // carries its own GITHUB_APP_CLIENT_ID / GITHUB_APP_CLIENT_SECRET (the dev
+  // GitHub App's). It has no reviews: the webhook answers 503 there.
+  if (mode === 'dev') {
+    return {
+      worker: {
+        ...shared,
+        // Previews upload as versions of this worker, and the sign-in proxy
+        // addresses it by name.
+        name: 'revision-city-dev',
+        // The stable workers.dev host is the registered OAuth callback
+        // origin, and the pr-<N> preview aliases need preview URLs.
+        workersDev: true,
+        previewUrls: true,
+        env: {
+          ...sharedEnv,
+          // Where a per-PR preview (an uploaded version of this same worker)
+          // proxies sign-in. Previews share this worker's GitHub App secrets,
+          // so only the authorization code ever crosses origins. Only this
+          // stable host runs sign-in for previews, and only for pr-<N> previews
+          // of this worker on this subdomain. Production has no value here, so
+          // it never proxies or runs sign-in for previews.
+          PREVIEW_AUTH_PROXY_URL: bindings.text('https://revision-city-dev.nullserve.workers.dev'),
+        },
+      },
+    }
+  }
+  return {
+    worker: {
+      ...shared,
+      name: 'revision-city',
+      domains: ['revision.city', 'www.revision.city'],
+      // Version URLs stay off for production. Previews upload as versions of
+      // the dev worker, so no production version needs a public workers.dev
+      // host.
+      previewUrls: false,
+      // Pull request reviews (src/reviews). GitHub sends the app's webhooks to
+      // /api/github/webhook, which starts one ReviewWorkflow instance for each
+      // review. D1 keeps each chunk review and one row for each review run. A
+      // saved chunk review stays valid while the chunk and the files that its
+      // reviewer read do not change. The one-time setup in #790 created the
+      // database. The production deploy applies pending drizzle/ migrations
+      // before `cf deploy` (cd-deploy-web-apps.yml). The reviews read five
+      // secrets: GITHUB_APP_CLIENT_ID (above), GITHUB_APP_PRIVATE_KEY,
+      // GITHUB_WEBHOOK_SECRET, OPENROUTER_API_KEY, and REVIEW_MODEL (an
+      // OpenRouter model slug that supports tool calls).
+      exports: {ReviewWorkflow: exports.workflow({name: 'revision-city-review'})},
+      env: {
+        ...sharedEnv,
+        REVIEW_WORKFLOW: bindings.workflow({
+          name: 'revision-city-review',
+          worker: 'revision-city',
+          exportName: 'ReviewWorkflow',
+        }),
+        // The harness Worker `revision-city-harness-opencode`
+        // (workspaces/harnesses/opencode) has the `ReviewAgent` Durable
+        // Object. With REVIEW_ENGINE "tool-loop", each review run sends it one
+        // probe prompt (src/reviews/lib/review-agent-probe.ts). With
+        // "harness", each chunk review and each check of a finding asks it. A
+        // deploy of this Worker fails when that Worker or its class does not
+        // exist.
+        REVIEW_AGENT: bindings.durableObject({
+          worker: 'revision-city-harness-opencode',
+          exportName: 'ReviewAgent',
+        }),
+        DB: bindings.d1({name: 'revision-city', id: 'e62e3ce1-5045-4b3f-a557-b05a13b0095f'}),
+        ...(mode === 'development' ? localSecrets : {}),
+      },
+    },
+  }
+})

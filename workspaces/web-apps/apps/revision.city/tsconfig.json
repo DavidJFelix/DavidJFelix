@@ -1,6 +1,6 @@
 {
   "extends": "@davidjfelix/tsconfig/base.json",
-  "include": ["**/*.ts", "**/*.tsx"],
+  "include": ["**/*.ts", "**/*.tsx", ".cloudflare/types/index.d.ts"],
   "exclude": ["node_modules", "dist"],
   "compilerOptions": {
     "paths": {

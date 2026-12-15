@@ -45,5 +45,6 @@ build/
 .output/
 .vinxi/
 .wrangler/
+.cloudflare/
 .vercel/
 styled-system/

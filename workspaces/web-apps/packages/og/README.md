@@ -82,12 +82,11 @@ it:
 - `./runtime/vite`: `.wasm` imports become WebAssembly modules uploaded with the Worker (the only
   form Workers accept -- they refuse to compile wasm from bytes at runtime) through the Cloudflare
   Vite plugin's module rule, and `?inline` folds the font files into the bundle as data URLs.
-  SvelteKit's Cloudflare adapter (v9 and later) keeps `.wasm` imports in its worker. Its deploy
-  config sets `no_bundle`, so wrangler uploads each `.wasm` file with the worker as a WebAssembly
-  module. So monicandavid.com needs no plugin of its own. This runtime does not load in Node. A
-  SvelteKit route imports it on the first request, because the build imports every route module in
-  Node (monicandavid.com). An Astro app that prerenders in Node sets `prerender = false` on its card
-  route (davidjfelix.com).
+  SvelteKit's Cloudflare adapter (v10 and later) builds its worker through the same Vite plugin, so
+  the module rule also applies there and monicandavid.com needs no plugin of its own. This runtime
+  does not load in Node. A SvelteKit route imports it on the first request, because the build
+  imports every route module in Node (monicandavid.com). An Astro app that prerenders in Node sets
+  `prerender = false` on its card route (davidjfelix.com).
 - `./runtime/nitro`: unwasm's `?module` suffix and Nitro's `raw:` prefix do the same for Nuxt,
   behind `nitro.experimental.wasm`.
 - `./runtime/node`: reads the binary and fonts from disk, for djf.io's prerendered endpoint and the
@@ -122,8 +121,8 @@ A cached card outlives the deploy that drew it, so both handlers take `version`:
 version rendering the cards, or a function resolving it per request. Each version keeps its own
 cache entries and a deploy starts from an empty card cache instead of serving the previous version's
 cards until they expire. On Workers the version is the version metadata binding's id
-(`[version_metadata]` in `wrangler.toml`, read through `cloudflare:workers`); revision.city's
-`src/deployed-version.ts` is the reference.
+(`bindings.versionMetadata()` in `cloudflare.config.ts`, read through `cloudflare:workers`);
+revision.city's `src/deployed-version.ts` is the reference.
 
 ## Tests
 

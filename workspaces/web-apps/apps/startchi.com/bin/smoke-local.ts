@@ -17,8 +17,8 @@ const BASE_URL = `http://127.0.0.1:${PORT}`
 const ROUTES = (process.env.SMOKE_ROUTES ?? '/').split(',')
 const READY_TIMEOUT_MS = 60_000
 
-if (!existsSync('dist')) {
-  console.error('::error::dist is missing -- run `mise run build` first')
+if (!existsSync('.cloudflare/output/v1/config.json')) {
+  console.error('::error::.cloudflare/output is missing -- run `mise run build` first')
   process.exit(1)
 }
 

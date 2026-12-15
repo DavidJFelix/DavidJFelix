@@ -21,8 +21,9 @@ function pagefindIntegration() {
     name: 'pagefind',
     hooks: {
       // Dev has no index, so serve the one from the last `astro build` (run it
-      // once for search to work locally). Streams files from dist/client/pagefind
-      // at /pagefind/* before the request reaches the workerd runner.
+      // once for search to work locally). Streams files from the built assets
+      // pagefind folder at /pagefind/* before the request reaches the workerd
+      // runner.
       'astro:server:setup': ({server}) => {
         const types = {
           '.js': 'text/javascript',
@@ -33,7 +34,7 @@ function pagefindIntegration() {
         server.middlewares.use('/pagefind', async (req, res, next) => {
           const file = fileURLToPath(
             new URL(
-              `dist/client/pagefind${new URL(req.url, 'http://x').pathname}`,
+              `.cloudflare/output/v1/workers/default/assets/pagefind${new URL(req.url, 'http://x').pathname}`,
               import.meta.url,
             ),
           )
@@ -104,7 +105,7 @@ const sentrySourceMaps =
 // The Cloudflare adapter runs the on-demand endpoints -- src/pages/bugs.ts
 // (the Sentry tunnel) and src/pages/diag (the PostHog proxy), both
 // `prerender = false`. Every page stays prerendered, but page requests reach
-// the worker anyway (wrangler.toml `run_worker_first`) so src/worker.ts can
+// the worker anyway (cloudflare.config.ts `runWorkerFirst`) so src/worker.ts can
 // negotiate them into markdown for agents; the HTML itself is still fetched
 // from assets.
 //

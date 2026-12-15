@@ -48,16 +48,15 @@
     // produces nothing matching; treat that warning as a bug, not noise.
     "build": {
       "dependsOn": ["topological", "^build"],
-      // CLOUDFLARE_ENV selects which wrangler environment the Cloudflare vite
-      // plugin resolves into the emitted deploy config. Declared for both of
-      // strict mode's effects: the variable reaches the task at all, and two
-      // builds of one app under different environments never share a cache
-      // entry -- a hit here would deploy production's config as the dev worker.
-      // If SENTRY_ORG, SENTRY_PROJECT and the token below are set, the Astro
-      // apps upload their source maps. The Sentry plugin then writes debug IDs
-      // into the output. STANDARD_SITE_RESOLVE makes djf.io link each post to
-      // its record. All three change the output, so they are in the hash.
-      "env": ["CLOUDFLARE_ENV", "SENTRY_ORG", "SENTRY_PROJECT", "STANDARD_SITE_RESOLVE"],
+      // The dev workers build with `--mode dev` (cloudflare.config.ts), passed
+      // after `--` on the turbo command line. Turbo folds those arguments into
+      // the hash, so a dev-worker build never shares a cache entry with
+      // production -- a hit there would deploy production's config as the dev
+      // worker. If SENTRY_ORG, SENTRY_PROJECT and the token below are set, the
+      // Astro apps upload their source maps. The Sentry plugin then writes debug
+      // IDs into the output. STANDARD_SITE_RESOLVE makes djf.io link each post
+      // to its record. All three change the output, so they are in the hash.
+      "env": ["SENTRY_ORG", "SENTRY_PROJECT", "STANDARD_SITE_RESOLVE"],
       // The token is a secret: it reaches the task, but turbo keeps it out of
       // the hash.
       "passThroughEnv": ["SENTRY_AUTH_TOKEN"],
@@ -70,11 +69,13 @@
         ".nuxt/**",
         ".tanstack/**",
         ".vinxi/**",
-        // The Cloudflare vite plugin writes .wrangler/deploy/config.json during
-        // build, and `vite preview` refuses to start without it. Only deploy/ --
-        // .wrangler/state/ is miniflare runtime state from the prerender step,
+        // The Cloudflare vite plugin writes the Build Output (the worker bundle,
+        // its assets, and the resolved config that `cf deploy --prebuilt` and
+        // `vite preview` read) and the generated worker types. Only those two --
+        // .cloudflare/state/ is miniflare runtime state from the prerender step,
         // not a build artifact.
-        ".wrangler/deploy/**"
+        ".cloudflare/output/**",
+        ".cloudflare/types/**"
       ]
     },
     "test": {

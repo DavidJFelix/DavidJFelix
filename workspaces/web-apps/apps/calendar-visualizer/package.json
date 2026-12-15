@@ -45,9 +45,9 @@
     "@sentry/cloudflare": "catalog:",
     "@types/bun": "catalog:",
     "@vitest/coverage-v8": "catalog:",
+    "cf": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "typescript": "catalog:typescript-6",
-    "vitest": "catalog:",
-    "wrangler": "catalog:"
+    "vitest": "catalog:"
   }
 }

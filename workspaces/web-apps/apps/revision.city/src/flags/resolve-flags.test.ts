@@ -27,6 +27,6 @@ test.each([true, false])(
       headers: {cookie: `other=1; ${FLAG_OVERRIDES_COOKIE}=${overrides}`},
     })
 
-    expect(resolveFlags({request})).toEqual(new Set(isOn ? FLAG_NAMES : []))
+    expect(resolveFlags({request})).toEqual(isOn ? FLAG_NAMES : [])
   },
 )

@@ -33,6 +33,6 @@ interface ResolveFlagsParams {
   request: Request
 }
 
-export function resolveFlags({request}: ResolveFlagsParams): ReadonlySet<FlagName> {
+export function resolveFlags({request}: ResolveFlagsParams): readonly FlagName[] {
   return resolveFlagsOf({request, definitions: FLAGS, environment: readFlagEnvironment()})
 }

@@ -102,16 +102,17 @@ interface EvaluateFlagsParams<Name extends string> {
   overrides: ReadonlyMap<Name, boolean>
 }
 
-/** Gives the flags that are on: the override of a flag when there is one, else its default. */
+/**
+ * Gives the flags that are on, in the order of the flag list: the override of a flag when there is
+ * one, else its default.
+ */
 export function evaluateFlags<Name extends string>({
   definitions,
   environment,
   overrides,
-}: EvaluateFlagsParams<Name>): ReadonlySet<Name> {
-  return new Set(
-    flagNamesOf(definitions).filter(
-      (name) => overrides.get(name) ?? definitions[name].defaults[environment],
-    ),
+}: EvaluateFlagsParams<Name>): readonly Name[] {
+  return flagNamesOf(definitions).filter(
+    (name) => overrides.get(name) ?? definitions[name].defaults[environment],
   )
 }
 
@@ -123,13 +124,14 @@ interface ResolveFlagsParams<Name extends string> {
 
 /**
  * Gives the flags that are on for one request, from the defaults of the environment and the
- * `flag-overrides` cookie of the request. It makes no network call.
+ * `flag-overrides` cookie of the request. It makes no network call. The result is a list, so a
+ * server loader can send it to the page, and `FlagsProvider` takes it as it is.
  */
 export function resolveFlags<Name extends string>({
   request,
   definitions,
   environment,
-}: ResolveFlagsParams<Name>): ReadonlySet<Name> {
+}: ResolveFlagsParams<Name>): readonly Name[] {
   return evaluateFlags({
     definitions,
     environment,

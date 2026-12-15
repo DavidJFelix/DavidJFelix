@@ -120,9 +120,7 @@ test.each([
   ['preview', ['everywhere']],
   ['production', ['everywhere']],
 ] as const)('evaluateFlags turns on the flags whose default is on in %s', (environment, on) => {
-  expect(evaluateFlags({definitions: DEFINITIONS, environment, overrides: new Map()})).toEqual(
-    new Set(on),
-  )
+  expect(evaluateFlags({definitions: DEFINITIONS, environment, overrides: new Map()})).toEqual(on)
 })
 
 test('evaluateFlags lets an override win over the default in both directions', () => {
@@ -131,9 +129,9 @@ test('evaluateFlags lets an override win over the default in both directions', (
     ['nowhere', true],
   ])
 
-  expect(evaluateFlags({definitions: DEFINITIONS, environment: 'production', overrides})).toEqual(
-    new Set(['nowhere']),
-  )
+  expect(evaluateFlags({definitions: DEFINITIONS, environment: 'production', overrides})).toEqual([
+    'nowhere',
+  ])
 })
 
 function requestWithCookie(cookie: string | undefined): Request {
@@ -151,7 +149,5 @@ test.each([
 ] as const)('resolveFlags reads a request with %s', (_name, cookie, on) => {
   const request = requestWithCookie(cookie)
 
-  expect(resolveFlags({request, definitions: DEFINITIONS, environment: 'preview'})).toEqual(
-    new Set(on),
-  )
+  expect(resolveFlags({request, definitions: DEFINITIONS, environment: 'preview'})).toEqual(on)
 })

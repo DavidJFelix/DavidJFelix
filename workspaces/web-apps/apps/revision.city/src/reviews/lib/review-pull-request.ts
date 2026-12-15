@@ -63,6 +63,8 @@ export interface ChunkReviewOutcome {
   // True when a call failed and a new attempt can succeed, for example after a
   // network error. An answer that did not parse is not retryable.
   retryable?: boolean
+  // Step results saved before this field do not have it.
+  durationMs?: number
 }
 
 export async function reviewChunk({
@@ -305,14 +307,21 @@ export async function reviewChunks({
   return mapWithConcurrency({
     items: units,
     limit: concurrency,
-    run: (unit) =>
-      reviewChunk({...unit, ...context}).catch((error: unknown): ChunkReviewOutcome => ({
-        findings: [],
-        cached: false,
-        usage: NO_USAGE,
-        error: String(error),
-        retryable: isRetryable(error),
-      })),
+    run: async (unit) => {
+      // On a deployed Worker the clock moves only at I/O, so this measures the
+      // wait for the model and the store.
+      const startedAt = Date.now()
+      const outcome = await reviewChunk({...unit, ...context}).catch(
+        (error: unknown): ChunkReviewOutcome => ({
+          findings: [],
+          cached: false,
+          usage: NO_USAGE,
+          error: String(error),
+          retryable: isRetryable(error),
+        }),
+      )
+      return {...outcome, durationMs: Date.now() - startedAt}
+    },
   })
 }
 

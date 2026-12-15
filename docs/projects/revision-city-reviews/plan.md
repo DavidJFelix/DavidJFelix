@@ -184,9 +184,12 @@ Steps, each a small PR:
    `submit_answer` call, which the callback keeps. The final text is only a fallback. After 10 tool
    calls or 48,000 characters of tool output, the tool results tell the model to submit. The step
    limit of 15 is only a backstop. The `agent call` event tells where the answer came from, and an
-   ask without an answer is a failure in it.
+   ask without an answer is a failure in it. To prove the fix before the harness posts, production
+   uses `shadow`: the tool loop posts the review, and then the harness reviews the same chunks and
+   only logs its result (see step 5).
 5. **Comparison.** Findings, cost, and time for the harness and the tool loop on the same pull
-   requests.
+   requests. The events `shadow chunk review` and `shadow review` of shadow mode give these numbers
+   for each pull request that production reviews, so no replay of past pull requests is needed.
 6. **Delete the tool loop.**
 
 ## Open questions

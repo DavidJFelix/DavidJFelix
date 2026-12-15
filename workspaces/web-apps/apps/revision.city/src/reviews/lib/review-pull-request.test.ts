@@ -771,6 +771,30 @@ test.each(
   },
 )
 
+test('reviewChunks gives the time that each chunk review took', async () => {
+  vi.useFakeTimers({toFake: ['Date']})
+  try {
+    const chat = vi.fn<Chat>(async () => {
+      vi.setSystemTime(Date.now() + 250)
+      return {content: '{"findings": []}', toolCalls: [], usage}
+    })
+
+    const outcomes = await reviewChunks({
+      units: planChunkReviews({files: files(5), reviewers: REVIEWERS.slice(0, 1)}),
+      model: 'vendor/model',
+      description: DESCRIPTION,
+      scope: 'test',
+      store: createMemoryChunkReviewStore(),
+      engine: toolLoop(chat),
+      fileList: '',
+    })
+
+    expect(outcomes.map(({durationMs}) => durationMs)).toEqual([250])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 test('summarizeChunkReviews throws when the outcomes do not match the units', () => {
   const units = planChunkReviews({files: files(5), reviewers: REVIEWERS.slice(0, 2)})
 

@@ -38,6 +38,12 @@ export const REVIEW_ENGINE_NAMES = ['tool-loop', 'harness'] as const
 
 export type ReviewEngineName = (typeof REVIEW_ENGINE_NAMES)[number]
 
+// The values of the REVIEW_ENGINE setting. With `shadow`, the tool loop reviews
+// and posts, and then the harness reviews the same chunks and posts nothing.
+export const REVIEW_ENGINE_SETTINGS = [...REVIEW_ENGINE_NAMES, 'shadow'] as const
+
+export type ReviewEngineSetting = (typeof REVIEW_ENGINE_SETTINGS)[number]
+
 export interface ReviewEngine {
   name: ReviewEngineName
   askModel: AskModel

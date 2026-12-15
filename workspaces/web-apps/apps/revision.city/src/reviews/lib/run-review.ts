@@ -1,6 +1,6 @@
 import {createPullRequestKey} from '@/diffs/lib/github-pull-requests'
 import {type CheckRunOutcome, checkRunLogic} from '../state/check-run-store'
-import type {ReviewEngine, ReviewEngineName} from './ask-model'
+import type {ReviewEngine, ReviewEngineName, ReviewEngineSetting} from './ask-model'
 import type {ChunkReviewStore} from './chunk-review-store'
 import {bySeverity, decideOutcome, type Finding, isAtLeast, REPORT_SEVERITY} from './findings'
 import {
@@ -34,6 +34,7 @@ import {
 import type {ReviewRunStore} from './review-run-store'
 import {REVIEWERS} from './reviewers'
 import {OVER_LIMIT_REASON, selectReviewFiles} from './select-review-files'
+import {runShadowReview} from './shadow-review'
 import {formatRunSection, updateSummaryComment} from './summary-comment'
 import type {SummaryCommentLock} from './summary-comment-lock'
 import {createToolLoop} from './tool-loop'
@@ -80,9 +81,10 @@ export interface RunReviewParams extends ReviewRunParams {
   reviewRunStore: ReviewRunStore
   model: string
   // From the REVIEW_ENGINE setting.
-  engine: ReviewEngineName
+  engine: ReviewEngineSetting
   // With the tool loop, the probe asks this agent. With the harness, each
-  // chunk review and each check of a finding ask it.
+  // chunk review and each check of a finding ask it. With the shadow, the
+  // reviews after the posted review ask it.
   reviewAgent?: ReviewAgent
   log?: LogWideEvent
 }
@@ -209,7 +211,12 @@ export async function runReview({
       return null
     }).catch(() => null)
   try {
-    const createEngine = selectReviewEngine({engine, chat, reviewAgent, log})
+    const createEngine = selectReviewEngine({
+      engine: engine === 'shadow' ? 'tool-loop' : engine,
+      chat,
+      reviewAgent,
+      log,
+    })
     const selection = await step('read pull request and guides', async ({isLastAttempt}) => {
       const [files, details] = await Promise.all([
         listPullRequestFiles(pull),
@@ -243,6 +250,14 @@ export async function runReview({
     const batches = Array.from({length: Math.ceil(units.length / UNITS_PER_STEP)}, (_, index) =>
       units.slice(index * UNITS_PER_STEP, (index + 1) * UNITS_PER_STEP),
     )
+    const chunkReviewContext = {
+      model,
+      scope: `installation:${installationId}`,
+      store,
+      description: selection.description,
+      fileList: selection.fileList,
+      guides: selection.guides,
+    }
     const batchOutcomes = await mapWithConcurrency({
       items: batches.map((batch, index) => ({batch, index})),
       limit: PARALLEL_STEPS,
@@ -253,13 +268,8 @@ export async function runReview({
           }
           const outcomes = await reviewChunks({
             units: batch,
-            model,
-            scope: `installation:${installationId}`,
-            store,
+            ...chunkReviewContext,
             engine: createEngine({...runFields, ...startedFields, step: index + 1, attempt}),
-            description: selection.description,
-            fileList: selection.fileList,
-            guides: selection.guides,
             headSnapshot: await loadSnapshot(),
           })
           // The store keeps each answer that parsed, so a new attempt pays again
@@ -396,6 +406,22 @@ export async function runReview({
       postedCount: posted?.count,
       notReviewedCount: notReviewed.length,
     })
+    if (engine === 'shadow' && posted !== null) {
+      await runShadowReview({
+        step,
+        batches,
+        postedOutcomes: completed,
+        context: chunkReviewContext,
+        loadSnapshot,
+        ...(reviewAgent === undefined
+          ? {}
+          : {createHarness: selectReviewEngine({engine: 'harness', chat, reviewAgent, log})}),
+        isCurrentHead,
+        parallelSteps: PARALLEL_STEPS,
+        sharedFields: {...runFields, ...startedFields},
+        log,
+      })
+    }
   } catch (error) {
     // Logged before the failure report, because the report also fails when
     // GitHub is down.

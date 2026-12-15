@@ -6,7 +6,7 @@ import {
 } from 'cloudflare:workers'
 import {drizzle} from 'drizzle-orm/d1'
 import {z} from 'zod'
-import {REVIEW_ENGINE_NAMES} from './lib/ask-model'
+import {REVIEW_ENGINE_SETTINGS} from './lib/ask-model'
 import {createSqliteChunkReviewStore} from './lib/chunk-review-store'
 import {createGitHubRequest} from './lib/github-api'
 import {createInstallationTokenSource} from './lib/github-app-auth'
@@ -27,8 +27,8 @@ interface ReviewAgentNamespace {
 const isObject = (value: unknown) => typeof value === 'object' && value !== null
 
 // With the tool loop, one object answers the probes of all runs, so the
-// sessions of the probes are in one database. With the harness, each run has
-// its own object.
+// sessions of the probes are in one database. With the harness or the shadow,
+// each run has its own object.
 const PROBE_AGENT_NAME = 'probe'
 
 const reviewWorkflowEnvSchema = z.object({
@@ -38,7 +38,7 @@ const reviewWorkflowEnvSchema = z.object({
   GITHUB_APP_PRIVATE_KEY: z.string().min(1),
   OPENROUTER_API_KEY: z.string().min(1),
   REVIEW_MODEL: z.string().min(1),
-  REVIEW_ENGINE: z.enum(REVIEW_ENGINE_NAMES),
+  REVIEW_ENGINE: z.enum(REVIEW_ENGINE_SETTINGS),
 })
 
 // The retries let a step succeed after a short GitHub or OpenRouter outage. A
@@ -74,7 +74,7 @@ export class ReviewWorkflow extends WorkflowEntrypoint<Env, ReviewRunParams> {
       model: env.REVIEW_MODEL,
       engine: env.REVIEW_ENGINE,
       reviewAgent: env.REVIEW_AGENT?.getByName(
-        env.REVIEW_ENGINE === 'harness' ? event.instanceId : PROBE_AGENT_NAME,
+        env.REVIEW_ENGINE === 'tool-loop' ? PROBE_AGENT_NAME : event.instanceId,
       ),
     })
   }

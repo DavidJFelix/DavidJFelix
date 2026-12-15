@@ -238,8 +238,8 @@ function hunkEndAfter(row: DiffRow, place: HunkEnd): HunkEnd {
   }
 }
 
-// The lines of each revision in a hunk have no gaps and stop at `end`, so they start `lineCount`
-// lines before it. An empty side takes the first place that it can have.
+// The lines of each revision in a hunk have no gaps, so the lines before the hunk are the lines
+// before `end` minus `lineCount`. An empty side takes the first place that it can have.
 function formatHunk({rows, end}: SlicedHunk): string {
   const oldLineCount = rows.filter((row) => row.type !== 'added').length
   const newLineCount = rows.filter((row) => row.type !== 'deleted').length

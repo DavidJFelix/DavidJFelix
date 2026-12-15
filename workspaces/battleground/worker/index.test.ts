@@ -12,8 +12,7 @@ const head = (key: string) => ({
 })
 
 const fakeGameFiles = (files: Record<string, string>): GameFiles => ({
-  get: async (key) =>
-    key in files ? {...head(key), body: new Response(files[key]).body as ReadableStream} : null,
+  get: async (key) => (key in files ? {...head(key), body: new Blob([files[key]]).stream()} : null),
   head: async (key) => (key in files ? head(key) : null),
 })
 

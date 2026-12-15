@@ -54,7 +54,7 @@ export function checkManifest({file, text}: CheckManifestParams): string[] {
   try {
     data = Bun.TOML.parse(text)
   } catch (error) {
-    return [`${file}: not valid TOML -- ${error}`]
+    return [`${file}: not valid TOML -- ${String(error)}`]
   }
   const manifest = data as {lints?: {workspace?: unknown}; workspace?: unknown}
   const findings: string[] = []

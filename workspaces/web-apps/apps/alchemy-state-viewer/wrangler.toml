@@ -1,6 +1,6 @@
 #:schema node_modules/wrangler/config-schema.json
 name = "alchemy-state-viewer"
-compatibility_date = "2026-06-01"
+compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 
 # Intentionally served from workers.dev only -- this is a personal

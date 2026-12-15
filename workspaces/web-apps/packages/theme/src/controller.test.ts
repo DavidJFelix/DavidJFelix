@@ -200,3 +200,11 @@ test('a custom storage key is honored end to end', () => {
   expect(localStorage.getItem('custom-theme')).toBe('dark')
   controller.destroy()
 })
+
+test('resolves system to light where matchMedia is absent', () => {
+  setup()
+  vi.stubGlobal('matchMedia', undefined)
+  const controller = createThemeController()
+  expect(controller.getState()).toEqual({mode: 'system', resolvedColorScheme: 'light'})
+  controller.destroy()
+})

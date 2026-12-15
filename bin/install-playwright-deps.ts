@@ -17,8 +17,6 @@
 // PW_DEPS_CACHE_DIR overrides the default ~/.cache/playwright-apt; it must
 // match the path the workflow's cache step saves.
 
-// cSpell:ignore nothrow -- Bun shell API ($`...`.nothrow())
-
 import {$} from 'bun'
 import {mkdir, readdir, rm} from 'node:fs/promises'
 import {homedir, userInfo} from 'node:os'

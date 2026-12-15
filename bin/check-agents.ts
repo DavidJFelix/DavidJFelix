@@ -29,7 +29,7 @@ export function checkPersona({file, text}: CheckPersonaParams): string[] {
   try {
     data = Bun.YAML.parse(text.slice(4, end))
   } catch (error) {
-    return [`${file}: frontmatter is not strict YAML -- ${error}`]
+    return [`${file}: frontmatter is not strict YAML -- ${String(error)}`]
   }
   if (data === null || typeof data !== 'object' || Array.isArray(data)) {
     return [`${file}: frontmatter is not a YAML mapping`]
@@ -38,7 +38,9 @@ export function checkPersona({file, text}: CheckPersonaParams): string[] {
   const findings: string[] = []
   const expected = basename(file, '.md')
   if (frontmatter.name !== expected) {
-    findings.push(`${file}: frontmatter name "${frontmatter.name}" does not match filename "${expected}"`)
+    findings.push(
+      `${file}: frontmatter name "${String(frontmatter.name)}" does not match filename "${expected}"`,
+    )
   }
   if (typeof frontmatter.description !== 'string' || frontmatter.description.trim() === '') {
     findings.push(`${file}: missing or empty description`)
@@ -56,7 +58,7 @@ export function checkMirror({solidDir, linkDir}: CheckMirrorParams): string[] {
   if (lstatSync(linkDir).isSymbolicLink()) {
     return [`${linkDir}: is itself a symlink -- link files individually, never the directory`]
   }
-  const solids = readdirSync(solidDir).filter(name => name.endsWith('.md'))
+  const solids = readdirSync(solidDir).filter((name) => name.endsWith('.md'))
   const links = readdirSync(linkDir)
   for (const name of solids) {
     if (!links.includes(name)) {
@@ -86,9 +88,9 @@ if (import.meta.main) {
   const repoRoot = resolve(import.meta.dir, '..')
   const solidDir = join(repoRoot, '.agents/agents')
   const linkDir = join(repoRoot, '.claude/agents')
-  const personas = readdirSync(solidDir).filter(name => name.endsWith('.md'))
+  const personas = readdirSync(solidDir).filter((name) => name.endsWith('.md'))
   const findings = [
-    ...personas.flatMap(name =>
+    ...personas.flatMap((name) =>
       checkPersona({
         file: join('.agents/agents', name),
         text: readFileSync(join(solidDir, name), 'utf8'),

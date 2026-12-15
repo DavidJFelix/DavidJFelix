@@ -4,7 +4,7 @@ name = "davidjfelix-com"
 # (src/pages/bugs.ts, src/pages/diag) run here; prerendered pages are served
 # straight from the assets below, bypassing the worker.
 main = "@astrojs/cloudflare/entrypoints/server"
-compatibility_date = "2026-04-29"
+compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 
 # This worker serves via custom domains; explicitly keep workers.dev preview

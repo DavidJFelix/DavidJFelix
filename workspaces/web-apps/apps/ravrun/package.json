@@ -22,8 +22,9 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "catalog:",
+    "@davidjfelix/tsconfig": "workspace:*",
     "@playwright/test": "catalog:",
-    "@tailwindcss/vite": "4.3.5",
+    "@tailwindcss/vite": "catalog:",
     "@types/bun": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
@@ -33,8 +34,8 @@
     "jsdom": "catalog:",
     "oxlint-tailwindcss": "catalog:",
     "oxlint-tsgolint": "catalog:",
-    "tailwindcss": "4.3.5",
-    "typescript": "7.0.2",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:typescript-7",
     "vite": "catalog:",
     "vitest": "catalog:",
     "wrangler": "catalog:"
@@ -42,18 +43,15 @@
   "dependencies": {
     "@davidjfelix/og": "workspace:*",
     "@davidjfelix/theme": "workspace:*",
-    "@sentry/cloudflare": "11.23.0",
-    "@sentry/react": "11.23.0",
+    "@sentry/cloudflare": "catalog:",
+    "@sentry/react": "catalog:",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
     "@tanstack/router-devtools": "catalog:",
-    "date-fns": "^4.4.0",
-    "posthog-js": "^1.393.0",
-    "react": "^19.2.7",
-    "react-dom": "^19.2.7",
-    "zod": "^4.4.3"
-  },
-  "engines": {
-    "node": ">=24"
+    "date-fns": "catalog:",
+    "posthog-js": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "zod": "catalog:"
   }
 }

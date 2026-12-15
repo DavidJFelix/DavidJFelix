@@ -104,7 +104,9 @@ async function paginate<T>(params: PaginateParams<T>): Promise<Page<T>> {
       if (page === 1) {
         return {status: res.status, items: [], error: String(res.body)}
       }
-      throw new Error(`GitHub API GET ${path} page ${page} -> HTTP ${res.status} ${res.body}`)
+      throw new Error(
+        `GitHub API GET ${path} page ${page} -> HTTP ${res.status} ${String(res.body)}`,
+      )
     }
     const batch = items(res.body)
     all.push(...batch)
@@ -230,7 +232,7 @@ async function main(): Promise<void> {
   const path = `/repos/${repo}/issues/${prNumber}/comments`
   const res = await gh('POST', path, {body})
   if (res.status !== 201) {
-    throw new Error(`GitHub API POST ${path} -> HTTP ${res.status} ${res.body}`)
+    throw new Error(`GitHub API POST ${path} -> HTTP ${res.status} ${String(res.body)}`)
   }
   console.log(
     `revision.city links comment posted (${commits.length} commit${commits.length === 1 ? '' : 's'})`,

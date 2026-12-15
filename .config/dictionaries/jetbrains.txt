@@ -1,0 +1,6 @@
+# JetBrains IDE names from the JetBrains section of the dotfiles global
+# gitignore: the Database Navigator plugin file (.idea/dbnavigator.xml), the
+# REPL state file (.idea/replstate.xml), and the owner of the sbt-idea plugin.
+dbnavigator
+mpeltonen
+replstate

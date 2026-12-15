@@ -15,9 +15,11 @@
 // cSpell:words cloudflareaccess -- the hostname every Access login page lives under
 const ACCESS_LOGIN_HOST_SUFFIX = '.cloudflareaccess.com'
 
+// The index signature lets process.env pass as an AccessEnv.
 export interface AccessEnv {
-  CF_ACCESS_CLIENT_ID?: string
-  CF_ACCESS_CLIENT_SECRET?: string
+  readonly [name: string]: string | undefined
+  readonly CF_ACCESS_CLIENT_ID?: string
+  readonly CF_ACCESS_CLIENT_SECRET?: string
 }
 
 export function accessHeaders(env: AccessEnv): Record<string, string> {

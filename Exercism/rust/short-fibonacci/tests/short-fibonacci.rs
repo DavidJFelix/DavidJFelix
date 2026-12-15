@@ -8,9 +8,9 @@ fn empty() {
 #[test]
 fn buffer() {
     for count in 0..10 {
-        let zeroized = create_buffer(count);
-        assert_eq!(zeroized.len(), count);
-        assert!(zeroized.iter().all(|&value| value == 0));
+        let zeroed = create_buffer(count);
+        assert_eq!(zeroed.len(), count);
+        assert!(zeroed.iter().all(|&value| value == 0));
     }
 }
 

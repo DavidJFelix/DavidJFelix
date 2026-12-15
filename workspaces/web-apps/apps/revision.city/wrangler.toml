@@ -6,7 +6,7 @@ name = "revision-city"
 # (cloudflare/workers-sdk#11100). Server-side Sentry reads VITE_PUBLIC_SENTRY_DSN
 # (inlined at build, same as the client); no-op until it's set.
 main = "src/server.ts"
-compatibility_date = "2026-06-01"
+compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 
 # Version URLs stay off for production. Previews upload as versions of the dev
@@ -76,8 +76,9 @@ class_name = "ReviewAgent"
 script_name = "revision-city-harness-opencode"
 
 # Which engine asks the model for a review: "tool-loop" (src/reviews/lib/tool-loop.ts)
-# or "harness" (the `ReviewAgent` above). Environments do not inherit vars, so
-# `[env.dev.vars]` sets it again.
+# or "harness" (the `ReviewAgent` above). Environments do not inherit vars or
+# bindings. `[env.dev]` has no `REVIEW_AGENT` binding, so `[env.dev.vars]` sets
+# "tool-loop": a review with "harness" and no binding fails.
 [vars]
 REVIEW_ENGINE = "tool-loop"
 

@@ -14,7 +14,7 @@ const BASE_URL = PREVIEW_URL ?? `http://127.0.0.1:${PORT}`
 
 // Mirrors wrangler.toml. The bun smoke scripts import the .toml directly, but
 // Playwright runs under node where that loader isn't available.
-const COMPAT_DATE = '2026-05-01'
+const COMPAT_DATE = '2026-12-01'
 const COMPAT_FLAGS = 'nodejs_compat'
 
 export default defineConfig({

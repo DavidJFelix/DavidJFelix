@@ -1,7 +1,7 @@
 #:schema node_modules/wrangler/config-schema.json
 name = "pkg-dog"
 main = "./.output/server/index.mjs"
-compatibility_date = "2026-06-01"
+compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 
 # This worker serves via custom domains; explicitly keep workers.dev preview

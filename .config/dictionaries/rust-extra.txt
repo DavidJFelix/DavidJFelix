@@ -3,12 +3,19 @@
 # comment-review skill, and the changelog. sccache is the compiler cache that
 # the Rust CI jobs use (.depot/actions/setup-sccache). chumsky (parser
 # combinators), itertools, and thiserror are crates that Advent of Code
-# solutions use or discuss. A newtype is a one-field struct that wraps a type.
+# solutions use or discuss; camino and maplit are crates that Advent of Code
+# 2022 solutions use, and multispace is the name of their nom whitespace parser.
+# winit is the windowing crate of the battleground game. A newtype is a
+# one-field struct that wraps a type.
+camino
 chumsky
 clippy
 itertools
+maplit
+multispace
 newtype
 proptest
 rustdoc
 sccache
 thiserror
+winit

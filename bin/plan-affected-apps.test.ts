@@ -29,7 +29,7 @@ test('selects only the apps turbo reported as affected', () => {
   const targets = [target({dir: 'djf.io'}), target({dir: 'ravrun'})]
 
   expect(planAffected({affectedPaths: [`${APPS_DIR}/ravrun`], kind: 'preview', targets})).toEqual([
-    {...(targets[1] as WebAppTarget), cloudflareEnv: ''},
+    {...targets[1], cloudflareEnv: ''},
   ])
 })
 
@@ -41,7 +41,7 @@ test('previews an app with a dev environment as its dev worker only', () => {
 
   expect(
     planAffected({affectedPaths: [`${APPS_DIR}/example.com`], kind: 'preview', targets}),
-  ).toEqual([{...(targets[0] as WebAppTarget), worker: 'example-com-dev', cloudflareEnv: 'dev'}])
+  ).toEqual([{...targets[0], worker: 'example-com-dev', cloudflareEnv: 'dev'}])
 })
 
 test('deploys an app with a dev environment as both workers', () => {
@@ -52,8 +52,8 @@ test('deploys an app with a dev environment as both workers', () => {
   expect(
     planAffected({affectedPaths: [`${APPS_DIR}/example.com`], kind: 'deploy', targets}),
   ).toEqual([
-    {...(targets[0] as WebAppTarget), cloudflareEnv: ''},
-    {...(targets[0] as WebAppTarget), worker: 'example-com-dev', cloudflareEnv: 'dev'},
+    {...targets[0], cloudflareEnv: ''},
+    {...targets[0], worker: 'example-com-dev', cloudflareEnv: 'dev'},
   ])
 })
 

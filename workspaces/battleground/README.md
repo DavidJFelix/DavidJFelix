@@ -26,8 +26,9 @@ and gamepads, so it needs no system development packages.
 `cd-deploy-battleground` deploys from `main` to battleground.davidjfelix.com with `mise run deploy`
 (`bin/deploy.ts`):
 
-1. The wasm module and everything under `dist/assets/` go to the R2 bucket `battleground-game-files`.
-   A static asset on Cloudflare can be at most 25 MiB, and an R2 object has no such limit.
+1. The wasm module and everything under `dist/assets/` go to the R2 bucket
+   `battleground-game-files`. A static asset on Cloudflare can be at most 25 MiB, and an R2 object
+   has no such limit.
 2. `wrangler deploy` uploads `index.html`, the scripts, and the Worker in `worker/index.ts`. The
    Worker serves the R2 files.
 

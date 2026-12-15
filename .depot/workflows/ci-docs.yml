@@ -1,8 +1,9 @@
 name: CI docs
-# Formatting gate for repo-owned Markdown (docs/, root *.md, .github/): a bare
-# `prettier --check .` whose scope is set by the root .prettierignore -- apps
-# are excluded (their per-app format gates own their markdown), as are isolated
-# workspace trees, legacy dirs, and the hash-locked .agents/ skills.
+# Formatting gate for repo-owned Markdown (docs/, root *.md, .github/, the
+# exercise trees, and dotfiles/): a bare `prettier --check .` whose scope is set
+# by the root .prettierignore. The web apps and shared packages are out (their
+# per-app format gates own their Markdown), as are the hash-locked .agents/
+# skills, the Exercism CLI docs, and the two non-compiling one-offs.
 on:
   push:
     branches: [main]
@@ -10,6 +11,12 @@ on:
       - 'docs/**'
       - '*.md'
       - '.github/**/*.md'
+      - 'Exercism/**/*.md'
+      - 'dotfiles/**/*.md'
+      - 'workspaces/advent-of-code/**/*.md'
+      - 'workspaces/battleground/**/*.md'
+      - 'workspaces/harnesses/**/*.md'
+      - 'workspaces/joy-of-react/**/*.md'
       - '.prettierrc.json'
       - '.prettierignore'
       - '.config/mise.toml'
@@ -22,6 +29,12 @@ on:
       - 'docs/**'
       - '*.md'
       - '.github/**/*.md'
+      - 'Exercism/**/*.md'
+      - 'dotfiles/**/*.md'
+      - 'workspaces/advent-of-code/**/*.md'
+      - 'workspaces/battleground/**/*.md'
+      - 'workspaces/harnesses/**/*.md'
+      - 'workspaces/joy-of-react/**/*.md'
       - '.prettierrc.json'
       - '.prettierignore'
       - '.config/mise.toml'

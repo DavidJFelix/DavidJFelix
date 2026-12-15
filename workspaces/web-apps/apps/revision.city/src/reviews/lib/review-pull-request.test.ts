@@ -202,25 +202,28 @@ test('reviewPullRequest does not answer a chunk review of one engine with the sa
   ).toEqual([0, 0, 1, 1])
 })
 
-test('reviewPullRequest tells a reviewer of the harness to answer in its last message, and not with submit_answer', async () => {
-  const harness = vi.fn<AskModel>(async () => ({text: '{"findings": []}', usage, reads: []}))
+test('reviewPullRequest tells a reviewer of either engine to answer with submit_answer', async () => {
+  const askModel = vi.fn<AskModel>(async () => ({text: '{"findings": []}', usage, reads: []}))
+  const review = (name: ReviewEngine['name']) =>
+    reviewPullRequest({
+      files: files(5),
+      reviewers: REVIEWERS.slice(0, 1),
+      model: 'vendor/model',
+      description: DESCRIPTION,
+      store: createMemoryChunkReviewStore(),
+      engine: {name, askModel},
+      scope: 'test',
+      headSnapshot: createSnapshot({'a.ts': 'a'}),
+    })
 
-  await reviewPullRequest({
-    files: files(5),
-    reviewers: REVIEWERS.slice(0, 1),
-    model: 'vendor/model',
-    description: DESCRIPTION,
-    store: createMemoryChunkReviewStore(),
-    engine: {name: 'harness', askModel: harness},
-    scope: 'test',
-    headSnapshot: createSnapshot({'a.ts': 'a'}),
-  })
+  await review('tool-loop')
+  await review('harness')
 
-  const [{system}] = harness.mock.calls[0]
-  expect(system).toContain(
-    'When you are done, send your JSON answer as your last message, with nothing else.',
+  const [[toolLoopAsk], [harnessAsk]] = askModel.mock.calls
+  expect(harnessAsk.system).toContain(
+    'When you are done, call submit_answer with your JSON answer as its arguments.',
   )
-  expect(system).not.toContain('submit_answer')
+  expect(harnessAsk.system).toBe(toolLoopAsk.system)
 })
 
 test('reviewPullRequest sends the list of changed files before the chunk', async () => {

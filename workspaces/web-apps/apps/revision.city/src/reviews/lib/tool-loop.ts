@@ -24,8 +24,10 @@ export const MAX_TOOL_OUTPUT_CHARS = 48_000
 export const CUT_NOTE =
   '\n(Cut: the tool output limit for this review is used up. Answer with what you have.)'
 
-const ANSWER_NOW_NOTE =
-  'The other tools are off now. Call submit_answer with the JSON answer that the instructions give. Leave out each finding that you could not check.'
+export const SUBMIT_NOW_NOTE =
+  'Call submit_answer with the JSON answer that the instructions give. Leave out each finding that you could not check.'
+
+const ANSWER_NOW_NOTE = `The other tools are off now. ${SUBMIT_NOW_NOTE}`
 
 // When the tools went off, a model that still wanted to read files wrote its
 // tool calls as text, which does not parse as an answer. With the answer as a
@@ -39,7 +41,8 @@ export const SUBMIT_ANSWER_TOOL: ToolDefinition = {
 
 const NOT_RUN: ToolOutput = {content: 'Not run: too many tool calls in one turn.'}
 
-const EMPTY_SUBMIT_NOTE = 'Not submitted: the submit_answer call had no answer in its arguments.'
+export const EMPTY_SUBMIT_NOTE =
+  'Not submitted: the submit_answer call had no answer in its arguments.'
 
 const NOT_RUN_AFTER_SUBMIT = 'Not run: submit_answer was in the same turn.'
 
@@ -223,7 +226,7 @@ function answerText(reply: ChatReply): string {
     : submitted || reply.content
 }
 
-function isEmptyObjectText(text: string): boolean {
+export function isEmptyObjectText(text: string): boolean {
   return /^\s*(\{\s*\})?\s*$/.test(text)
 }
 

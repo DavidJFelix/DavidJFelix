@@ -8,7 +8,7 @@
 // Affectedness comes from `turbo ls --affected`, which walks the workspace
 // dependency graph: touching packages/theme marks every app that depends on
 // it, no path list required. The registry below adds what turbo cannot know --
-// each app's worker name, smoke routes, and deploy config.
+// each app's worker name, smoke routes, and deploy CLI.
 //
 // Usage: bun bin/plan-affected-apps.ts <preview|deploy>
 //   TURBO_SCM_BASE / TURBO_SCM_HEAD scope the comparison (set by the caller).
@@ -25,42 +25,45 @@ export const APPS_DIR = 'workspaces/web-apps/apps'
 export type WebAppTarget = {
   // Directory under APPS_DIR, and the tail of the package path turbo reports.
   readonly dir: string
-  // wrangler.toml `name`: the deploy target and the preview alias's base.
+  // The worker name (cloudflare.config.ts `worker.name`, or wrangler.toml
+  // `name` for a wrangler app): the deploy target and the preview alias's base.
   readonly worker: string
   // Routes the preview smoke gate and the production smoke fetch,
   // comma-separated.
   readonly smokeRoutes: string
-  // Explicit wrangler config, for builds that emit a resolved one (Astro's
-  // Cloudflare adapter). Empty means the app's own wrangler.toml.
-  readonly wranglerConfig: string
-  // 'wrangler' -- covered by the shared matrix; 'none' -- has its own
-  // workflow because its lifecycle genuinely differs.
-  readonly preview: 'wrangler' | 'none'
-  readonly deploy: 'wrangler' | 'none'
+  // The CLI that uploads and deploys the worker. 'cf' -- the app's
+  // cloudflare.config.ts; the build writes a Build Output that
+  // `cf deploy --prebuilt` and `cf workers versions create --prebuilt` ship.
+  // 'wrangler' -- the app's wrangler.toml (pkg.dog: Nuxt builds through Nitro,
+  // not the Cloudflare vite plugin).
+  readonly cli: 'cf' | 'wrangler'
+  // 'matrix' -- the shared matrix covers the app; 'none' -- the app has its own
+  // workflow, because its lifecycle is different.
+  readonly preview: 'matrix' | 'none'
+  readonly deploy: 'matrix' | 'none'
   // Suffix of this app's per-app Actions variables (SENTRY_DSN_<suffix>,
   // POSTHOG_KEY_<suffix>, SENTRY_PROJECT_<suffix>), which the deploy matrix
   // resolves by name instead of hardcoding one app's vars per workflow.
   readonly envSuffix: string
-  // Wrangler environment of the app's dev worker, '' for production-only apps.
-  // When set, previews build under CLOUDFLARE_ENV=<devEnv> and upload as
-  // versions of the dev worker (`<worker>-<devEnv>`) instead of the production
-  // one, so a preview never runs against production's secrets: revision.city
-  // previews must share the dev worker's GitHub App, and monicandavid.com's
-  // preview e2e mints sessions with the dev worker's throwaway key. The dev
-  // worker deploys from main alongside production so its stable URL keeps
-  // tracking this codebase. The upload and deploy steps hand the environment
-  // to wrangler as `--env`; for a build that already resolved it into a
-  // redirected config (the Cloudflare vite plugin) wrangler accepts the match.
-  readonly devEnv: string
-  // `database_name` of the production D1 database whose wrangler.toml entry
-  // sets `migrations_dir`, '' for apps with no D1. The deploy applies its
-  // pending migrations before `wrangler deploy`. Dev workers bind no D1, so
-  // their matrix entries carry ''.
-  readonly d1Database: string
+  // The cloudflare.config.ts mode of the dev worker, or '' for an app with only
+  // a production worker. If set, previews build with `--mode <devMode>` and
+  // upload as versions of the dev worker (`<worker>-<devMode>`), never of
+  // production. So a preview never runs with the secrets of production.
+  // revision.city previews share the GitHub App of the dev worker. The preview
+  // e2e of monicandavid.com signs sessions with the throwaway key of the dev
+  // worker. Main deploys the dev worker with production, so its stable URL
+  // tracks this codebase. The build records the mode in its Build Output, and
+  // the `--prebuilt` upload and deploy use it again.
+  readonly devMode: string
+  // ID of the production D1 database (the `DB` binding in
+  // cloudflare.config.ts), '' for apps with no D1. The deploy applies the
+  // pending migrations in the app's drizzle/ before `cf deploy`. Dev workers
+  // bind no D1, so their matrix entries carry ''.
+  readonly d1DatabaseId: string
   // Base URL of the live production site, from the first custom domain in the
-  // app's wrangler.toml. The deploy smokes it after `wrangler deploy`. '' for
-  // apps with no custom domain, which skips that step. Only the production
-  // deploy entry carries it: dev and preview entries carry ''.
+  // app's config. The deploy smokes it after the deploy. '' for apps with no
+  // custom domain, which skips that step. Only the production deploy entry
+  // carries it: dev and preview entries carry ''.
   readonly productionUrl: string
   // Requests the production smoke sends after the pages pass, each with the
   // one status it must answer. No probe sends a credential or changes data.
@@ -70,9 +73,10 @@ export type WebAppTarget = {
   readonly probes: readonly SmokeProbe[]
 }
 
-// What the matrix jobs actually consume: a target plus the CLOUDFLARE_ENV its
-// build resolves, with `worker` already naming the worker that build targets.
-export type WebAppMatrixEntry = WebAppTarget & {readonly cloudflareEnv: string}
+// What the matrix jobs actually consume: a target plus the mode its build
+// runs in ('' for the default), with `worker` already naming the worker that
+// build targets.
+export type WebAppMatrixEntry = WebAppTarget & {readonly mode: string}
 
 // A base ref of all zeros is git's "no previous commit" sentinel, which push
 // events carry for a new branch. Turbo cannot diff against it, so callers
@@ -88,12 +92,12 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     dir: 'alchemy-state-viewer',
     worker: 'alchemy-state-viewer',
     smokeRoutes: '/',
-    wranglerConfig: '',
+    cli: 'cf',
     preview: 'none',
-    deploy: 'wrangler',
+    deploy: 'matrix',
     envSuffix: 'ALCHEMY_STATE_VIEWER',
-    devEnv: '',
-    d1Database: '',
+    devMode: '',
+    d1DatabaseId: '',
     productionUrl: '',
     probes: [],
   },
@@ -101,12 +105,12 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     dir: 'calendar-visualizer',
     worker: 'calendar-visualizer',
     smokeRoutes: '/',
-    wranglerConfig: 'dist/server/wrangler.json',
-    preview: 'wrangler',
-    deploy: 'wrangler',
+    cli: 'cf',
+    preview: 'matrix',
+    deploy: 'matrix',
     envSuffix: 'CALENDAR_VISUALIZER',
-    devEnv: '',
-    d1Database: '',
+    devMode: '',
+    d1DatabaseId: '',
     productionUrl: '',
     probes: [],
   },
@@ -114,12 +118,12 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     dir: 'davidjfelix.com',
     worker: 'davidjfelix-com',
     smokeRoutes: '/',
-    wranglerConfig: 'dist/server/wrangler.json',
-    preview: 'wrangler',
-    deploy: 'wrangler',
+    cli: 'cf',
+    preview: 'matrix',
+    deploy: 'matrix',
     envSuffix: 'DAVIDJFELIX_COM',
-    devEnv: '',
-    d1Database: '',
+    devMode: '',
+    d1DatabaseId: '',
     productionUrl: 'https://davidjfelix.com',
     probes: [],
   },
@@ -127,12 +131,12 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     dir: 'djf.io',
     worker: 'djf-io',
     smokeRoutes: '/,/blog',
-    wranglerConfig: 'dist/server/wrangler.json',
-    preview: 'wrangler',
-    deploy: 'wrangler',
+    cli: 'cf',
+    preview: 'matrix',
+    deploy: 'matrix',
     envSuffix: 'DJF_IO',
-    devEnv: '',
-    d1Database: '',
+    devMode: '',
+    d1DatabaseId: '',
     productionUrl: '',
     probes: [],
   },
@@ -140,12 +144,12 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     dir: 'f311x',
     worker: 'f311x',
     smokeRoutes: '/',
-    wranglerConfig: '',
+    cli: 'wrangler',
     preview: 'none',
     deploy: 'none',
     envSuffix: 'F311X',
-    devEnv: '',
-    d1Database: '',
+    devMode: '',
+    d1DatabaseId: '',
     productionUrl: '',
     probes: [],
   },
@@ -153,12 +157,12 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     dir: 'forzamonica.com',
     worker: 'forzamonica-com',
     smokeRoutes: '/',
-    wranglerConfig: '',
-    preview: 'wrangler',
-    deploy: 'wrangler',
+    cli: 'cf',
+    preview: 'matrix',
+    deploy: 'matrix',
     envSuffix: 'FORZAMONICA_COM',
-    devEnv: '',
-    d1Database: '',
+    devMode: '',
+    d1DatabaseId: '',
     productionUrl: '',
     probes: [],
   },
@@ -166,12 +170,12 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     dir: 'monicandavid.com',
     worker: 'monicandavid-com',
     smokeRoutes: '/',
-    wranglerConfig: '',
-    preview: 'wrangler',
-    deploy: 'wrangler',
+    cli: 'cf',
+    preview: 'matrix',
+    deploy: 'matrix',
     envSuffix: 'MONICANDAVID_COM',
-    devEnv: 'dev',
-    d1Database: 'monicandavid-com',
+    devMode: 'dev',
+    d1DatabaseId: 'c9a92d20-9a49-4608-ae06-efc48d934cd3',
     productionUrl: 'https://monicandavid.com',
     probes: [],
   },
@@ -179,12 +183,12 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     dir: 'onvibes.org',
     worker: 'onvibes-org',
     smokeRoutes: '/',
-    wranglerConfig: '',
-    preview: 'wrangler',
-    deploy: 'wrangler',
+    cli: 'cf',
+    preview: 'matrix',
+    deploy: 'matrix',
     envSuffix: 'ONVIBES_ORG',
-    devEnv: '',
-    d1Database: '',
+    devMode: '',
+    d1DatabaseId: '',
     productionUrl: 'https://onvibes.org',
     probes: [],
   },
@@ -192,12 +196,12 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     dir: 'pkg.dog',
     worker: 'pkg-dog',
     smokeRoutes: '/',
-    wranglerConfig: '',
-    preview: 'wrangler',
-    deploy: 'wrangler',
+    cli: 'wrangler',
+    preview: 'matrix',
+    deploy: 'matrix',
     envSuffix: 'PKG_DOG',
-    devEnv: '',
-    d1Database: '',
+    devMode: '',
+    d1DatabaseId: '',
     productionUrl: 'https://pkg.dog',
     probes: [],
   },
@@ -205,12 +209,12 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     dir: 'ravrun',
     worker: 'ravrun',
     smokeRoutes: '/',
-    wranglerConfig: '',
-    preview: 'wrangler',
-    deploy: 'wrangler',
+    cli: 'cf',
+    preview: 'matrix',
+    deploy: 'matrix',
     envSuffix: 'RAVRUN',
-    devEnv: '',
-    d1Database: '',
+    devMode: '',
+    d1DatabaseId: '',
     productionUrl: 'https://ravrun.com',
     probes: [],
   },
@@ -218,12 +222,12 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     dir: 'revision.city',
     worker: 'revision-city',
     smokeRoutes: '/,/diffs,/inbox',
-    wranglerConfig: '',
-    preview: 'wrangler',
-    deploy: 'wrangler',
+    cli: 'cf',
+    preview: 'matrix',
+    deploy: 'matrix',
     envSuffix: 'REVISION_CITY',
-    devEnv: 'dev',
-    d1Database: 'revision-city',
+    devMode: 'dev',
+    d1DatabaseId: 'e62e3ce1-5045-4b3f-a557-b05a13b0095f',
     productionUrl: 'https://revision.city',
     probes: [
       // Sign-in has its GitHub App credentials. The route always answers 200.
@@ -241,12 +245,12 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     dir: 'startchi.com',
     worker: 'startchi-com',
     smokeRoutes: '/',
-    wranglerConfig: '',
-    preview: 'wrangler',
-    deploy: 'wrangler',
+    cli: 'cf',
+    preview: 'matrix',
+    deploy: 'matrix',
     envSuffix: 'STARTCHI_COM',
-    devEnv: '',
-    d1Database: '',
+    devMode: '',
+    d1DatabaseId: '',
     productionUrl: 'https://startchi.com',
     probes: [],
   },
@@ -271,18 +275,18 @@ export const planAffected = ({
     .flatMap((target) => {
       const production = {
         ...target,
-        cloudflareEnv: '',
+        mode: '',
         productionUrl: kind === 'deploy' ? target.productionUrl : '',
         probes: kind === 'deploy' ? target.probes : [],
       }
-      if (target.devEnv === '') {
+      if (target.devMode === '') {
         return [production]
       }
       const dev = {
         ...target,
-        worker: `${target.worker}-${target.devEnv}`,
-        cloudflareEnv: target.devEnv,
-        d1Database: '',
+        worker: `${target.worker}-${target.devMode}`,
+        mode: target.devMode,
+        d1DatabaseId: '',
         productionUrl: '',
         probes: [],
       }

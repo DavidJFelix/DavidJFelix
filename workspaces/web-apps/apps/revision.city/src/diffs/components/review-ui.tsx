@@ -4,7 +4,7 @@ import {useThemeController} from '@pierre/theming/react'
 import {shallowEqual, useSelector, useStore} from '@xstate/store-react'
 import {type ReactNode, useCallback, useEffect, useMemo, useRef, useSyncExternalStore} from 'react'
 
-import {css} from 'styled-system/css'
+import {css, cx} from 'styled-system/css'
 import {CODEBERG_HOST, canReadCodebergFiles} from '@/diffs/lib/codeberg-diff-source'
 import {
   createCodebergDiffFileLoader,
@@ -18,6 +18,7 @@ import type {
   DiffsSavedCommentEvent,
   DiffsViewerHandle,
 } from '@/diffs/lib/types'
+import {type DiffView, diffViewLogic} from '@/diffs/state/diff-view-store'
 import {sidebarLogic} from '@/diffs/state/sidebar-store'
 import {docsThemeCatalog, themeController} from '@/diffs/state/theme-controller'
 import {
@@ -25,10 +26,13 @@ import {
   type ViewSettingsStore,
   viewSettingsLogic,
 } from '@/diffs/state/view-settings-store'
+import {useIsFlagOn} from '@/flags/flags-context'
+import {SemanticDiffView} from '@/semantic-diff/components/semantic-diff-view'
 import type {SymbolSelection} from '@/symbols/components/symbol-changes-list'
 import {useSymbolDiffs} from '@/symbols/components/use-symbol-diffs'
 import type {SymbolDiffRequest} from '@/symbols/lib/symbol-diff-client'
 import {OverridableThemeSourceProvider} from './contexts/overridable-theme-source-provider'
+import {DiffViewPanel, DiffViewTabs} from './diff-view-tabs'
 import {DiffsHeader} from './diffs-header'
 import {DiffsSidebar} from './diffs-sidebar'
 import {DiffsStatusPanel} from './diffs-status-panel'
@@ -58,9 +62,16 @@ function ReviewUIInner({domain, path}: ReviewUIProps) {
   const workerPoolState = useWorkerPoolState()
   const viewSettingsStore = useStore(viewSettingsLogic)
   const sidebarStore = useStore(sidebarLogic)
+  const isSemanticDiffTabOn = useIsFlagOn('semantic-diff-tab')
+  const diffViewStore = useStore(diffViewLogic)
+  const activeView = useSelector(diffViewStore, ({context}) => context.activeView)
   const symbolsRequested = useSelector(
     sidebarStore,
     ({context}) => context.status === 'symbolsOpened',
+  )
+  const semanticDiffRequested = useSelector(
+    diffViewStore,
+    ({context}) => context.status === 'semanticOpened',
   )
   const {
     collapseMode,
@@ -149,6 +160,7 @@ function ReviewUIInner({domain, path}: ReviewUIProps) {
   const handleLoadStart = useStableCallback(() => {
     viewSettingsStore.trigger.fileTreeOverlayClosed()
     sidebarStore.trigger.diffLoadStarted()
+    diffViewStore.trigger.diffLoadStarted()
   })
   const {
     allItems,
@@ -186,8 +198,11 @@ function ReviewUIInner({domain, path}: ReviewUIProps) {
       mediaQuery.removeEventListener('change', handleChange)
     }
   }, [viewSettingsStore])
+  // A click on a file, a symbol or a comment shows it in the Full Diff tab, also when the click is
+  // in the Semantic Diff tab.
   const handleSelectTreeItem = useStableCallback((itemId: string) => {
     viewSettingsStore.trigger.fileTreeOverlayClosed()
+    diffViewStore.trigger.viewOpened({view: 'full'})
     const viewer = viewerRef.current
     if (isNullish(viewer)) {
       return
@@ -224,6 +239,9 @@ function ReviewUIInner({domain, path}: ReviewUIProps) {
   const handleToggleFileTreeOverlay = useStableCallback(() => {
     viewSettingsStore.trigger.fileTreeOverlayToggled()
   })
+  const handleViewOpened = useStableCallback((view: DiffView) => {
+    diffViewStore.trigger.viewOpened({view})
+  })
   // Only diff items carry two revisions to compare; a plain file item in the
   // viewer has nothing to diff against.
   const symbolDiffRequests = useMemo<readonly SymbolDiffRequest[]>(
@@ -248,7 +266,7 @@ function ReviewUIInner({domain, path}: ReviewUIProps) {
   // The reads start after the diff stops streaming, so they cover all files.
   const {entries: symbolDiffEntries, retry: retrySymbolDiffs} = useSymbolDiffs({
     domain,
-    enabled: symbolsRequested && symbolsAvailable && !streaming,
+    enabled: (symbolsRequested || semanticDiffRequested) && symbolsAvailable && !streaming,
     requests: symbolDiffRequests,
     sourcePath: path,
   })
@@ -258,6 +276,7 @@ function ReviewUIInner({domain, path}: ReviewUIProps) {
   )
   const handleSelectSymbol = useStableCallback((selection: SymbolSelection) => {
     viewSettingsStore.trigger.fileTreeOverlayClosed()
+    diffViewStore.trigger.viewOpened({view: 'full'})
     const viewer = viewerRef.current
     if (isNullish(viewer)) {
       return
@@ -281,6 +300,7 @@ function ReviewUIInner({domain, path}: ReviewUIProps) {
   })
   const handleSelectComment = useStableCallback((comment: DiffsSavedCommentEntry) => {
     viewSettingsStore.trigger.fileTreeOverlayClosed()
+    diffViewStore.trigger.viewOpened({view: 'full'})
     viewerRef.current?.setSelectedLines({
       id: comment.itemId,
       range: comment.range,
@@ -310,8 +330,34 @@ function ReviewUIInner({domain, path}: ReviewUIProps) {
     githubSession.status !== 'loading' &&
     patchShown
 
+  const hasTabRow = isSemanticDiffTabOn && viewerAvailable && !isNullish(treeSource)
+  const diffsViewer = (
+    <DiffsViewer
+      key={viewerKey}
+      className={css({gridArea: 'viewer'})}
+      diffStyle={diffStyle}
+      // A viewer that uses a failed pool starts a new initialization each
+      // time it sets its theme. Without the pool, the viewer highlights on
+      // the main thread with its own theme.
+      disableWorkerPool={workerPoolState === 'failed'}
+      overflow={overflow}
+      showBackgrounds={showBackgrounds}
+      diffIndicators={diffIndicators}
+      lineNumbers={lineNumbers}
+      scrollRef={scrollRef}
+      themeType={colorMode}
+      viewerRef={viewerRef}
+      initialItems={initialItems}
+      loadDiffFiles={loadDiffFiles}
+      onCommentDeleted={handleCommentDeleted}
+      onCommentSaved={handleCommentSaved}
+      onLineLinkChange={onLineLinkChange}
+      onViewerReady={onViewerReady}
+    />
+  )
+
   return (
-    <ReviewGrid>
+    <ReviewGrid hasTabRow={hasTabRow}>
       <InertContents inert={fileTreeOverlayOpen}>
         <DiffsHeader
           className={css({gridArea: 'header'})}
@@ -360,28 +406,21 @@ function ReviewUIInner({domain, path}: ReviewUIProps) {
             onSelectItem={handleSelectTreeItem}
           />
           <InertContents inert={fileTreeOverlayOpen}>
-            <DiffsViewer
-              key={viewerKey}
-              className={css({gridArea: 'viewer'})}
-              diffStyle={diffStyle}
-              // A viewer that uses a failed pool starts a new initialization each
-              // time it sets its theme. Without the pool, the viewer highlights on
-              // the main thread with its own theme.
-              disableWorkerPool={workerPoolState === 'failed'}
-              overflow={overflow}
-              showBackgrounds={showBackgrounds}
-              diffIndicators={diffIndicators}
-              lineNumbers={lineNumbers}
-              scrollRef={scrollRef}
-              themeType={colorMode}
-              viewerRef={viewerRef}
-              initialItems={initialItems}
-              loadDiffFiles={loadDiffFiles}
-              onCommentDeleted={handleCommentDeleted}
-              onCommentSaved={handleCommentSaved}
-              onLineLinkChange={onLineLinkChange}
-              onViewerReady={onViewerReady}
-            />
+            {hasTabRow ? (
+              <DiffViewTabs activeView={activeView} onViewOpened={handleViewOpened}>
+                <DiffViewPanel view="full">{diffsViewer}</DiffViewPanel>
+                <DiffViewPanel view="semantic">
+                  <SemanticDiffView
+                    canReadSymbols={symbolsAvailable}
+                    onSelectItem={handleSelectTreeItem}
+                    onSelectSymbol={handleSelectSymbol}
+                    symbolDiffs={symbolDiffs}
+                  />
+                </DiffViewPanel>
+              </DiffViewTabs>
+            ) : (
+              diffsViewer
+            )}
           </InertContents>
         </>
       ) : (
@@ -414,6 +453,7 @@ function createViewSettingSetters(store: ViewSettingsStore) {
 
 interface ReviewGridProps {
   children: ReactNode
+  hasTabRow: boolean
 }
 
 interface InertContentsProps {
@@ -432,26 +472,39 @@ function InertContents({children, inert}: InertContentsProps) {
   )
 }
 
-function ReviewGrid({children}: ReviewGridProps) {
+function ReviewGrid({children, hasTabRow}: ReviewGridProps) {
   return (
     <div
-      className={css({
-        display: 'grid',
-        minH: '0',
-        flex: '1',
-        gridTemplateColumns: {
-          base: 'repeat(1, minmax(0, 1fr))',
-          md: '320px minmax(0, 1fr)',
-        },
-        gridTemplateRows: 'auto minmax(0, 1fr)',
-        overflow: 'hidden',
-        overscrollBehavior: 'contain',
-        contain: 'strict',
-        gridTemplateAreas: {
-          base: '"header" "viewer"',
-          md: '"header header" "tree viewer"',
-        },
-      })}
+      className={cx(
+        css({
+          display: 'grid',
+          minH: '0',
+          flex: '1',
+          gridTemplateColumns: {
+            base: 'repeat(1, minmax(0, 1fr))',
+            md: '320px minmax(0, 1fr)',
+          },
+          overflow: 'hidden',
+          overscrollBehavior: 'contain',
+          contain: 'strict',
+        }),
+        hasTabRow
+          ? css({
+              gridTemplateRows: 'auto auto minmax(0, 1fr)',
+              // The sidebar keeps its full height beside the tab row.
+              gridTemplateAreas: {
+                base: '"header" "tabs" "viewer"',
+                md: '"header header" "tree tabs" "tree viewer"',
+              },
+            })
+          : css({
+              gridTemplateRows: 'auto minmax(0, 1fr)',
+              gridTemplateAreas: {
+                base: '"header" "viewer"',
+                md: '"header header" "tree viewer"',
+              },
+            }),
+      )}
     >
       {children}
     </div>

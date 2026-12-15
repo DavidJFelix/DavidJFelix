@@ -31,6 +31,12 @@ expands them. _Avoid_: hidden lines, gap
 **Split view** / **Unified view**: The two layouts of a file diff: old and new side by side, or one
 column with the deleted lines above the added lines. _Avoid_: side-by-side, inline view
 
+**Full diff**: The view of a diff as file diffs, line by line. The "Full Diff" tab shows it.
+_Avoid_: raw diff, code view
+
+**Semantic diff**: The view of what a diff changes about the code: its exported symbols, its renames
+and moves, and then the rest. The "Semantic Diff" tab shows it. _Avoid_: summary, smart diff
+
 **File tree**: The sidebar list of the files in a diff, each with its Git status letter. _Avoid_:
 file list, file browser
 

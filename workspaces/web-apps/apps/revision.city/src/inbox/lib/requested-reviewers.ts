@@ -39,8 +39,9 @@ const REQUESTED_REVIEWERS_FRAGMENT = `fragment RequestedReviewers on PullRequest
   }
 }`
 
-// The pending review requests of each pull request, by its `createPullRequestKey`. A pull request
-// that GitHub gave no answer for has no entry. If a request fails as a whole, the promise rejects.
+// The first 20 pending review requests of each pull request, by its `createPullRequestKey`. A pull
+// request that GitHub gave no answer for has no entry. If a request fails as a whole, the promise
+// rejects.
 export async function listRequestedReviewers({
   fetcher,
   token,

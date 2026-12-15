@@ -24,6 +24,16 @@ test('the sidebar starts on the files tab with the diff stats open and no filter
   })
 })
 
+test('a new load of the diff starts the sidebar again with the symbol reads off', () => {
+  const store = createFilteredStore(['deleted'])
+  store.trigger.tabOpened({tab: 'symbols'})
+  store.trigger.statusPanelToggled({panel: 'systemMonitor'})
+
+  store.trigger.diffLoadStarted()
+
+  expect(store.getSnapshot().context).toEqual(createSidebarStore().getSnapshot().context)
+})
+
 test('opening the comments tab does not start the symbol reads', () => {
   const store = createSidebarStore()
 

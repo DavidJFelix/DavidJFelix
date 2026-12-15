@@ -76,7 +76,7 @@ Skip, without a finding:
 | Comment instead of type   | The comment lists valid values, states an invariant, or draws a conclusion ("when x is null, y") that a union, branded type, named field, or guard could state.                            | medium   |
 | Control-flow narration    | The comment describes what a loop, branch, early return, or fall-through does.                                                                                                             | medium   |
 | Glossary drift            | Documentation prose uses a term the relevant `CONTEXT.md` lists under _Avoid_, or introduces a second name for a concept the glossary already names.                                       | medium   |
-| Verbose comment           | The comment restates the code beneath it, repeats itself, or runs past two sentences without adding a decision, an external fact, or a warning; commented-out code; anonymous `TODO`.      | medium   |
+| Verbose comment           | The comment restates the code beneath it, describes in prose the behavior or cases the code handles, repeats itself, or runs past one sentence without adding a decision, an external fact, or a warning; commented-out code; anonymous `TODO`. | medium   |
 | Hard-to-read wording      | A sentence over 25 words (20 for an instruction), passive voice that hides the actor, a noun cluster over three words, an idiom, or an unapproved word from the reference list.            | low      |
 | Thin doc comment          | A doc comment on a public symbol repeats the signature ("Returns the result", a parameter list restating the types) and omits units, invariants, errors, or side effects the code has.     | low      |
 

@@ -46,10 +46,12 @@ The non-negotiable rules, one line each. Follow the link before working in that 
 - **Interface style**: UI work follows the vendored `better-*` skills (one owner per domain);
   `/better-interface` for holistic reviews; the vendored copies are read-only --
   [interface-style.md](docs/contributing/interface-style.md)
-- **Comments**: the last resort after renaming, typing, and restructuring; Simplified Technical
-  English wording and glossary terms; doc-format comments only on the exported surface of shared and
-  published packages; before each push that adds or edits a comment or prose, run the
-  `comment-review` skill over your diff -- [comment-style.md](docs/contributing/comment-style.md)
+- **Comments**: short, one line by default; behavior lives in names, types, and tests, never in
+  prose that can drift from the code; the last resort after renaming, typing, and restructuring;
+  Simplified Technical English wording and glossary terms; doc-format comments only on the exported
+  surface of shared and published packages; before each push that adds or edits a comment or prose,
+  run the `comment-review` skill over your diff --
+  [comment-style.md](docs/contributing/comment-style.md)
 - **Emojis**: only where one carries information -- a status icon, or feedback that tells the reader
   a result (the pass and fail marks in the preview comment); never as flavor on a heading, a title,
   a commit message, or a sentence

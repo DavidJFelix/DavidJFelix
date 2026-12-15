@@ -18,9 +18,15 @@ export default defineConfig({
     previewUrls: true,
     // The assets are the client build, with the prerendered SPA shell as
     // index.html. A path with no asset, such as an SPA deep link, gets
-    // index.html. /diag and /bugs are worker routes, so they never reach the
-    // assets.
-    assets: {notFoundHandling: 'single-page-application'},
+    // index.html.
+    assets: {
+      notFoundHandling: 'single-page-application',
+      // These are the worker routes in src/routes/{bugs,diag,og}. Without this
+      // list, Cloudflare answers a browser navigation (Sec-Fetch-Mode:
+      // navigate) to them with the shell, and only fetches get to the worker.
+      // With a list, the assets answer every other path, also for a fetch.
+      runWorkerFirst: ['/bugs', '/diag/*', '/og/default.png'],
+    },
     // Logs and traces go to Grafana Cloud through the observability
     // destinations that the account sets in the dashboard.
     observability: {

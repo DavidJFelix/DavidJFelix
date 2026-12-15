@@ -25,6 +25,9 @@ export interface ToolCall {
 
 export interface ToolResult {
   content: string
+  // OpenCode gets the content as the tool result. Then the request ends with no
+  // more model calls, and its answer is `done` with the reason `ENDED_BY_CALLER`.
+  endTurn?: true
 }
 
 export interface ReviewAgentRequest {
@@ -37,14 +40,16 @@ export interface ReviewAgentRequest {
   // A request without tools needs no callback and no step limit.
   tools?: readonly ToolDefinition[]
   // A function stub of Workers RPC. Put the error of a failed tool in
-  // `content`: a rejection ends the turn.
+  // `content`: a rejection ends the turn as a failure.
   runTool?: (call: ToolCall) => Promise<ToolResult>
   // The most model calls in one request.
   maxSteps?: number
 }
 
 // A request while its caller waits for the answer.
-export type LiveRequest = Omit<ReviewAgentRequest, 'prompt' | 'model'>
+export type LiveRequest = Omit<ReviewAgentRequest, 'prompt' | 'model'> & {
+  isTurnEnded?: true
+}
 
 interface ToolSet {
   tools: readonly ToolDefinition[]
@@ -52,6 +57,8 @@ interface ToolSet {
 }
 
 export const REVIEW_AGENT_ID = 'review'
+
+export const ENDED_BY_CALLER = 'ended by the caller'
 
 // Throws when the harness cannot run the request.
 export function toLiveRequest({system, tools, runTool, maxSteps}: ReviewAgentRequest): LiveRequest {
@@ -73,7 +80,7 @@ export interface CallerTool {
   // Without this, OpenCode lets the model call the tool only from JavaScript
   // in its `execute` tool.
   options: {codemode: false}
-  execute: (input: unknown, context: {sessionID: string}) => Promise<ToolResult>
+  execute: (input: unknown, context: {sessionID: string}) => Promise<{content: string}>
 }
 
 interface ToolEditor {
@@ -110,7 +117,8 @@ export interface CallerToolsPlugin {
 export interface CallerToolsPluginParams {
   toolSetKey: string
   // The live requests by session id. The plugin removes the request of a
-  // session whose callback fails.
+  // session whose callback fails, and marks the request whose callback ends
+  // the turn.
   requests: Map<string, LiveRequest>
 }
 
@@ -125,12 +133,18 @@ export function callerToolsPlugin({
     input: parameters,
     options: {codemode: false},
     execute: async (input, {sessionID}) => {
-      const runTool = requests.get(sessionID)?.runTool
-      if (runTool === undefined) {
+      const request = requests.get(sessionID)
+      if (request?.runTool === undefined) {
         throw new Error(`The caller of session ${sessionID} is gone.`)
       }
       try {
-        return await runTool({name, arguments: JSON.stringify(input)})
+        const {content, endTurn} = await request.runTool({name, arguments: JSON.stringify(input)})
+        // A tool call at the same time can fail and remove the request.
+        const live = requests.get(sessionID)
+        if (endTurn === true && live !== undefined) {
+          requests.set(sessionID, {...live, isTurnEnded: true})
+        }
+        return {content}
       } catch (error) {
         requests.delete(sessionID)
         throw error
@@ -162,6 +176,9 @@ export function callerToolsPlugin({
         const request = requests.get(event.sessionID)
         if (request === undefined) {
           throw new Error(`The caller of session ${event.sessionID} is gone.`)
+        }
+        if (request.isTurnEnded === true) {
+          throw new Error(`The caller ended the turn of session ${event.sessionID}.`)
         }
         if (continuesCutReply(event.messages)) {
           throw new Error(CUT_REPLY_REASON)

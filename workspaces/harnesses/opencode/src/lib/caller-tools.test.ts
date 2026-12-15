@@ -37,8 +37,8 @@ const liveRequest = (overrides: Partial<LiveRequest> = {}): LiveRequest => ({
 })
 
 // Runs the plugin setup on a fake OpenCode that has two tools of its own.
-async function setUpPlugin(request: LiveRequest) {
-  const requests = new Map([[SESSION, request]])
+async function setUpPlugin(request: LiveRequest, requests = new Map<string, LiveRequest>()) {
+  requests.set(SESSION, request)
   const tools = new Map<string, CallerTool | 'built-in'>([
     ['read', 'built-in'],
     ['shell', 'built-in'],
@@ -151,6 +151,34 @@ test('a failed callback removes the live request of its session', async () => {
   expect(requests.has(SESSION)).toBe(false)
 })
 
+test('a tool result can end the turn, and OpenCode gets only its content', async () => {
+  const {callerTool, requests} = await setUpPlugin(
+    liveRequest({runTool: async () => ({content: 'The answer is in.', endTurn: true})}),
+  )
+
+  const result = await callerTool('list_directory').execute({path: ''}, {sessionID: SESSION})
+
+  expect(result).toEqual({content: 'The answer is in.'})
+  expect(requests.get(SESSION)?.isTurnEnded).toBe(true)
+})
+
+test('the end of a turn does not bring back a request that a failed tool call removed', async () => {
+  const requests = new Map<string, LiveRequest>()
+  const {callerTool} = await setUpPlugin(
+    liveRequest({
+      runTool: async () => {
+        requests.delete(SESSION)
+        return {content: 'The answer is in.', endTurn: true}
+      },
+    }),
+    requests,
+  )
+
+  await callerTool('list_directory').execute({path: ''}, {sessionID: SESSION})
+
+  expect(requests.has(SESSION)).toBe(false)
+})
+
 test('a tool call of a session without a live request fails', async () => {
   const {callerTool} = await setUpPlugin(liveRequest())
 
@@ -179,6 +207,12 @@ test('a session without a live request stops before the model call', async () =>
   expect(() => runHooks(contextEvent({sessionID: 'ses_gone'}))).toThrow(
     'The caller of session ses_gone is gone.',
   )
+})
+
+test('a request whose turn ended stops before the next model call', async () => {
+  const {runHooks} = await setUpPlugin(liveRequest({isTurnEnded: true}))
+
+  expect(() => runHooks(contextEvent())).toThrow(`The caller ended the turn of session ${SESSION}.`)
 })
 
 test('each model call gets the caps of the tool loop', async () => {

@@ -26,3 +26,6 @@ local-only secrets in the `development` mode only, and reads them from `.dev.var
 in a preview of a `--mode development` build. `SESSION_SECRET` is now a declared secret of both
 monicandavid.com workers, so a deploy fails when it is not set. Renovate now puts `cf` in the
 Cloudflare group, and puts the adapter majors in that group too.
+
+ravrun now runs the worker first for `/diag`, `/bugs`, and `/og/*`, so a browser navigation to them
+no longer gets the SPA shell.

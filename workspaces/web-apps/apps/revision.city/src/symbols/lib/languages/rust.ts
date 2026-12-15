@@ -96,7 +96,7 @@ function hasMacroExport({node, source}: ResolveSymbolNameParams): boolean {
 // Code in another file can name an item with `pub`, but not an item in a
 // function body. An impl block has no visibility of its own: it is exported
 // unless the file declares its type or its trait without `pub`. The items of a
-// trait or of a trait impl are as visible as the trait.
+// trait or of a trait impl have no `pub`, so they follow the trait or the impl.
 function createExportRule(file: ResolveSymbolNameParams): ExportRule {
   const typeVisibility = collectTypeVisibility(file)
   return ({node, source, enclosingKind}) => {

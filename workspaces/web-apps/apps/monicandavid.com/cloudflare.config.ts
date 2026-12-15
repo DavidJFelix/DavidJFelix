@@ -52,9 +52,9 @@ export default defineConfig(({mode}) => {
       ...shared,
       name: 'monicandavid-com',
       domains: ['monicandavid.com', 'www.monicandavid.com'],
-      // If this is unset, a deploy of a worker with custom domains turns
-      // preview URLs off. Preview URLs do not change production routing.
-      previewUrls: true,
+      // PR previews upload to the dev worker, so the production worker serves
+      // only its custom domains and has no workers.dev preview URLs.
+      previewUrls: false,
       env: {
         ...sharedEnv,
         // The D1 database behind src/lib/server/db/schema.ts. drizzle-kit

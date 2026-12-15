@@ -27,7 +27,7 @@ description = "Build with Vite (SvelteKit cloudflare adapter)"
 run = "bun run build"
 
 [tasks.smoke]
-description = "Smoke-test a local production boot (wrangler dev on the built worker)"
+description = "Smoke-test a local production boot (vite preview on the built worker)"
 depends = ["build"]
 run = "bun run smoke"
 

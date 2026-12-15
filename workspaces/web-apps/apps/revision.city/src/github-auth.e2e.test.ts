@@ -11,11 +11,12 @@ import {isPreviewHost} from './diffs/lib/preview-auth'
 // They need the worker booted with GitHub App credentials; without
 // GITHUB_APP_CLIENT_ID / GITHUB_APP_CLIENT_SECRET the auth routes answer 503
 // and the tests skip. Locally that means an apps/revision.city/.dev.vars with
-// both values set (placeholders work -- nothing here exchanges a code); the
-// deployed preview inherits the worker's real secrets.
+// both values set (placeholders work -- nothing here exchanges a code) and a
+// build in the `development` mode, which declares them; the deployed preview
+// inherits the worker's real secrets.
 
 // The dev worker that previews ask to run sign-in, as PREVIEW_AUTH_PROXY_URL in
-// wrangler.toml sets it.
+// cloudflare.config.ts sets it.
 const DEV_WORKER_URL = 'https://revision-city-dev.nullserve.workers.dev'
 
 const SETUP_CALLBACK_PATH =

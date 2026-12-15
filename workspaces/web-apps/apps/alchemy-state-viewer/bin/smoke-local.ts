@@ -4,13 +4,12 @@
 // HTML document, and any hashed client asset it references itself serves.
 //
 // alchemy-state-viewer is a SvelteKit SSR app on Cloudflare Workers; the
-// cloudflare adapter emits `.svelte-kit/cloudflare/worker/index.js`, and the
-// build points wrangler at the adapter's output config through
-// .wrangler/deploy/config.json. So the boot is `wrangler dev` on the built
-// worker (workerd) -- `vite preview` cannot serve it. With no ALCHEMY_STATE_*
-// secrets configured the app renders its setup page, so the gate stays
-// deterministic and secret-free. Assumes `vite build` has run (the `smoke` task
-// depends on `build`); parameterized via SMOKE_ROUTES / SMOKE_PORT.
+// cloudflare adapter writes the built worker to .cloudflare/output, and `vite
+// preview` serves it in workerd. Locally the Secrets Store binding holds no
+// token, so the app renders its setup page and never reaches the real store:
+// the gate stays deterministic and secret-free. Assumes `vite build` has run
+// (the `smoke` task depends on `build`); parameterized via SMOKE_ROUTES /
+// SMOKE_PORT.
 
 import {existsSync} from 'node:fs'
 
@@ -19,36 +18,17 @@ const BASE_URL = `http://127.0.0.1:${PORT}`
 const ROUTES = (process.env.SMOKE_ROUTES ?? '/').split(',')
 const READY_TIMEOUT_MS = 60_000
 
-if (!existsSync('.svelte-kit/cloudflare/worker/index.js')) {
-  console.error(
-    '::error::.svelte-kit/cloudflare/worker/index.js is missing -- run `mise run build` first',
-  )
+if (!existsSync('.cloudflare/output/v1/config.json')) {
+  console.error('::error::.cloudflare/output is missing -- run `mise run build` first')
   process.exit(1)
 }
 
-// Spawn the wrangler binary directly (not through `bun run`): killing the bun
+// Spawn the vite binary directly (not through `bun run`): killing the bun
 // wrapper does not cascade to the server, so it would outlive teardown and hold
-// the port. `--inspector-port 0` avoids clashing with anything else on 9229.
-// Blank the committed ALCHEMY_STATE_URL var so the gate exercises the
-// deterministic unconfigured boot instead of reaching for the real store.
+// the port.
 const server = Bun.spawn(
-  [
-    'node_modules/.bin/wrangler',
-    'dev',
-    '--ip',
-    '127.0.0.1',
-    '--port',
-    String(PORT),
-    '--inspector-port',
-    '0',
-    '--var',
-    'ALCHEMY_STATE_URL:',
-  ],
-  {
-    env: {...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false'},
-    stdout: 'ignore',
-    stderr: 'ignore',
-  },
+  ['node_modules/.bin/vite', 'preview', '--host', '127.0.0.1', '--port', String(PORT)],
+  {env: {...process.env, CI: 'true'}, stdout: 'ignore', stderr: 'ignore'},
 )
 
 async function check(route: string): Promise<string | null> {
@@ -106,7 +86,7 @@ try {
     }
   } else {
     console.error(
-      `::error::wrangler dev did not become ready on ${BASE_URL} within ${READY_TIMEOUT_MS}ms`,
+      `::error::vite preview did not become ready on ${BASE_URL} within ${READY_TIMEOUT_MS}ms`,
     )
     exitCode = 1
   }

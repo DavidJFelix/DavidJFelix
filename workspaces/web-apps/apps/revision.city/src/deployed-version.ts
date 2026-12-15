@@ -1,5 +1,5 @@
 // The id of the Worker version serving this request, from the version
-// metadata binding wrangler.toml declares, for the share card routes'
+// metadata binding cloudflare.config.ts declares, for the share card routes'
 // `version`. Undefined where the binding is absent or empty.
 export async function readDeployedVersion(): Promise<string | undefined> {
   // Dynamic import: `cloudflare:workers` only resolves in the workerd SSR

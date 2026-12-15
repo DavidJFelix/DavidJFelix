@@ -3,7 +3,7 @@ import {sentryVitePlugin} from '@sentry/vite-plugin'
 import {devtools} from '@tanstack/devtools-vite'
 import {tanstackStart} from '@tanstack/react-start/plugin/vite'
 import viteReact from '@vitejs/plugin-react'
-import {defineConfig, perEnvironmentPlugin} from 'vite'
+import {defineConfig, perEnvironmentPlugin, type UserConfig} from 'vite'
 
 // Server-only modules. The client build fails when one of these modules is in
 // a client chunk after tree shaking. This list replaces the plugin default, so
@@ -36,18 +36,20 @@ const sentrySourceMaps = perEnvironmentPlugin(
       project: SENTRY_PROJECT,
       authToken: SENTRY_AUTH_TOKEN,
       telemetry: false,
-      sourcemaps: {filesToDeleteAfterUpload: ['./dist/client/**/*.map']},
+      sourcemaps: {
+        filesToDeleteAfterUpload: ['./.cloudflare/output/v1/workers/default/assets/**/*.map'],
+      },
     }),
 )
 
 // The cloudflare() plugin runs the SSR environment in workerd and must come
 // before tanstackStart() so the server build targets Workers.
-const config = defineConfig({
+const config = defineConfig(({mode}): UserConfig => ({
   resolve: {tsconfigPaths: true},
-  // CLOUDFLARE_ENV names the wrangler environment of this build ('dev' for the
-  // dev worker, unset for production). Sentry tags each event with it.
+  // The `dev` mode builds the dev worker (cloudflare.config.ts); every other
+  // mode builds production. Sentry tags each event with it.
   define: {
-    'import.meta.env.VITE_PUBLIC_DEPLOY_ENV': JSON.stringify(process.env.CLOUDFLARE_ENV ?? ''),
+    'import.meta.env.VITE_PUBLIC_DEPLOY_ENV': JSON.stringify(mode === 'dev' ? 'dev' : ''),
   },
   environments: uploadsSourceMaps ? {client: {build: {sourcemap: 'hidden'}}} : {},
   plugins: [
@@ -57,6 +59,6 @@ const config = defineConfig({
     viteReact(),
     sentrySourceMaps,
   ],
-})
+}))
 
 export default config

@@ -9,7 +9,7 @@ import {negotiateMarkdown} from './lib/markdown-for-agents'
 // `Accept: text/markdown`.
 //
 // Negotiation reads a request header, so it has to run in the worker; that is
-// why wrangler.toml sets `run_worker_first` for page paths instead of letting
+// why cloudflare.config.ts sets `runWorkerFirst` for page paths instead of letting
 // the platform serve prerendered assets directly.
 
 type ServerFetchArgs = Parameters<(typeof server)['fetch']>

@@ -18,21 +18,22 @@ strings.
 
 ## Configuration
 
-All runtime configuration is committed in `wrangler.toml` -- there are no manual post-deploy steps:
+All runtime configuration is committed in `cloudflare.config.ts` -- there are no manual post-deploy
+steps:
 
-- `ALCHEMY_STATE_URL` -- a plain `[vars]` entry (not a secret: the URL is derivable from the
-  account's workers.dev subdomain; the store is protected by its bearer token, not obscurity).
-- `ALCHEMY_STATE_TOKEN_SECRET` -- a `secrets_store_secrets` binding to the `AlchemyStateStoreToken`
-  secret the alchemy bootstrap already keeps in the account Secrets Store. The token value is never
-  copied into this worker's own secrets, and rotation is picked up automatically. Deploying with
-  this binding requires the API token to hold Account Secrets Store Edit.
+- `ALCHEMY_STATE_URL` -- a plain text binding (not a secret: the URL is derivable from the account's
+  workers.dev subdomain; the store is protected by its bearer token, not obscurity).
+- `ALCHEMY_STATE_TOKEN_SECRET` -- a Secrets Store binding to the `AlchemyStateStoreToken` secret the
+  alchemy bootstrap already keeps in the account Secrets Store. The token value is never copied into
+  this worker's own secrets, and rotation is picked up automatically. Deploying with this binding
+  requires the API token to hold Account Secrets Store Edit.
 - `ALCHEMY_STATE_STORE` -- a service binding to the `alchemy-state-store` worker. Same-zone
   worker-to-worker global fetch is blocked by Cloudflare (error 1042, surfaced as HTTP 404), so
   deployed requests ride the binding and stay inside Cloudflare.
 
 Local dev reads `.dev.vars` (see `.dev.vars.example`): an `ALCHEMY_STATE_TOKEN` string override,
-since the real binding is not available locally. The smoke gate blanks `ALCHEMY_STATE_URL`
-(`wrangler dev --var`) so it exercises the deterministic unconfigured boot, which renders setup
+since the real binding is not available locally. The smoke gate boots the production build, which
+has no local token, so it exercises the deterministic unconfigured boot, which renders setup
 instructions instead of erroring.
 
 ## Access control
@@ -54,5 +55,5 @@ in alchemy itself.
 bun install
 bun run dev        # vite dev server on :3007
 mise run check      # typecheck, lint, format, test, build
-mise run smoke      # boots the built worker in wrangler dev and probes it
+mise run smoke      # boots the built worker in vite preview and probes it
 ```

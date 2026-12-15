@@ -2,7 +2,7 @@ import {createServerFn} from '@tanstack/react-start'
 
 import {createLoopsContact} from '@/lib/loops.ts'
 
-// Dark until the LOOPS_API_KEY secret is set (`wrangler secret put
+// Dark until the LOOPS_API_KEY secret is set (`cf workers secrets update
 // LOOPS_API_KEY`, or `.dev.vars` locally): submissions resolve false and the
 // form shows its error state rather than pretending to subscribe anyone.
 export const subscribeToNewsletter = createServerFn({method: 'POST'})

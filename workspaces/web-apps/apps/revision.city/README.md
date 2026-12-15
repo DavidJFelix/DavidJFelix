@@ -10,8 +10,10 @@ The plans: [revision.city](../../../../docs/projects/revision-city/plan.md) and
 2. Copy `.dev.vars.example` to `.dev.vars` and fill in the values that you need. Each name is
    optional: without the two `GITHUB_APP_CLIENT_*` names the sign-in routes answer 503, and without
    `GITHUB_WEBHOOK_SECRET` the webhook answers 503. Placeholders for the two sign-in names are
-   enough for the sign-in e2e tests.
-3. Make the local D1 database: `bun x wrangler d1 migrations apply revision-city --local`. Run it
+   enough for the sign-in e2e tests. `vite dev` reads the file; a local `vite preview` reads it only
+   for a `bun run build --mode development` build, because only that mode declares the secrets.
+3. Make the local D1 database:
+   `bun x cf d1 migrations apply e62e3ce1-5045-4b3f-a557-b05a13b0095f --local --dir drizzle`. Run it
    again after a pull request adds a migration in `drizzle/`.
 
 ## Run and test
@@ -32,7 +34,7 @@ The plans: [revision.city](../../../../docs/projects/revision-city/plan.md) and
 
 The build inlines these optional names; each integration stays off without its value:
 `VITE_PUBLIC_SENTRY_DSN`, `VITE_PUBLIC_POSTHOG_KEY`, `VITE_PUBLIC_SITE_URL` (preview builds) and
-`VITE_PUBLIC_DEPLOY_ENV` (from `CLOUDFLARE_ENV`). See `src/env.d.ts`.
+`VITE_PUBLIC_DEPLOY_ENV` (`dev` when the build runs with `--mode dev`). See `src/env.d.ts`.
 
 ## The review webhook
 
@@ -49,5 +51,5 @@ The review path on main is the webhook, then a Cloudflare Workflow (`src/reviews
 each saved chunk review. A harness reviewer in a separate Worker will replace it; see the
 [reviews plan](../../../../docs/projects/revision-city-reviews/plan.md).
 
-Production sets the same secrets with `wrangler secret put`. The dev worker (`[env.dev]` in
-`wrangler.toml`) has its own GitHub App and no reviews.
+Production sets the same secrets with `cf workers secrets update`. The dev worker (the `dev` mode in
+`cloudflare.config.ts`) has its own GitHub App and no reviews.

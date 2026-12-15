@@ -3,6 +3,13 @@
   "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
   "extends": "//",
   "files": {
-    "includes": ["**", "!.svelte-kit", "!.wrangler", "!coverage", "!node_modules", "!styled-system"]
+    "includes": [
+      "**",
+      "!.svelte-kit",
+      "!.cloudflare",
+      "!coverage",
+      "!node_modules",
+      "!styled-system"
+    ]
   }
 }

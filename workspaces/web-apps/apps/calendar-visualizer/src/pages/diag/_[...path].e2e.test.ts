@@ -2,7 +2,7 @@ import {expect, test} from '@playwright/test'
 
 // The /diag reverse proxy can only reach PostHog from a real Cloudflare deploy,
 // so these run against the per-PR preview (PREVIEW_URL set) -- not the local
-// `wrangler dev` boot, whose workerd can't egress to PostHog. They exercise the
+// `astro preview` boot, whose workerd can't egress to PostHog. They exercise the
 // backend per the repo's runtime-gate rule, and need no PostHog key (the proxy is
 // key-agnostic; the key only gates the client snippet).
 const previewOnly =

@@ -18,8 +18,8 @@ yarn-error.log*
 # macOS-specific files
 .DS_Store
 
-# wrangler
-.wrangler/
+# Cloudflare build output, generated types, and local state
+.cloudflare/
 .dev.vars
 
 # playwright

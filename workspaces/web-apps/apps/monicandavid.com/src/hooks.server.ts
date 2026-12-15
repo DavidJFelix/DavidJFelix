@@ -22,8 +22,8 @@ async function requireSession(event: RequestEvent): Promise<App.Session> {
   if (token === undefined) {
     error(401, 'Sign in to continue')
   }
-  // The secret is a wrangler secret (`wrangler secret put SESSION_SECRET`;
-  // `.dev.vars` or `--var` locally). Without it no token can be trusted, and
+  // The secret is a worker secret (`cf workers secrets update SESSION_SECRET`;
+  // `.dev.vars` or the environment locally). Without it no token can be trusted, and
   // that is a deployment fault worth surfacing as one rather than as 401s.
   const secret = env.SESSION_SECRET
   if (!secret) {

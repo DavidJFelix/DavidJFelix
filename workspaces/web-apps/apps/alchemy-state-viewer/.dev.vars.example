@@ -1,12 +1,12 @@
 # Copy to .dev.vars (gitignored) for local dev.
 
 # Optional override for the state store URL; the committed default lives in
-# wrangler.toml [vars].
+# cloudflare.config.ts.
 # ALCHEMY_STATE_URL=https://alchemy-state-store.<your-subdomain>.workers.dev
 
 # Local-dev override for the bearer token. The DEPLOYED worker does not use
 # this variable: it reads the token through the `ALCHEMY_STATE_TOKEN_SECRET`
-# Secrets Store binding in wrangler.toml (secret `AlchemyStateStoreToken`,
+# Secrets Store binding in cloudflare.config.ts (secret `AlchemyStateStoreToken`,
 # the one the alchemy bootstrap already maintains), so the value is never
 # copied around. For local dev, paste the `authToken` from
 # ~/.alchemy/credentials/<profile>/cloudflare-state-store.

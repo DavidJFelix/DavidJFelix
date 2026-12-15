@@ -8,7 +8,7 @@ import {CHAT_MODEL, chatEnvSchema, chatRequestSchema, SYSTEM_PROMPT} from '@/lib
 // the conversation so far as an AG-UI run and reads the reply back as
 // Server-Sent Events. Runs in the worker, so the OpenRouter key never reaches
 // the browser. 400 for a body outside the contract in src/lib/chat.ts; 503
-// until the OPENROUTER_API_KEY secret is set (`wrangler secret put
+// until the OPENROUTER_API_KEY secret is set (`cf workers secrets update
 // OPENROUTER_API_KEY`; `.dev.vars` locally).
 
 // OpenRouter's app attribution headers (shown on its activity page).

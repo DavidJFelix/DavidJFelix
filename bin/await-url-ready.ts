@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
-// Readiness gate for freshly deployed *.workers.dev preview URLs. `wrangler
-// deploy` returns once the Cloudflare API accepts the script, but a NEW
+// Readiness gate for freshly deployed *.workers.dev preview URLs. A deploy or
+// version upload returns once the Cloudflare API accepts the script, but a NEW
 // hostname (a fresh `<worker>-pr-<N>` Worker, or a version preview alias on
 // the PR's first upload) starts serving at the edge eventually -- and not
 // monotonically: an early 200 can be followed by 404s from paths that have

@@ -91,8 +91,8 @@
       "groupName": "bun runtime"
     },
     {
-      "description": "wrangler, @cloudflare/vite-plugin, and @cloudflare/workers-types all track the workers runtime (the plugin pins miniflare/workerd to a specific wrangler release; workers-types is generated from that runtime), so group every update type into a single PR that moves the cloudflare toolchain across all apps together",
-      "matchPackageNames": ["wrangler", "@cloudflare/**"],
+      "description": "wrangler, cf, @cloudflare/vite-plugin, and @cloudflare/workers-types all track the workers runtime (the plugin and cf pin miniflare/workerd to a specific release; workers-types is generated from that runtime), so group every update type into a single PR that moves the cloudflare toolchain across all apps together",
+      "matchPackageNames": ["wrangler", "cf", "@cloudflare/**"],
       "groupName": "cloudflare workers packages",
       "prBodyNotes": [
         "This update brings a newer workerd. To move every Worker to a newer compatibility date, use a separate PR: see \"Workers compatibility date\" in docs/contributing/tooling-standard.md."
@@ -127,6 +127,12 @@
       "description": "svelte, svelte-check, and the @sveltejs kit and adapter packages track svelte releases, so group every update type into a single PR; @sveltejs/vite-plugin-* stays in the vite group because its majors track vite",
       "matchPackageNames": ["svelte", "svelte-check", "@sveltejs/**", "!@sveltejs/vite-plugin-*"],
       "groupName": "svelte packages"
+    },
+    {
+      "description": "each major of the astro and sveltekit Cloudflare adapters depends on one @cloudflare/vite-plugin major and reads the same cloudflare.config.ts, so it cannot land alone. Move their major updates into the cloudflare workers group (the vite-plugin 2 majors came as three PRs that had to land as one). Keep this rule below the astro and svelte rules so its groupName wins",
+      "matchUpdateTypes": ["major"],
+      "matchPackageNames": ["@astrojs/cloudflare", "@sveltejs/adapter-cloudflare"],
+      "groupName": "cloudflare workers packages"
     },
     {
       "description": "vue, vue-tsc, nuxt, and the @nuxtjs modules move as one framework stack (nuxt pins its vue version and vue-tsc majors track the vue language tooling), so group every update type into a single PR",

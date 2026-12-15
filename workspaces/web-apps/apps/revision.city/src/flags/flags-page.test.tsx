@@ -83,9 +83,6 @@ test('FlagsPage says so when this browser refuses to save a flag', async () => {
   vi.stubGlobal('cookieStore', {
     get: vi.fn<() => Promise<null>>(() => Promise.reject(new Error('Cookies are blocked'))),
   })
-  onTestFinished(() => {
-    vi.unstubAllGlobals()
-  })
   const view = renderPage(<FlagsPage />)
   await act(() => new Promise((resolve) => requestAnimationFrame(resolve)))
 

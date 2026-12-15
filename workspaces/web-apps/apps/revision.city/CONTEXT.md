@@ -68,8 +68,8 @@ symbol has the same name under a different parent symbol. _Avoid_: relocated
 
 **Declaration**: The text of a symbol from its start to its body, such as the decorators, name,
 parameters and return type of a function. A symbol change holds the declaration in each revision
-that has the symbol. A symbol without a body has no declaration. _Avoid_: signature, which the
-symbol code uses for the hashes of a symbol
+that has the symbol, except when the symbol has no body or the text is over 500 characters. _Avoid_:
+signature, which the symbol code uses for the hashes of a symbol
 
 ### Flags
 

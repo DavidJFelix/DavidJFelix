@@ -1,12 +1,5 @@
 import {claimPageReload} from './claim-page-reload'
 
-// A lazy chunk does not load in two cases that a reload repairs:
-// - A page that was open during a deploy asks for a chunk of the old deploy, and the server no
-//   longer has it.
-// - A deploy takes some seconds to get to all Cloudflare locations. In that time, a page from the
-//   new deploy can ask for a new chunk at a location that still runs the old deploy (version skew).
-// Vite sends `vite:preloadError` on `window` when a lazy chunk does not load.
-
 type ChunkFetch = (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>
 
 const CHECK_TIMEOUT_MS = 5000
@@ -21,10 +14,7 @@ export interface FindChunkToReloadParams {
   fetch?: ChunkFetch
 }
 
-// Returns the URL of the chunk if the server answers for it with a success or a 404. A success comes
-// after the skew stops. It also comes when a chunk that the named chunk imports was missing, because
-// the browser names only the first chunk of the import. A network error or any other status gives
-// undefined, because a reload does not repair those.
+// Returns the chunk URL when a reload can repair the failed load.
 export async function findChunkToReload({
   error,
   pageUrl,
@@ -44,7 +34,9 @@ export async function findChunkToReload({
       signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
     })
     await response.body?.cancel()
-    return response.ok || response.status === 404 ? chunkUrl.href : undefined
+    const pageIsFromOldDeploy = response.status === 404
+    const loadHitVersionSkew = response.ok
+    return pageIsFromOldDeploy || loadHitVersionSkew ? chunkUrl.href : undefined
   } catch {
     return undefined
   }

@@ -38,9 +38,7 @@ test.each([
   expect(fetchImpl).toHaveBeenCalledWith(missing, expect.objectContaining({cache: 'no-store'}))
 })
 
-// The browser names the first chunk of the import, also when a chunk that it imports is missing. A
-// chunk that was missing during version skew is there some seconds later.
-test('a chunk that answers 200 gets a reload', async () => {
+test('a chunk that answers 200 after version skew gets a reload', async () => {
   const chunkUrl = await findChunkToReload({
     error: new Error(`Failed to fetch dynamically imported module: ${CHUNK_URL}`),
     pageUrl: PAGE_URL,

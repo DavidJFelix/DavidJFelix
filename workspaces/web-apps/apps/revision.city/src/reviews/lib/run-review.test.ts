@@ -1547,6 +1547,7 @@ test('runReview with the shadow reviews again through the agent after the run an
     'post findings',
     'complete check run',
     'store run finish',
+    'sync check run with threads',
     'update summary comment',
     'log failure run',
     'shadow review 1 of 1',

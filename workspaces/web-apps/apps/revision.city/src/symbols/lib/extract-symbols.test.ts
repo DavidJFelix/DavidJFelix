@@ -428,7 +428,8 @@ interface ExportCase {
 
 const EXPORT_CASES: readonly ExportCase[] = [
   {
-    title: 'TypeScript declarations under export or in an export list, and protected members',
+    title:
+      'TypeScript declarations under export or in an export list, protected members, and calls',
     language: 'typescript',
     source: `export function shown() {}
 function hidden() {}
@@ -463,6 +464,7 @@ export {unlisted as other} from './other'
 export declare function load(): void
 declare function local(): void
 register('event')
+listed()
 `,
     expected: {
       'function shown': true,
@@ -493,6 +495,7 @@ register('event')
       'function load': true,
       'function local': false,
       "call register('event')": false,
+      'call listed': false,
     },
   },
   {

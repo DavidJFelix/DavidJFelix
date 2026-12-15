@@ -207,6 +207,9 @@ function createExportRule(file: ResolveSymbolNameParams): ExportRule {
     if (node.type.name === 'ExportDeclaration') {
       return true
     }
+    if (node.type.name === 'CallExpression') {
+      return false
+    }
     if (node.type.name === 'AssignmentExpression') {
       return COMMONJS_EXPORT.test(name)
     }

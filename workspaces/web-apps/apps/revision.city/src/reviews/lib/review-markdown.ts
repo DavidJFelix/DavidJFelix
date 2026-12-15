@@ -122,8 +122,8 @@ const FENCES = [
 
 const MIN_FENCE_LENGTH = 3
 
-// GitHub hides an HTML comment. In a code block that the text leaves open, the
-// first line of the comment is code and the fence closes the block.
+// GitHub hides an HTML comment. In an open code block, the first line of the
+// comment is code, and the fence of the same kind closes the block.
 function hiddenFenceClosers(text: string): string[] {
   return FENCES.flatMap(({character, runs}) => {
     const longest = longestRun(text, runs)
@@ -143,10 +143,12 @@ function proofSection({proof, repository, headSha}: ProofSectionParams): string 
     ...[repository.owner, repository.name, 'blob', headSha].map(encodePathSegment),
   ].join('/')
   const items = proof.quotes.map((quote) => proofItem({quote, headFilesUrl}))
+  const conclusion =
+    proof.conclusion === undefined ? undefined : neutralizeMarkdown(proof.conclusion.trim())
   return [
     '<details>\n<summary>Proof</summary>',
     ...(items.length === 0 ? [] : [items.join('\n')]),
-    ...(proof.conclusion === undefined ? [] : [neutralizeMarkdown(proof.conclusion.trim())]),
+    ...(conclusion === undefined ? [] : [conclusion, ...hiddenFenceClosers(conclusion)]),
     '</details>',
   ].join('\n\n')
 }

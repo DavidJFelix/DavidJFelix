@@ -342,6 +342,21 @@ test.each([
   },
 )
 
+test('formatFindingComment puts a hidden closing fence after a conclusion that leaves a code block open', () => {
+  const comment = formatComment({proof: {quotes: [], conclusion: '````ts\nopen'}})
+
+  expect(comment).toBe(
+    [
+      ...HEAD,
+      'The token reaches the log.',
+      PROOF_OPEN,
+      '````ts\nopen',
+      BACKTICK_CLOSER,
+      PROOF_CLOSE,
+    ].join('\n\n'),
+  )
+})
+
 const gfmParser = parser.configure(GFM)
 
 function blocksAround(markdown: string, text: string): string[] {
@@ -390,6 +405,16 @@ test('formatFindingComment keeps the proof section out of each code block that t
       const comment = formatComment({body, proof})
 
       expect(blocksAround(comment, PROOF_OPEN)).toEqual(['HTMLBlock'])
+    }),
+  )
+})
+
+test('formatFindingComment keeps the end of the proof section out of each code block that the conclusion opens', () => {
+  assert(
+    property(hostileMarkdown, (conclusion) => {
+      const comment = formatComment({proof: {quotes: proof.quotes, conclusion}})
+
+      expect(blocksAround(comment, PROOF_CLOSE)).toEqual(['HTMLBlock'])
     }),
   )
 })

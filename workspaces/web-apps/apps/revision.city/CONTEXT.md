@@ -72,6 +72,11 @@ symbol has the same name under a different parent symbol. _Avoid_: relocated
 
 **Symbol diff**: The list of symbol changes in one file diff. _Avoid_: entity diff
 
+**Declaration**: The text of a symbol from its start to its body, such as the decorators, name,
+parameters and return type of a function. A symbol change holds the declaration in each revision
+that has the symbol, except when the symbol has no body or the text is over 500 characters. _Avoid_:
+signature, which the symbol code uses for the hashes of a symbol
+
 ### Flags
 
 **Flag**: A switch in `src/flags/flags.ts` that turns an unfinished feature on or off. Each flag has

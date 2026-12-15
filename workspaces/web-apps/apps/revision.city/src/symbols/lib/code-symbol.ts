@@ -113,6 +113,10 @@ export interface CodeSymbol {
   // True when code in another file can name the symbol. Absent when the
   // language has no export rule yet.
   readonly isExported?: boolean
+  // The text of the symbol from its start to the start of its body, with each
+  // run of white space as one space and no space just inside a bracket. Absent
+  // when the symbol has no body, and when the text is over the length limit.
+  readonly declaration?: string
 }
 
 export interface SymbolChange {
@@ -133,6 +137,10 @@ export interface SymbolChange {
   // True when code in another file can name the symbol in the old or the new
   // revision. Absent when the language has no export rule yet.
   readonly isExported?: boolean
+  // The declaration of the symbol in the old revision and in the new one. Each
+  // is absent when the symbol is not in that revision or has no declaration.
+  readonly oldDeclaration?: string
+  readonly newDeclaration?: string
 }
 
 export interface SymbolDiffSummary {

@@ -1,6 +1,6 @@
 import {expect, test, vi} from 'vitest'
 
-import {findMissingChunk, installMissingChunkReload} from './missing-chunk-reload'
+import {findChunkToReload, installMissingChunkReload} from './missing-chunk-reload'
 
 type FetchLike = (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>
 
@@ -25,10 +25,10 @@ test.each([
     message: 'Unable to preload CSS for /assets/route-abc.css',
     missing: 'https://revision.city/assets/route-abc.css',
   },
-])('a chunk that answers 404 is missing, from the $name message', async ({message, missing}) => {
+])('a chunk that answers 404 gets a reload, from the $name message', async ({message, missing}) => {
   const fetchImpl = answer(404)
 
-  const chunkUrl = await findMissingChunk({
+  const chunkUrl = await findChunkToReload({
     error: new Error(message),
     pageUrl: PAGE_URL,
     fetch: fetchImpl,
@@ -38,8 +38,20 @@ test.each([
   expect(fetchImpl).toHaveBeenCalledWith(missing, expect.objectContaining({cache: 'no-store'}))
 })
 
+// The browser names the first chunk of the import, also when a chunk that it imports is missing. A
+// chunk that was missing during version skew is there some seconds later.
+test('a chunk that answers 200 gets a reload', async () => {
+  const chunkUrl = await findChunkToReload({
+    error: new Error(`Failed to fetch dynamically imported module: ${CHUNK_URL}`),
+    pageUrl: PAGE_URL,
+    fetch: answer(200),
+  })
+
+  expect(chunkUrl).toBe(CHUNK_URL)
+})
+
 test.each([
-  {name: 'a chunk that answers 200', error: new Error(`Failed: ${CHUNK_URL}`), status: 200},
+  {name: 'a chunk that answers 503', error: new Error(`Failed: ${CHUNK_URL}`), status: 503},
   {
     name: 'a message with no URL',
     error: new Error('Importing a module script failed.'),
@@ -51,18 +63,18 @@ test.each([
     error: new Error('Failed: https://cdn.example.test/assets/a.js'),
     status: 404,
   },
-])('$name is not missing', async ({error, status}) => {
-  const chunkUrl = await findMissingChunk({error, pageUrl: PAGE_URL, fetch: answer(status)})
+])('$name does not get a reload', async ({error, status}) => {
+  const chunkUrl = await findChunkToReload({error, pageUrl: PAGE_URL, fetch: answer(status)})
 
   expect(chunkUrl).toBeUndefined()
 })
 
-test('a check that fails with a network error does not call the chunk missing', async () => {
+test('a check that fails with a network error does not reload', async () => {
   const fetchImpl = vi.fn<FetchLike>(async () => {
     throw new TypeError('Failed to fetch')
   })
 
-  const chunkUrl = await findMissingChunk({
+  const chunkUrl = await findChunkToReload({
     error: new Error(`Failed: ${CHUNK_URL}`),
     pageUrl: PAGE_URL,
     fetch: fetchImpl,
@@ -76,7 +88,8 @@ const preloadError = (message: string): Event =>
 
 test.each([
   {name: 'reloads the page once for a missing chunk', status: 404, reloads: 1},
-  {name: 'does not reload the page for a chunk the server has', status: 200, reloads: 0},
+  {name: 'reloads the page once for a chunk the server has now', status: 200, reloads: 1},
+  {name: 'does not reload the page for a server error', status: 503, reloads: 0},
 ])('a preload error $name', async ({status, reloads}) => {
   sessionStorage.clear()
   const target = new EventTarget()

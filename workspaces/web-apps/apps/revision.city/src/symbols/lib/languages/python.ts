@@ -1,7 +1,7 @@
 import {parser} from '@lezer/python'
 
-import type {SymbolSpec} from '../code-symbol'
-import {symbolProp} from '../code-symbol'
+import type {ExportRuleParams, SymbolSpec} from '../code-symbol'
+import {exportRuleProp, symbolProp} from '../code-symbol'
 import {wrapperChildren} from './wrapper-children'
 
 const decorators = wrapperChildren({wrapper: 'DecoratedStatement', type: 'Decorator'})
@@ -19,4 +19,14 @@ const SPECS: Record<string, SymbolSpec> = {
   AssignStatement: {kind: 'constant', name: ['VariableName'], scope: 'top-level'},
 }
 
-export const pythonParser = parser.configure({props: [symbolProp.add(SPECS)]})
+// Code in another file can name a symbol at module or class level when its
+// name does not start with `_`. A name such as `__init__` is part of how other
+// code uses a class, so it counts.
+function isExported({name, enclosingKind}: ExportRuleParams): boolean {
+  const isPublicName = !name.startsWith('_') || /^__\w+__$/.test(name)
+  return (enclosingKind === undefined || enclosingKind === 'class') && isPublicName
+}
+
+export const pythonParser = parser.configure({
+  props: [symbolProp.add(SPECS), exportRuleProp.add({Script: () => isExported})],
+})

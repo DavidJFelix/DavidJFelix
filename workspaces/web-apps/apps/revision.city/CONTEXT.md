@@ -52,8 +52,9 @@ visitor, or the visitor watches the repository. _Avoid_: group, kind
 key. _Avoid_: entity
 
 **Exported symbol**: A symbol that code in another file can name. Each language has its own rule:
-`export` in TypeScript and JavaScript, a name that starts with an upper case letter in Go. Other
-languages have no rule yet. _Avoid_: public symbol, external symbol
+`export` in TypeScript and JavaScript, a name that starts with an upper case letter in Go, `pub` in
+Rust, a name with no leading `_` in Python, `public` or `protected` in Java. Other languages have no
+rule yet. _Avoid_: public symbol, external symbol
 
 **Symbol kind**: The category of a symbol, shown as a short label such as `fn`, `class` or `key`.
 _Avoid_: entity kind, symbol type

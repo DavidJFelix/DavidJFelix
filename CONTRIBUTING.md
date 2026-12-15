@@ -98,6 +98,23 @@ push. The other tools below run locally and do not post PR comments.
   consolidated into one ranked report. See
   [interface-style.md](docs/contributing/interface-style.md).
 
+### Answering Revision City findings
+
+Each push starts a new paid review. So fix only the findings that the PR owner picks. Put those
+fixes in one push.
+
+After the push, reply in the review thread of each finding that you addressed:
+
+- **Fixed.** Give the commit and one sentence about the change, for example "Fixed in 442b8ac: the
+  comment above `coverage.include` now names `src/semantic-diff/lib`."
+- **Not fixed.** When the PR owner chooses to leave a finding, give the reason in one or two
+  sentences.
+
+Then resolve each thread that you replied in. When a user who can push resolves all of its threads,
+the `Revision City` check passes. So if a finding is not fixed and the PR owner did not choose to
+leave it, do not resolve its thread. GitHub resolves a thread through the `resolveReviewThread`
+GraphQL mutation.
+
 ## Project lifecycle
 
 Project directories under `docs/projects/<name>/` are working notes, not history. When a project

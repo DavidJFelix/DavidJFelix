@@ -5,9 +5,8 @@ export default defineConfig({
     name: 'ravrun',
     // The custom entry wraps the TanStack Start handler with `withSentry` from
     // @sentry/cloudflare, which needs nodejs_compat. The Start server runs in
-    // SPA mode. It renders the SPA shell that the build prerenders. It also
-    // serves the PostHog proxy at /diag, the Sentry tunnel at /bugs, and the OG
-    // card at /og/default.png (src/routes/{diag,bugs,og}).
+    // SPA mode. It serves the prerendered shell for client routes, the PostHog
+    // proxy at /diag, and the Sentry tunnel at /bugs (src/routes/{diag,bugs}).
     entrypoint: './src/server.ts',
     compatibilityDate: '2026-12-01',
     compatibilityFlags: ['nodejs_compat'],
@@ -19,17 +18,9 @@ export default defineConfig({
     previewUrls: true,
     // The assets are the client build, with the prerendered SPA shell as
     // index.html. A path with no asset, such as an SPA deep link, gets
-    // index.html. A browser navigation to a path with no asset, such as an SPA
-    // deep link, gets index.html. The paths in `runWorkerFirst` go to the worker
-    // first. With this list, every other GET or HEAD request to a path with no
-    // asset gets index.html, not only a navigation. So the list names each
-    // worker route: /diag, /bugs, and the OG card that link scrapers fetch.
-    // Refer to
-    // https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/#advanced-routing-control.
-    assets: {
-      notFoundHandling: 'single-page-application',
-      runWorkerFirst: ['/diag', '/diag/*', '/bugs', '/bugs/*', '/og/*'],
-    },
+    // index.html. /diag and /bugs are worker routes, so they never reach the
+    // assets.
+    assets: {notFoundHandling: 'single-page-application'},
     // Logs and traces go to Grafana Cloud through the observability
     // destinations that the account sets in the dashboard.
     observability: {

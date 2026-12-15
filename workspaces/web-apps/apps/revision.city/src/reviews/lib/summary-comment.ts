@@ -237,69 +237,134 @@ export interface UpdateSummaryCommentParams extends PullRequestParams {
 }
 
 // Adds the run to the app's summary comment, or posts the comment when the
-// pull request has none yet. The lock keeps two runs from editing the comment
-// at the same time. When it is held, this throws, so that the step tries again
-// later. When the comment has the run already, it does not change the comment,
-// so a retry after a lost response does not add the run again.
+// pull request has none yet. When the comment has the run already, it does not
+// change the comment, so a retry after a lost response does not add the run
+// again.
 export async function updateSummaryComment({
-  lock,
+  section,
+  resolvedFingerprints,
   ...params
 }: UpdateSummaryCommentParams): Promise<void> {
+  await editWithLock({...params, checkRunId: section.checkRunId}, async ({existing, issuePath}) => {
+    const resolved = new Set(resolvedFingerprints)
+    if (existing === undefined) {
+      await params.request({
+        method: 'POST',
+        path: issuePath,
+        body: {body: formatSummaryComment([section], {resolved})},
+        schema: ignoredResponse,
+      })
+      return
+    }
+    const sections = readRunSections(existing.body)
+    if (sections.some(({checkRunId}) => checkRunId === section.checkRunId)) {
+      return
+    }
+    await patchComment({...params, existing, sections: [...sections, section], resolved})
+  })
+}
+
+export interface AddRunNoteParams extends PullRequestParams {
+  checkRunId: number
+  // One paragraph of text that is safe to show as Markdown.
+  note: string
+  resolvedFingerprints: readonly string[]
+  lock: SummaryCommentLock
+}
+
+// Adds a note to the section of a run, after its findings and before its
+// details. When the comment has no section for the run, or the section has the
+// note already, it does not change the comment.
+export async function addRunNote({
+  checkRunId,
+  note,
+  resolvedFingerprints,
+  ...params
+}: AddRunNoteParams): Promise<void> {
+  await editWithLock({...params, checkRunId}, async ({existing}) => {
+    const sections = readRunSections(existing?.body ?? '')
+    const index = sections.findIndex((run) => run.checkRunId === checkRunId)
+    const section = sections.at(index)
+    if (existing === undefined || index === -1 || section?.details.includes(note) !== false) {
+      return
+    }
+    const details = [note, section.details].filter((text) => text !== '').join('\n\n')
+    await patchComment({
+      ...params,
+      existing,
+      sections: sections.with(index, {...section, details}),
+      resolved: new Set(resolvedFingerprints),
+    })
+  })
+}
+
+interface SummaryComment {
+  id: number
+  body: string
+}
+
+interface EditParams {
+  // The summary comment of the app, or undefined when the pull request has none.
+  existing: SummaryComment | undefined
+  issuePath: string
+}
+
+interface EditWithLockParams extends PullRequestParams {
+  checkRunId: number
+  lock: SummaryCommentLock
+}
+
+// The lock keeps two runs from editing the comment at the same time. When it
+// is held, this throws, so that the step tries again later.
+async function editWithLock(
+  {lock, checkRunId, ...params}: EditWithLockParams,
+  edit: (params: EditParams) => Promise<void>,
+): Promise<void> {
   const lockParams = {
     pullRequest: `${params.repository.owner}/${params.repository.name}#${params.pullNumber}`,
-    holder: `check-run:${params.section.checkRunId}`,
+    holder: `check-run:${checkRunId}`,
   }
   if (!(await lock.acquire(lockParams))) {
     throw new Error('Another run is editing the summary comment')
   }
   try {
-    await writeSummaryComment(params)
+    const issuePath = `${repositoryPath(params.repository)}/issues/${params.pullNumber}/comments`
+    const comments = await listAllPages({
+      request: params.request,
+      path: issuePath,
+      schema: issueCommentSchema,
+      maxPages: MAX_COMMENT_PAGES,
+    })
+    const existing = comments.find(
+      ({body, user}) => user?.login === APP_BOT_LOGIN && body?.startsWith(SUMMARY_MARKER) === true,
+    )
+    await edit({
+      existing: existing === undefined ? undefined : {id: existing.id, body: existing.body ?? ''},
+      issuePath,
+    })
   } finally {
     // A failed release only delays the next run until the lease expires.
     await lock.release(lockParams).catch(() => undefined)
   }
 }
 
-async function writeSummaryComment({
+interface PatchCommentParams extends PullRequestParams {
+  existing: SummaryComment
+  sections: readonly RunSection[]
+  resolved: ReadonlySet<string>
+}
+
+async function patchComment({
   request,
   repository,
-  pullNumber,
-  section,
-  resolvedFingerprints,
-}: Omit<UpdateSummaryCommentParams, 'lock'>): Promise<void> {
-  const resolved = new Set(resolvedFingerprints)
-  const issuePath = `${repositoryPath(repository)}/issues/${pullNumber}/comments`
-  const comments = await listAllPages({
-    request,
-    path: issuePath,
-    schema: issueCommentSchema,
-    maxPages: MAX_COMMENT_PAGES,
-  })
-  const existing = comments.find(
-    ({body, user}) => user?.login === APP_BOT_LOGIN && body?.startsWith(SUMMARY_MARKER) === true,
-  )
-  if (existing === undefined) {
-    await request({
-      method: 'POST',
-      path: issuePath,
-      body: {body: formatSummaryComment([section], {resolved})},
-      schema: ignoredResponse,
-    })
-    return
-  }
-  const sections = readRunSections(existing.body ?? '')
-  if (sections.some(({checkRunId}) => checkRunId === section.checkRunId)) {
-    return
-  }
+  existing,
+  sections,
+  resolved,
+}: PatchCommentParams): Promise<void> {
   await request({
     method: 'PATCH',
     path: `${repositoryPath(repository)}/issues/comments/${existing.id}`,
-    body: {
-      body: formatSummaryComment([...sections, section], {
-        resolved,
-        older: readOlderRuns(existing.body ?? ''),
-      }),
-    },
+    body: {body: formatSummaryComment(sections, {resolved, older: readOlderRuns(existing.body)})},
     schema: ignoredResponse,
   })
 }

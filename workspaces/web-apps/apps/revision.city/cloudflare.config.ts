@@ -26,10 +26,11 @@ const shared = {
   // remainder, about 34,700, lets about 45 review steps (3 chunk reviews each)
   // run again. With REVIEW_ENGINE "shadow", the harness then reviews the same
   // chunks. A harness ask makes 1 Durable Object call and at most 10 blob
-  // reads, so the shadow adds at most 450 x (6 x 11 + 2) = 30,600. The shadow
-  // runs after the posted review, so at the limit only the calls of the shadow
-  // fail. The limit applies to the whole Worker, and the dev worker has it
-  // too, so the viewer routes get the same limit.
+  // reads, so the shadow adds at most 450 x (6 x 11 + 2) = 30,600, plus one
+  // edit of the summary comment. The shadow runs after the posted review, so
+  // at the limit only the calls of the shadow fail. The limit applies to the
+  // whole Worker, and the dev worker has it too, so the viewer routes get the
+  // same limit.
   limits: {subrequests: 150_000},
   // Logs and traces go to Honeycomb through the observability destinations
   // that the account sets in the dashboard.
@@ -127,8 +128,8 @@ export default defineConfig(({mode}) => {
         // Which engine asks the model for a review: "tool-loop"
         // (src/reviews/lib/tool-loop.ts), "harness" (the `ReviewAgent` below),
         // or "shadow": the tool loop reviews and posts, and then the harness
-        // reviews the same chunks and only logs the result
-        // (src/reviews/lib/shadow-review.ts).
+        // reviews the same chunks. The shadow logs its result and adds one line
+        // to the summary comment (src/reviews/lib/shadow-review.ts).
         REVIEW_ENGINE: bindings.text('shadow'),
         REVIEW_WORKFLOW: bindings.workflow({
           name: 'revision-city-review',

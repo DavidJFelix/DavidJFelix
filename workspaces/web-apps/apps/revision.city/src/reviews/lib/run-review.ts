@@ -35,7 +35,7 @@ import type {ReviewRunStore} from './review-run-store'
 import {REVIEWERS} from './reviewers'
 import {OVER_LIMIT_REASON, selectReviewFiles} from './select-review-files'
 import {runShadowReview} from './shadow-review'
-import {formatRunSection, updateSummaryComment} from './summary-comment'
+import {addRunNote, formatRunSection, updateSummaryComment} from './summary-comment'
 import type {SummaryCommentLock} from './summary-comment-lock'
 import {createToolLoop} from './tool-loop'
 import type {ReviewRunParams} from './webhook'
@@ -311,6 +311,17 @@ export async function runReview({
       : outcome.failed
         ? 'failed'
         : 'passed'
+    // A failed comment must not fail the review, so the last attempt only warns.
+    const editSummaryComment = (stepName: string, write: () => Promise<void>) =>
+      step(stepName, async ({isLastAttempt}) => {
+        await write().catch((error: unknown) => {
+          if (!isLastAttempt) {
+            throw error
+          }
+          console.warn('Could not update the summary comment', {...runFields, error: String(error)})
+        })
+        return null
+      })
     await step('complete check run', async () => {
       if (posted === null) {
         return complete('superseded', SUPERSEDED_OUTPUT)
@@ -350,50 +361,40 @@ export async function runReview({
           )
         }
       }
-      // A failed comment must not fail the review, so the last attempt only warns.
-      await step('update summary comment', async ({isLastAttempt}) => {
-        const write = async () => {
-          const {title} = formatCheckRunOutput({
-            outcome,
-            review,
-            notReviewed,
-            lineTooLongCount: selection.lineTooLongCount,
-            postedCount: posted.count,
-          })
-          // The section lists the findings itself, so its details leave them out.
-          const {text: details} = formatCheckRunOutput({
-            outcome: {...outcome, reported: []},
-            review,
-            notReviewed,
-            lineTooLongCount: selection.lineTooLongCount,
-            postedCount: posted.count,
-          })
-          const findings = outcome.reported.map((finding, index) => ({
-            fingerprint: posted.fingerprints[index],
-            text: neutralizeMarkdown(findingSummary(finding)),
-          }))
-          const section = formatRunSection({
-            checkRunId,
-            headSha,
-            costUsd: review.usage.costUsd,
-            title,
-            findings,
-            ...(details === undefined ? {} : {details}),
-          })
-          await updateSummaryComment({
-            ...pull,
-            section,
-            resolvedFingerprints: await listResolvedFingerprints(pull),
-            lock: summaryCommentLock,
-          })
-        }
-        await write().catch((error: unknown) => {
-          if (!isLastAttempt) {
-            throw error
-          }
-          console.warn('Could not update the summary comment', {...runFields, error: String(error)})
+      await editSummaryComment('update summary comment', async () => {
+        const {title} = formatCheckRunOutput({
+          outcome,
+          review,
+          notReviewed,
+          lineTooLongCount: selection.lineTooLongCount,
+          postedCount: posted.count,
         })
-        return null
+        // The section lists the findings itself, so its details leave them out.
+        const {text: details} = formatCheckRunOutput({
+          outcome: {...outcome, reported: []},
+          review,
+          notReviewed,
+          lineTooLongCount: selection.lineTooLongCount,
+          postedCount: posted.count,
+        })
+        const findings = outcome.reported.map((finding, index) => ({
+          fingerprint: posted.fingerprints[index],
+          text: neutralizeMarkdown(findingSummary(finding)),
+        }))
+        const section = formatRunSection({
+          checkRunId,
+          headSha,
+          costUsd: review.usage.costUsd,
+          title,
+          findings,
+          ...(details === undefined ? {} : {details}),
+        })
+        await updateSummaryComment({
+          ...pull,
+          section,
+          resolvedFingerprints: await listResolvedFingerprints(pull),
+          lock: summaryCommentLock,
+        })
       })
     }
     await logRun(posted === null ? 'superseded' : outcome.failed ? 'failure' : 'success', {
@@ -407,7 +408,7 @@ export async function runReview({
       notReviewedCount: notReviewed.length,
     })
     if (engine === 'shadow' && posted !== null) {
-      await runShadowReview({
+      const note = await runShadowReview({
         step,
         batches,
         postedOutcomes: completed,
@@ -421,6 +422,19 @@ export async function runReview({
         sharedFields: {...runFields, ...startedFields},
         log,
       })
+      if (note !== undefined) {
+        // The check run is complete, so a failed step must not reach the
+        // failure report.
+        await editSummaryComment('add shadow review to summary comment', async () =>
+          addRunNote({
+            ...pull,
+            checkRunId,
+            note,
+            resolvedFingerprints: await listResolvedFingerprints(pull),
+            lock: summaryCommentLock,
+          }),
+        ).catch(() => null)
+      }
     }
   } catch (error) {
     // Logged before the failure report, because the report also fails when

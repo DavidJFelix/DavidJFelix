@@ -20,6 +20,8 @@ const NOT_RUN_AGAIN =
 
 const NO_AGENT = 'The Worker has no REVIEW_AGENT binding.'
 
+const SHADOW_NOTE = 'Shadow review through the harness, not posted'
+
 type EngineLabel = 'toolLoop' | 'harness'
 
 interface EngineTotals {
@@ -54,9 +56,11 @@ export interface RunShadowReviewParams {
 }
 
 // Reviews the chunks again through the harness after the tool loop posted its
-// review, and only logs the result. A shadow step returns a result also when
-// it fails, so the Workflow does not run it again. A new attempt pays again for
-// a result that nobody posts. This function does not throw.
+// review, and logs the result. It returns a note for the summary comment, or
+// undefined when the Worker has no binding to the review agent. A shadow step
+// returns a result also when it fails, so the Workflow does not run it again. A
+// new attempt pays again for a result that nobody posts. This function does
+// not throw.
 export async function runShadowReview({
   step,
   batches,
@@ -68,7 +72,7 @@ export async function runShadowReview({
   parallelSteps,
   sharedFields,
   log,
-}: RunShadowReviewParams): Promise<void> {
+}: RunShadowReviewParams): Promise<string | undefined> {
   const results =
     createHarness === undefined
       ? []
@@ -132,6 +136,39 @@ export async function runShadowReview({
     })
     return null
   }).catch(() => null)
+  return createHarness === undefined
+    ? undefined
+    : formatShadowNote({results, chunkReviewCount: batches.flat().length})
+}
+
+interface FormatShadowNoteParams {
+  results: readonly ShadowStepResult[]
+  chunkReviewCount: number
+}
+
+// The summary comment shows the cost of the posted review in the title of the
+// run. The note gives the cost of the harness. When the shadow did not review
+// all chunks, the note also gives the cost of the tool loop for the same
+// chunks.
+function formatShadowNote({results, chunkReviewCount}: FormatShadowNoteParams): string {
+  const reviewed = results.flatMap((result) => (result.status === 'reviewed' ? [result] : []))
+  const total = (label: EngineLabel, value: (totals: EngineTotals) => number) =>
+    reviewed.reduce((sum, result) => sum + value(result[label]), 0)
+  const cost = (label: EngineLabel) => total(label, ({costUsd}) => costUsd).toFixed(4)
+  const covered = total('harness', ({asked, saved}) => asked + saved)
+  if (covered === 0) {
+    return `${SHADOW_NOTE}: no result.`
+  }
+  const findings = new Set(reviewed.flatMap(({harness}) => harness.reportedLines)).size
+  const failed = total('harness', (totals) => totals.failed)
+  const result = `${plural(findings, 'finding')}, ${plural(failed, 'failed chunk review')}, cost $${cost('harness')}`
+  return covered === chunkReviewCount
+    ? `${SHADOW_NOTE}: ${result}.`
+    : `${SHADOW_NOTE}, ${covered} of ${chunkReviewCount} chunk reviews: ${result}. The tool loop cost $${cost('toolLoop')} for the same chunk reviews.`
+}
+
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`
 }
 
 // Only the findings at or above the report severity are in the step results of

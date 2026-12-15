@@ -5,6 +5,7 @@ import type {GitHubRequest} from './github-api'
 import {APP_BOT_LOGIN} from './publish-review'
 import {findingSummary, neutralizeMarkdown} from './review-markdown'
 import {
+  addRunNote,
   formatRunSection,
   formatSummaryComment,
   MAX_COMMENT_CHARS,
@@ -367,4 +368,82 @@ test('updateSummaryComment ignores a failed release, because the lease expires',
   await updateSummaryComment({...pull, lock, request: github.request, section: firstRun})
 
   expect(github.writes()).toHaveLength(1)
+})
+
+const NOTE = 'Shadow review through the harness, not posted: no result.'
+const notePull = {...pull, ...unlocked(), checkRunId: 31, note: NOTE}
+
+test('addRunNote adds the note to its run after the findings, where a later edit keeps it', async () => {
+  const github = fakeGitHub([
+    {id: 3, body: formatSummaryComment([firstRun, secondRun]), user: {login: APP_BOT_LOGIN}},
+  ])
+
+  await addRunNote({...notePull, request: github.request, resolvedFingerprints: [nitFingerprint]})
+
+  const [write] = github.writes()
+  expect(write.path).toBe('/repos/acme/repo/issues/comments/3')
+  expect(write.body).toBe(
+    formatSummaryComment([{...firstRun, details: `${NOTE}\n\n${firstRun.details}`}, secondRun], {
+      resolved: new Set([nitFingerprint]),
+    }),
+  )
+  expect(write.body).toContain(
+    `<!-- revision-city:finding ${nitFingerprint} -->\n\n${NOTE}\n\n<details>`,
+  )
+  // A later run reads the sections back and formats them again.
+  const resolved = new Set([nitFingerprint])
+  expect(formatSummaryComment(readRunSections(write.body), {resolved})).toBe(write.body)
+})
+
+test('addRunNote makes the note the details of a run that has none', async () => {
+  const github = fakeGitHub([
+    {id: 3, body: formatSummaryComment([secondRun]), user: {login: APP_BOT_LOGIN}},
+  ])
+
+  await addRunNote({...notePull, request: github.request, checkRunId: 32})
+
+  expect(github.writes()).toEqual([
+    {
+      method: 'PATCH',
+      path: '/repos/acme/repo/issues/comments/3',
+      body: formatSummaryComment([{...secondRun, details: NOTE}]),
+    },
+  ])
+})
+
+test.each([
+  {name: 'the pull request has no summary comment', comments: []},
+  {
+    name: 'the comment does not have the run',
+    comments: [{id: 3, body: formatSummaryComment([secondRun]), user: {login: APP_BOT_LOGIN}}],
+  },
+  {
+    name: 'the run has the note already',
+    comments: [
+      {
+        id: 3,
+        body: formatSummaryComment([{...firstRun, details: `${NOTE}\n\n${firstRun.details}`}]),
+        user: {login: APP_BOT_LOGIN},
+      },
+    ],
+  },
+])('addRunNote does not change the comment when $name', async ({comments}) => {
+  const github = fakeGitHub(comments)
+
+  await addRunNote({...notePull, request: github.request})
+
+  expect(github.writes()).toEqual([])
+})
+
+test('addRunNote throws and writes nothing while another run holds the lock', async () => {
+  const github = fakeGitHub([
+    {id: 3, body: formatSummaryComment([firstRun]), user: {login: APP_BOT_LOGIN}},
+  ])
+  const lock = createMemorySummaryCommentLock()
+  await lock.acquire({pullRequest: 'acme/repo#7', holder: 'check-run:30'})
+
+  await expect(addRunNote({...notePull, lock, request: github.request})).rejects.toThrow(
+    'Another run is editing the summary comment',
+  )
+  expect(github.writes()).toEqual([])
 })

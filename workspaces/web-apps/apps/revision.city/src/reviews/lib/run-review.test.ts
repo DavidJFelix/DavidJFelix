@@ -5,6 +5,7 @@ import {z} from 'zod'
 import {createMemoryChunkReviewStore} from './chunk-review-store'
 import {GitHubApiError, type GitHubRequest} from './github-api'
 import {type Chat, OpenRouterError} from './openrouter'
+import {APP_BOT_LOGIN} from './publish-review'
 import type {ReviewAgent} from './review-agent'
 import {createMemoryReviewRunStore, type ReviewRun, type ReviewRunStore} from './review-run-store'
 import {REVIEWERS} from './reviewers'
@@ -38,6 +39,7 @@ const LABEL = 'DELETE /repos/acme/repo/issues/7/labels/Revision%20City'
 const GRAPHQL = 'POST /graphql'
 const ISSUE_COMMENTS = 'GET /repos/acme/repo/issues/7/comments?per_page=100&page=1'
 const NEW_ISSUE_COMMENT = 'POST /repos/acme/repo/issues/7/comments'
+const SUMMARY_COMMENT = 'PATCH /repos/acme/repo/issues/comments/9'
 const checkRunList = (sha: string) =>
   `GET /repos/acme/repo/commits/${sha}/check-runs?check_name=Revision%20City&filter=latest`
 const PERMISSION = 'GET /repos/acme/repo/collaborators/maintainer/permission'
@@ -1492,6 +1494,12 @@ test('runReview with the harness does not try a review step again when the agent
 
 const mediumFinding = {...highFinding, severity: 'medium', title: 'Smell'}
 
+// Each reviewer reports 2 findings on 2 lines. Each agent call costs $0.01:
+// one call reviews and one call checks each finding, so 3 calls for each of
+// the 3 reviewers.
+const SHADOW_NOTE_OF_TWO =
+  'Shadow review through the harness, not posted: 2 findings, 0 failed chunk reviews, cost $0.0900.'
+
 // Runs a step of the shadow with `before` first, so a test can change GitHub
 // between the posted review and the shadow.
 function shadowStep(before: () => void) {
@@ -1505,9 +1513,27 @@ function shadowStep(before: () => void) {
   return {...recording, step}
 }
 
-test('runReview with the shadow posts the same review and check run as with the tool loop', async () => {
-  const writesWith = async (engine: RunReviewParams['engine']) => {
-    const github = fakeGitHub()
+// Keeps the summary comment that a run posts, so that a later step can read
+// and edit it.
+function summaryCommentRoutes() {
+  let body: string | undefined
+  const keep = ({body: sent}: RecordedRequest) => {
+    body = z.object({body: z.string()}).parse(sent).body
+    return {}
+  }
+  const routes: Record<string, Route> = {
+    [ISSUE_COMMENTS]: () =>
+      body === undefined ? [] : [{id: 9, body, user: {login: APP_BOT_LOGIN}}],
+    [NEW_ISSUE_COMMENT]: keep,
+    [SUMMARY_COMMENT]: keep,
+  }
+  return {routes, body: () => body}
+}
+
+test('runReview with the shadow posts the same review, check run and summary comment as with the tool loop', async () => {
+  const runWith = async (engine: RunReviewParams['engine']) => {
+    const comment = summaryCommentRoutes()
+    const github = fakeGitHub(comment.routes)
     await runReview(
       runParams({
         request: github.request,
@@ -1516,16 +1542,23 @@ test('runReview with the shadow posts the same review and check run as with the 
         reviewAgent: agentAnswering([mediumFinding, {...highFinding, label: 1}]),
       }),
     )
-    return github.writes()
+    return {writes: github.writes(), comment: comment.body()}
   }
 
-  const toolLoop = await writesWith('tool-loop')
-  const shadow = await writesWith('shadow')
+  const toolLoop = await runWith('tool-loop')
+  const shadow = await runWith('shadow')
 
-  expect(toolLoop.map(({method, path}) => `${method} ${path}`)).toEqual(
+  expect(toolLoop.writes.map(({method, path}) => `${method} ${path}`)).toEqual(
     expect.arrayContaining([CHECK_RUNS, CHECK_RUN, REVIEWS, NEW_ISSUE_COMMENT]),
   )
-  expect(JSON.stringify(shadow)).toBe(JSON.stringify(toolLoop))
+  const posted = shadow.writes.slice(0, toolLoop.writes.length)
+  expect(JSON.stringify(posted)).toBe(JSON.stringify(toolLoop.writes))
+  // After the posted review, the shadow only adds its note to the summary comment.
+  const added = shadow.writes.slice(toolLoop.writes.length)
+  expect(added.map(({method, path}) => `${method} ${path}`)).toEqual([GRAPHQL, SUMMARY_COMMENT])
+  expect(shadow.comment).toBe(
+    toolLoop.comment?.replace('\n\n<details>', `\n\n${SHADOW_NOTE_OF_TWO}\n\n<details>`),
+  )
 })
 
 test('runReview with the shadow reviews again through the agent after the run and sends no probe', async () => {
@@ -1552,6 +1585,7 @@ test('runReview with the shadow reviews again through the agent after the run an
     'log failure run',
     'shadow review 1 of 1',
     'log shadow review',
+    'add shadow review to summary comment',
   ])
   expect(chat).toHaveBeenCalledTimes(CALLS_WITH_CHECKED_FINDING)
   expect(agent.ask).toHaveBeenCalledTimes(CALLS_WITH_CHECKED_FINDING)
@@ -1581,8 +1615,14 @@ test('runReview with the shadow logs the numbers of both engines for each chunk 
     costUsd: 0,
   })
 
-  await runReview(runParams({chat, log, engine: 'shadow', reviewAgent: agent}))
+  const comment = summaryCommentRoutes()
+  const {request} = fakeGitHub(comment.routes)
 
+  await runReview(runParams({request, chat, log, engine: 'shadow', reviewAgent: agent}))
+
+  expect(comment.body()).toContain(
+    '\n\nShadow review through the harness, not posted: 1 finding, 1 failed chunk review, cost $0.0400.\n\n',
+  )
   const toolLoop = {
     toolLoopFailed: false,
     toolLoopSaved: false,
@@ -1681,6 +1721,7 @@ test('runReview with the shadow and no review agent reviews with the tool loop a
   await runReview(runParams({step, request: github.request, log, engine: 'shadow'}))
 
   expect(names).not.toContain('shadow review 1 of 1')
+  expect(names).not.toContain('add shadow review to summary comment')
   expect(github.sent(CHECK_RUN)[0].body).toMatchObject({conclusion: 'success'})
   expect(named('shadow review')).toEqual([
     expect.objectContaining({
@@ -1695,7 +1736,8 @@ test('runReview with the shadow and no review agent reviews with the tool loop a
 
 test('runReview with the shadow stops the shadow when the pull request gets a new head', async () => {
   let pull = openPull
-  const github = fakeGitHub({[PULL]: () => pull})
+  const comment = summaryCommentRoutes()
+  const github = fakeGitHub({...comment.routes, [PULL]: () => pull})
   const {log, named} = recordingLog()
   const {step} = shadowStep(() => {
     pull = movedPull
@@ -1713,6 +1755,66 @@ test('runReview with the shadow stops the shadow when the pull request gets a ne
   expect(named('shadow review')).toEqual([
     expect.objectContaining({outcome: 'superseded', reviewedStepCount: 0, harnessAsked: 0}),
   ])
+  expect(comment.body()).toContain('\n\nShadow review through the harness, not posted: no result.')
+})
+
+test('runReview with the shadow gives the cost of both engines for the chunk reviews of the steps that it reviewed', async () => {
+  const comment = summaryCommentRoutes()
+  const github = fakeGitHub({
+    ...comment.routes,
+    [FILES]: () => [changedFile('src/a.ts', SMALL_PATCH), changedFile('src/b.ts', SMALL_PATCH)],
+  })
+  const recording = recordingStep()
+  const step: RunStep = async (name, run) => {
+    if (name === 'shadow review 2 of 2') {
+      throw new Error('The step timed out')
+    }
+    return recording.step(name, run)
+  }
+
+  await runReview(
+    runParams({
+      step,
+      request: github.request,
+      engine: 'shadow',
+      reviewAgent: agentAnswering([mediumFinding]),
+    }),
+  )
+
+  expect(recording.names).toContain('shadow review 1 of 2')
+  expect(comment.body()).toContain(
+    '\n\nShadow review through the harness, not posted, 3 of 6 chunk reviews: 1 finding, 0 failed chunk reviews, cost $0.0600. The tool loop cost $0.0300 for the same chunk reviews.\n\n',
+  )
+})
+
+test('runReview with the shadow retries the note in the summary comment, then only warns', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const comment = summaryCommentRoutes()
+  const github = fakeGitHub({
+    ...comment.routes,
+    [SUMMARY_COMMENT]: () => {
+      throw new Error('GitHub is down')
+    },
+  })
+  const {log, named} = recordingLog()
+
+  await runReview(
+    runParams({
+      step: retryingStep,
+      request: github.request,
+      log,
+      engine: 'shadow',
+      reviewAgent: agentAnswering([]),
+    }),
+  )
+
+  expect(github.sent(SUMMARY_COMMENT)).toHaveLength(2)
+  expect(warn).toHaveBeenCalledWith(
+    'Could not update the summary comment',
+    expect.objectContaining({runId, error: 'Error: GitHub is down'}),
+  )
+  expect(named('review run')).toEqual([expect.objectContaining({outcome: 'success'})])
+  warn.mockRestore()
 })
 
 test('runReview with the shadow passes the run and does not run a shadow step again when it throws', async () => {

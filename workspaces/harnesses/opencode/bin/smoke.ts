@@ -7,21 +7,26 @@
 //
 // 1. `/smoke` sends a request without tools. The model must get no tools and
 //    the system prompt of the request.
-// 2. `/smoke/models` sends a request with a model of the model list of
+// 2. `/smoke/cut` sends a request whose reply the model server cuts, as at the
+//    output token cap. The request must end after that one model call, with a
+//    reason that names the cap.
+// 3. `/smoke/models` sends a request with a model of the model list of
 //    OpenCode, and one with a model that is not in the list. The first must
 //    reach the model server with its model. The second must end without a
 //    model call, and its reason must name the model.
-// 3. `/smoke/tools` sends three requests at the same time, each with one tool.
+// 4. `/smoke/tools` sends three requests at the same time, each with one tool.
 //    The model must get only the tool and the system prompt of its request.
 //    The tool result must be in the next model call. The request whose
 //    callback fails must end without another model call.
-// 4. `/smoke/concurrent` sends many requests with the three read tools at the
+// 5. `/smoke/concurrent` sends many requests with the three read tools at the
 //    same time. Each must answer, each callback must get only the tool call of
 //    its request, and the first model calls of all requests must be open on
 //    the model server at the same time.
-// 5. `/smoke/storage` reads the database of the object after the first request
+// 6. `/smoke/storage` reads the database of the object after the first request
 //    and after all requests. OpenCode must have the same number of rows, so no
 //    request leaves its prompt, tool results or answer behind.
+// 7. Each model call of all requests must have the caps of a model call of the
+//    tool loop in revision.city.
 //
 // The Worker serves these paths only when SMOKE_TEST is `true`, which only this
 // script sets.
@@ -39,6 +44,14 @@ const ANSWER = 'ready'
 // overlap.
 const MODEL_DELAY_MS = 1_000
 const USAGE = {prompt_tokens: 1200, completion_tokens: 8, total_tokens: 1208, cost: 0.0001}
+// The model server cuts the reply to a request whose system prompt has this.
+const CUT_MARK = 'The cap cuts your reply.'
+const CAPS = {
+  max_completion_tokens: 32_000,
+  reasoning: {effort: 'medium'},
+  temperature: 1,
+  top_p: 0.95,
+}
 
 // A new directory for the Durable Object storage of each run, so that each run
 // starts with an empty database.
@@ -49,6 +62,7 @@ interface ModelCall {
   system: string
   tools: string[]
   last?: Record<string, unknown>
+  caps: Record<string, unknown>
 }
 
 const modelCalls: ModelCall[] = []
@@ -75,6 +89,7 @@ function toModelCall(body: unknown): ModelCall {
       isRecord(tool.function) ? String(tool.function.name) : '',
     ),
     last: messages.at(-1),
+    caps: Object.fromEntries(Object.keys(CAPS).map((key) => [key, request[key]])),
   }
 }
 
@@ -100,6 +115,13 @@ function reply({system, tools, last}: ModelCall): object {
   }
 }
 
+function finishReason({system}: ModelCall, delta: object): string {
+  if (system.includes(CUT_MARK)) {
+    return 'length'
+  }
+  return 'tool_calls' in delta ? 'tool_calls' : 'stop'
+}
+
 // One streamed chat completion in the format of OpenRouter: the message, the
 // finish reason, and then the usage.
 function streamAnswer(call: ModelCall): Response {
@@ -109,11 +131,7 @@ function streamAnswer(call: ModelCall): Response {
   return new Response(
     [
       chunk({choices: [{index: 0, delta, finish_reason: null}]}),
-      chunk({
-        choices: [
-          {index: 0, delta: {}, finish_reason: 'tool_calls' in delta ? 'tool_calls' : 'stop'},
-        ],
-      }),
+      chunk({choices: [{index: 0, delta: {}, finish_reason: finishReason(call, delta)}]}),
       chunk({choices: [], usage: USAGE}),
       'data: [DONE]\n\n',
     ].join(''),
@@ -215,6 +233,21 @@ async function checkPrompt(): Promise<string | null> {
     return `/smoke -> expected one model call, got ${JSON.stringify(modelCalls)}`
   }
   return problem
+}
+
+// The answer keeps the usage of the cut reply.
+async function checkCut(): Promise<string | null> {
+  const result = await get('/smoke/cut')
+  const {system, answer} = isRecord(result) ? result : {}
+  const calls = callsWithSystem(system)
+  const ended =
+    isRecord(answer) &&
+    answer.status === 'unanswered' &&
+    String(answer.reason).includes(String(CAPS.max_completion_tokens)) &&
+    answer.outputTokens === USAGE.completion_tokens
+  return ended && calls.length === 1
+    ? null
+    : `/smoke/cut -> a cut reply did not end the request: ${JSON.stringify({result, calls})}`
 }
 
 async function checkModels(): Promise<string | null> {
@@ -320,6 +353,13 @@ async function checkStorage(first: StorageSize): Promise<string | null> {
     : `/smoke/storage -> the requests left data behind: ${JSON.stringify({first, last})}`
 }
 
+function checkCaps(): string | null {
+  const uncapped = modelCalls.find(({caps}) => JSON.stringify(caps) !== JSON.stringify(CAPS))
+  return uncapped === undefined
+    ? null
+    : `a model call did not have the caps ${JSON.stringify(CAPS)}: ${JSON.stringify(uncapped)}`
+}
+
 async function check(): Promise<string | null> {
   const problem = await checkPrompt()
   if (problem !== null) {
@@ -327,10 +367,12 @@ async function check(): Promise<string | null> {
   }
   const afterFirstRequest = await getStorageSize()
   return (
+    (await checkCut()) ??
     (await checkModels()) ??
     (await checkTools()) ??
     (await checkConcurrent()) ??
-    (await checkStorage(afterFirstRequest))
+    (await checkStorage(afterFirstRequest)) ??
+    checkCaps()
   )
 }
 
@@ -340,7 +382,7 @@ try {
     const problem = await check()
     if (problem === null) {
       console.log(
-        'OK: the harness answered with two models, ran the tools of many requests, and kept no session',
+        'OK: the harness capped each model call, answered with two models, ran the tools of many requests, and kept no session',
       )
     } else {
       console.error(`::error::smoke test failed — ${problem}`)

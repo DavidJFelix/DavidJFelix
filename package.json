@@ -11,7 +11,7 @@
       "workspaces/advent-of-code/2020/*/typescript"
     ],
     "catalog": {
-      "@ark-ui/react": "5.40.1",
+      "@ark-ui/react": "5.40.3",
       "@astrojs/check": "0.9.12",
       "@astrojs/cloudflare": "15.0.0",
       "@astrojs/react": "7.1.10",

@@ -155,11 +155,12 @@ Steps, each a small PR:
 3. **Reviewer tools.** The tools of OpenCode need a local disk and a shell, so the model does not
    get them. The caller sends the system prompt, the tool definitions, and a callback with each
    request. The model sees only that system prompt and those tools. The callback runs each tool call
-   in the caller, so the harness does not know GitHub. The findings are the final text of the
-   answer. A session whose caller is gone stops before its next model call. The revision.city probe
-   sends the three read tools of the reviews for the head commit and asks the model to call one.
-   Done. From 2026-12-03 to 2026-12-05, 14 probes in production got an answer after one tool call,
-   with a median cost of $0.00018 and a median time of 5.4 seconds.
+   in the caller, so the harness does not know GitHub. A review takes its answer from a
+   `submit_answer` call that the callback keeps, and the final text is only a fallback (see step 4).
+   A session whose caller is gone stops before its next model call. The revision.city probe sends
+   the three read tools of the reviews for the head commit and asks the model to call one. Done.
+   From 2026-12-03 to 2026-12-05, 14 probes in production got an answer after one tool call, with a
+   median cost of $0.00018 and a median time of 5.4 seconds.
 4. **Reviews through the agent.** A chunk review and a check of a finding ask the model through one
    function type, `AskModel`, and the setting `REVIEW_ENGINE` selects its maker. With `tool-loop`,
    the tool loop asks the model and the probe runs as in step 3. With `harness`, each review run

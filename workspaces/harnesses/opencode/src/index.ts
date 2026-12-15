@@ -26,11 +26,13 @@ const CONCURRENT_REQUESTS = 10
 
 // Each case is one request with one tool, and all of them run at the same time
 // in one Durable Object. The callback of the case without content fails, as the
-// callback of a caller that is gone.
-const SMOKE_TOOL_CASES = [
+// callback of a caller that is gone. The tool result of `submit_answer` ends the
+// turn.
+const SMOKE_TOOL_CASES: readonly {tool: string; content?: string; endTurn?: true}[] = [
   {tool: 'list_directory', content: 'a.ts\nb.ts'},
   {tool: 'read_file', content: 'L1 export {}'},
   {tool: 'read_definition', content: undefined},
+  {tool: 'submit_answer', content: 'The answer is in.', endTurn: true},
 ]
 
 const PATH_PARAMETERS = {
@@ -55,9 +57,10 @@ interface AskAndRecordCallsParams {
   request: Omit<ReviewAgentRequest, 'runTool'>
   // The tool result. Without it, the callback fails.
   content?: string
+  endTurn?: true
 }
 
-async function askAndRecordCalls({agent, request, content}: AskAndRecordCallsParams) {
+async function askAndRecordCalls({agent, request, content, endTurn}: AskAndRecordCallsParams) {
   const calls: ToolCall[] = []
   const answer = await agent.ask({
     ...request,
@@ -66,11 +69,11 @@ async function askAndRecordCalls({agent, request, content}: AskAndRecordCallsPar
       if (content === undefined) {
         throw new Error('The smoke test callback fails.')
       }
-      return {content}
+      return {content, endTurn}
     },
   })
   const tools = request.tools?.map(({name}) => name) ?? []
-  return {system: request.system, tools, content, calls, answer}
+  return {system: request.system, tools, content, endTurn, calls, answer}
 }
 
 // Each request has its own system prompt, so the smoke test can tell the model
@@ -92,7 +95,7 @@ const askWithModels = (agent: Agent) =>
 
 const askWithTools = (agent: Agent) =>
   Promise.all(
-    SMOKE_TOOL_CASES.map(({tool, content}) =>
+    SMOKE_TOOL_CASES.map(({tool, content, endTurn}) =>
       askAndRecordCalls({
         agent,
         request: {
@@ -102,6 +105,7 @@ const askWithTools = (agent: Agent) =>
           maxSteps: 4,
         },
         content,
+        endTurn,
       }),
     ),
   )

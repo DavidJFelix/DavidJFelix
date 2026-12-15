@@ -1,4 +1,5 @@
 import {type FlagEnvironment, resolveFlags as resolveFlagsOf} from '@davidjfelix/flags'
+import {fromCookie} from '@davidjfelix/flags/cookie'
 import {FLAGS, type FlagName} from './flags'
 
 interface ToFlagEnvironmentParams {
@@ -33,6 +34,13 @@ interface ResolveFlagsParams {
   request: Request
 }
 
+const FLAG_OVERRIDE_SOURCES = [fromCookie()]
+
 export function resolveFlags({request}: ResolveFlagsParams): readonly FlagName[] {
-  return resolveFlagsOf({request, definitions: FLAGS, environment: readFlagEnvironment()})
+  return resolveFlagsOf({
+    request,
+    definitions: FLAGS,
+    environment: readFlagEnvironment(),
+    sources: FLAG_OVERRIDE_SOURCES,
+  })
 }

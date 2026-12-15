@@ -3,9 +3,14 @@
   "private": true,
   "license": "(MIT OR Apache-2.0)",
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/flags.ts",
-    "./browser": "./src/browser.ts",
+    "./cookie": "./src/cookie.ts",
+    "./local-storage": "./src/local-storage.ts",
+    "./header": "./src/header.ts",
+    "./fetch": "./src/fetch.ts",
+    "./websocket": "./src/websocket.ts",
     "./react": "./src/react.tsx"
   },
   "scripts": {

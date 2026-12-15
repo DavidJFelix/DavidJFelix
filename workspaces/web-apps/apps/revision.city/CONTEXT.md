@@ -1,8 +1,8 @@
 # revision.city — Context
 
 revision.city (`apps/revision.city`) is a version control service centered on review. This glossary
-holds the words of the diff viewer under `/diffs`, its Symbols tab, the inbox and the flags. The
-words of the review engine join it later.
+holds the words of the diff viewer under `/diffs`, its Symbols tab, its Semantic Diff tab, the inbox
+and the flags. The words of the review engine join it later.
 
 ## Language
 
@@ -84,3 +84,15 @@ a default for each environment: local, preview and production. _Avoid_: feature 
 
 **Flag override**: The on or off value that a visitor sets for a flag in the `flag-overrides`
 cookie. It wins over the default, for that visitor only. _Avoid_: flag setting, flag preference
+
+### Semantic diff
+
+**File class**: What a file in a diff is, from its path alone: code, a test, docs or config. The
+semantic diff reads the symbols of code files only. _Avoid_: file type, file kind
+
+**Public surface**: The changes to exported symbols in a diff, one row for each change. A new or
+deleted file with exported symbols is one row. _Avoid_: public API, API changes
+
+**Effect**: What a change to an exported symbol does to the code that uses the symbol: breaking,
+unknown, additive or compatible. A rule gives the effect and its reason. Compatible means that the
+callers do not need to change, not that the behavior stays the same. _Avoid_: impact, severity

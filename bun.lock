@@ -9,6 +9,7 @@
         "@cspell/cspell-junit-reporter": "10.7.0",
         "@earendil-works/pi-coding-agent": "1.10.0",
         "@types/bun": "catalog:",
+        "cf": "catalog:",
         "cspell": "10.7.0",
         "oxfmt": "0.82.0",
         "oxlint": "1.97.0",
@@ -178,7 +179,6 @@
         "typescript": "catalog:typescript-6",
         "vite": "catalog:",
         "vitest": "catalog:",
-        "wrangler": "catalog:",
       },
     },
     "workspaces/web-apps/apps/calendar-visualizer": {
@@ -213,7 +213,6 @@
         "oxlint-tsgolint": "catalog:",
         "typescript": "catalog:typescript-6",
         "vitest": "catalog:",
-        "wrangler": "catalog:",
       },
     },
     "workspaces/web-apps/apps/davidjfelix.com": {
@@ -238,7 +237,6 @@
         "oxlint-tsgolint": "catalog:",
         "typescript": "catalog:typescript-6",
         "vitest": "catalog:",
-        "wrangler": "catalog:",
       },
     },
     "workspaces/web-apps/apps/djf.io": {
@@ -290,7 +288,6 @@
         "pagefind": "1.6.0",
         "typescript": "catalog:typescript-6",
         "vitest": "catalog:",
-        "wrangler": "catalog:",
       },
     },
     "workspaces/web-apps/apps/f311x": {
@@ -396,7 +393,6 @@
         "typescript": "catalog:typescript-7",
         "vite": "catalog:",
         "vitest": "catalog:",
-        "wrangler": "catalog:",
       },
     },
     "workspaces/web-apps/apps/monicandavid.com": {
@@ -430,7 +426,6 @@
         "vite": "catalog:",
         "vitest": "catalog:",
         "vitest-browser-svelte": "3.1.0",
-        "wrangler": "catalog:",
       },
     },
     "workspaces/web-apps/apps/onvibes.org": {
@@ -476,7 +471,6 @@
         "vite": "catalog:",
         "vitest": "catalog:",
         "vitest-browser-react": "2.3.0",
-        "wrangler": "catalog:",
       },
     },
     "workspaces/web-apps/apps/pkg.dog": {
@@ -541,7 +535,6 @@
         "typescript": "catalog:typescript-7",
         "vite": "catalog:",
         "vitest": "catalog:",
-        "wrangler": "catalog:",
       },
     },
     "workspaces/web-apps/apps/revision.city": {
@@ -624,7 +617,6 @@
         "typescript": "catalog:typescript-7",
         "vite": "catalog:",
         "vitest": "catalog:",
-        "wrangler": "catalog:",
       },
     },
     "workspaces/web-apps/apps/startchi.com": {
@@ -665,7 +657,6 @@
         "typescript": "catalog:typescript-7",
         "vite": "catalog:",
         "vitest": "catalog:",
-        "wrangler": "catalog:",
       },
     },
     "workspaces/web-apps/packages/og": {

@@ -77,6 +77,11 @@ parameters and return type of a function. A symbol change holds the declaration 
 that has the symbol, except when the symbol has no body or the text is over 500 characters. _Avoid_:
 signature, which the symbol code uses for the hashes of a symbol
 
+**Body hash**: The hash of the code of a symbol without its name, on an added or a deleted symbol
+change. White space does not change it. An added change and a deleted change with the same body hash
+hold the same code, such as a function that moved to another file. _Avoid_: content hash, which also
+holds the name
+
 ### Flags
 
 **Flag**: A switch in `src/flags/flags.ts` that turns an unfinished feature on or off. Each flag has

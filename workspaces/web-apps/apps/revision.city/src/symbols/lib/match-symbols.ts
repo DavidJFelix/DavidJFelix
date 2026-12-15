@@ -80,6 +80,7 @@ export function matchSymbols({oldSymbols, newSymbols}: MatchSymbolsParams): Symb
       newRange: symbol.range,
       ...exportMarkOf([symbol]),
       ...declarationsOf({candidate: symbol}),
+      bodyHash: bodyHash(symbol),
     })
   }
   for (const symbol of unmatchedOld) {
@@ -91,6 +92,7 @@ export function matchSymbols({oldSymbols, newSymbols}: MatchSymbolsParams): Symb
       oldRange: symbol.range,
       ...exportMarkOf([symbol]),
       ...declarationsOf({previous: symbol}),
+      bodyHash: bodyHash(symbol),
     })
   }
 
@@ -631,13 +633,14 @@ function bodyHash(symbol: CodeSymbol): string {
 // tokens, in order, that spell the name without its white space are removed.
 function withoutName(symbol: CodeSymbol): readonly string[] {
   const name = compact(symbol.name)
-  const whole = symbol.tokens.findIndex((token) => tokenForms(token).includes(name))
+  const formsOf = createTokenFormsReader()
+  const whole = symbol.tokens.findIndex((token) => formsOf(token).includes(name))
   if (whole !== -1) {
     return symbol.tokens.toSpliced(whole, 1)
   }
   let spelled = 0
   return symbol.tokens.filter((token) => {
-    const form = tokenForms(token).find(
+    const form = formsOf(token).find(
       (text) => text !== '' && spelled < name.length && name.startsWith(text, spelled),
     )
     if (form === undefined) {
@@ -646,6 +649,21 @@ function withoutName(symbol: CodeSymbol): readonly string[] {
     spelled += form.length
     return false
   })
+}
+
+// Each added and deleted symbol gets a body hash, and most tokens repeat, such
+// as keywords and brackets. So the reader makes the forms of each token once.
+function createTokenFormsReader(): (token: string) => readonly string[] {
+  const formsByToken = new Map<string, readonly string[]>()
+  return (token) => {
+    const known = formsByToken.get(token)
+    if (known !== undefined) {
+      return known
+    }
+    const forms = tokenForms(token)
+    formsByToken.set(token, forms)
+    return forms
+  }
 }
 
 function tokenForms(token: string): readonly string[] {

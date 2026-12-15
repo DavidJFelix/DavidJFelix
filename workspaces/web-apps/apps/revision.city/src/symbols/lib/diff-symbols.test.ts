@@ -939,3 +939,137 @@ test('orders changes by bucket then by position in the new file', async () => {
     'deleted:goes',
   ])
 })
+
+const TOTAL_FUNCTION = [
+  'export function total(items, rate) {',
+  '  const sum = items.reduce((subtotal, item) => subtotal + item.price, 0)',
+  '  return sum * rate',
+  '}',
+  '',
+].join('\n')
+
+const PYTHON_TOTAL_FUNCTION = [
+  'def total(items, rate):',
+  '    value = sum(item.price for item in items)',
+  '    return value * rate',
+  '',
+].join('\n')
+
+interface FileSource {
+  path: string
+  source: string
+}
+
+interface DiffMoveParams {
+  from: FileSource
+  to: FileSource
+}
+
+// The engine reads one file at a time. So a symbol that moved to another file
+// is a deleted change in one file and an added change in the other.
+async function diffMove({from, to}: DiffMoveParams) {
+  const before = await diffSymbols({path: from.path, oldSource: from.source, newSource: ''})
+  const after = await diffSymbols({path: to.path, oldSource: '', newSource: to.source})
+  return {deleted: before.changes, added: after.changes}
+}
+
+test.each([
+  {
+    move: 'the same TypeScript code',
+    from: {path: 'src/cart.ts', source: TOTAL_FUNCTION},
+    to: {path: 'src/price.ts', source: TOTAL_FUNCTION},
+  },
+  {
+    move: 'the same Python code',
+    from: {path: 'cart.py', source: PYTHON_TOTAL_FUNCTION},
+    to: {path: 'price.py', source: PYTHON_TOTAL_FUNCTION},
+  },
+  {
+    move: 'a new name',
+    from: {path: 'src/cart.ts', source: TOTAL_FUNCTION},
+    to: {path: 'src/price.ts', source: TOTAL_FUNCTION.replace('total', 'sumPrices')},
+  },
+  {
+    move: 'other line breaks and indentation',
+    from: {path: 'src/cart.ts', source: TOTAL_FUNCTION},
+    to: {
+      path: 'src/price.ts',
+      source: [
+        'export function total(items, rate) {',
+        '    const sum = items.reduce(',
+        '      (subtotal, item) => subtotal + item.price,',
+        '      0',
+        '    )',
+        '    return sum * rate',
+        '}',
+        '',
+      ].join('\n'),
+    },
+  },
+  {
+    move: 'other Python indentation',
+    from: {path: 'cart.py', source: PYTHON_TOTAL_FUNCTION},
+    to: {path: 'price.py', source: PYTHON_TOTAL_FUNCTION.replaceAll('    ', '  ')},
+  },
+  {
+    move: 'no `export` keyword',
+    from: {path: 'src/cart.ts', source: TOTAL_FUNCTION},
+    to: {path: 'src/price.ts', source: TOTAL_FUNCTION.replace('export ', '')},
+  },
+])('keeps one body hash for a function moved to another file with $move', async ({from, to}) => {
+  const {deleted, added} = await diffMove({from, to})
+
+  expect(deleted).toMatchObject([
+    {type: 'deleted', bodyHash: expect.stringMatching(/^[0-9a-f]{8}$/)},
+  ])
+  expect(added).toMatchObject([{type: 'added', bodyHash: deleted[0].bodyHash}])
+})
+
+test('gives another body hash to a function moved to another file with one new token', async () => {
+  const {deleted, added} = await diffMove({
+    from: {path: 'src/cart.ts', source: TOTAL_FUNCTION},
+    to: {path: 'src/price.ts', source: TOTAL_FUNCTION.replace('item.price', 'item.cost')},
+  })
+
+  expect(added[0].bodyHash).toBeDefined()
+  expect(added[0].bodyHash).not.toBe(deleted[0].bodyHash)
+})
+
+test('gives no body hash to a modified, a renamed or a moved change', async () => {
+  const oldSource = [
+    'export function edited() {\n  return 1\n}',
+    `function sum(items, rate) {\n  ${CART_TOTAL}\n}`,
+    `class Logger {\n  write(level, message) {\n    ${LOG_LINE}\n  }\n}`,
+    'class Output {}',
+  ].join('\n')
+  const newSource = [
+    'export function edited() {\n  return 2\n}',
+    `function add(items, rate) {\n  ${CART_TOTAL}\n}`,
+    'class Logger {}',
+    `class Output {\n  write(level, message) {\n    ${LOG_LINE}\n  }\n}`,
+  ].join('\n')
+
+  const diff = await diffSymbols({path: 'src/cart.ts', oldSource, newSource})
+
+  expect(diff.changes.map((change) => change.type)).toEqual(['modified', 'renamed', 'moved'])
+  expect(diff.changes.filter((change) => Object.hasOwn(change, 'bodyHash'))).toEqual([])
+})
+
+test('gives no body hash to the row of an overload group that lost an overload', async () => {
+  const oldSource = [
+    'export function parse(input: string): Node',
+    'export function parse(input: number): Node',
+    'export function parse(input: string[]): Node[]',
+    ...PARSE_IMPLEMENTATION,
+  ].join('\n')
+  const newSource = [
+    'export function parse(input: string): Node',
+    'export function parse(input: string[]): Node[]',
+    ...PARSE_IMPLEMENTATION,
+  ].join('\n')
+
+  const diff = await diffSymbols({path: 'src/parse.ts', oldSource, newSource})
+
+  expect(diff.changes).toMatchObject([{type: 'modified', detail: {item: 'overload'}}])
+  expect(diff.changes[0]).not.toHaveProperty('bodyHash')
+})

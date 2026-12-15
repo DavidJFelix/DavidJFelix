@@ -76,3 +76,51 @@ test('saveFlagOverride deletes the cookie when the last override goes back to it
   expect(cookies.has(FLAG_OVERRIDES_COOKIE)).toBe(false)
   expect(remove).toHaveBeenCalledWith({name: FLAG_OVERRIDES_COOKIE, path: '/'})
 })
+
+test('saveFlagOverride keeps both values when two saves overlap', async () => {
+  const {cookies} = stubCookieStore()
+
+  await Promise.all([
+    saveFlagOverride({
+      definitions: DEFINITIONS,
+      environment: 'production',
+      name: 'first',
+      isOn: true,
+    }),
+    saveFlagOverride({
+      definitions: DEFINITIONS,
+      environment: 'production',
+      name: 'second',
+      isOn: true,
+    }),
+  ])
+
+  expect(readSavedOverrides(cookies)).toEqual(
+    new Map([
+      ['first', true],
+      ['second', true],
+    ]),
+  )
+})
+
+test('saveFlagOverride still saves after the save before it fails', async () => {
+  const {cookies, set} = stubCookieStore()
+  set.mockRejectedValueOnce(new Error('blocked'))
+
+  const failed = saveFlagOverride({
+    definitions: DEFINITIONS,
+    environment: 'production',
+    name: 'first',
+    isOn: true,
+  })
+  const saved = saveFlagOverride({
+    definitions: DEFINITIONS,
+    environment: 'production',
+    name: 'second',
+    isOn: true,
+  })
+
+  await expect(failed).rejects.toThrow('blocked')
+  await saved
+  expect(readSavedOverrides(cookies)).toEqual(new Map([['second', true]]))
+})

@@ -2,6 +2,7 @@
 
 import {createHmac} from 'node:crypto'
 import {expect, test, vi} from 'vitest'
+import {createMemoryReviewRunStore, type ReviewRun, type ReviewRunStatus} from './review-run-store'
 import {
   decideDismiss,
   decideRerun,
@@ -326,11 +327,17 @@ const threadEvent = {
   thread: {comments: [{user: {login: 'revisioncity[bot]'}}, {user: {login: 'DavidJFelix'}}]},
 }
 
+// A sync that passes check run 31.
+const resolvingSync = () =>
+  vi.fn<NonNullable<HandleReviewWebhookParams['syncCheckRun']>>(async () => ({
+    result: 'resolved',
+    checkRunId: 31,
+    status: 'resolved',
+  }))
+
 test('handleReviewWebhook syncs the check run when a thread of the app is resolved', async () => {
   const workflow = fakeWorkflow()
-  const syncCheckRun = vi.fn<NonNullable<HandleReviewWebhookParams['syncCheckRun']>>(
-    async () => 'resolved',
-  )
+  const syncCheckRun = resolvingSync()
   const log = fakeLog()
 
   const response = await handleReviewWebhook({
@@ -362,6 +369,64 @@ test('handleReviewWebhook syncs the check run when a thread of the app is resolv
   ])
 })
 
+// A run that runReview stored for check run 31 of the pull request in the
+// events.
+const storedRun = (changes: Partial<ReviewRun> = {}): ReviewRun => ({
+  runId: 'run-1',
+  pullRequestKey: 'davidjfelix/davidjfelix#769',
+  headSha,
+  checkRunId: 31,
+  status: 'failed-resolvable',
+  reportedFindingCount: 1,
+  highestReportedSeverity: 'high',
+  startedAt: new Date('2026-12-12T10:00:00Z'),
+  finishedAt: new Date('2026-12-12T10:05:00Z'),
+  ...changes,
+})
+
+// The test reads the stored run from `runs`.
+function storeWith(run: ReviewRun) {
+  const runs = new Map([[run.runId, run]])
+  return {reviewRunStore: createMemoryReviewRunStore(runs), runs}
+}
+
+test.each<{result: 'resolved' | 'reopened'; before: ReviewRunStatus; after: ReviewRunStatus}>([
+  {result: 'resolved', before: 'failed-resolvable', after: 'resolved'},
+  {result: 'reopened', before: 'resolved', after: 'failed-resolvable'},
+])(
+  'handleReviewWebhook stores the new status of a check run that a thread sync $result',
+  async ({result, before, after}) => {
+    const {reviewRunStore, runs} = storeWith(storedRun({status: before}))
+
+    const response = await handleReviewWebhook({
+      request: webhookRequest({payload: threadEvent, event: 'pull_request_review_thread'}),
+      secret,
+      workflow: fakeWorkflow(),
+      syncCheckRun: async () => ({result, checkRunId: 31, status: after}),
+      reviewRunStore,
+    })
+
+    expect(await response.json()).toEqual({status: result})
+    expect(runs.get('run-1')).toEqual(storedRun({status: after}))
+  },
+)
+
+test('handleReviewWebhook stores nothing when a thread sync changes nothing', async () => {
+  const {reviewRunStore} = storeWith(storedRun())
+  const setStatus = vi.spyOn(reviewRunStore, 'setStatusByCheckRunId')
+
+  const response = await handleReviewWebhook({
+    request: webhookRequest({payload: threadEvent, event: 'pull_request_review_thread'}),
+    secret,
+    workflow: fakeWorkflow(),
+    syncCheckRun: async () => ({result: 'unchanged'}),
+    reviewRunStore,
+  })
+
+  expect(await response.json()).toEqual({status: 'unchanged'})
+  expect(setStatus).not.toHaveBeenCalled()
+})
+
 test('handleReviewWebhook ignores a thread event on a deployment without the app key', async () => {
   const response = await handleReviewWebhook({
     request: webhookRequest({payload: threadEvent, event: 'pull_request_review_thread'}),
@@ -374,9 +439,7 @@ test('handleReviewWebhook ignores a thread event on a deployment without the app
 })
 
 test('handleReviewWebhook ignores a thread that the app did not start', async () => {
-  const syncCheckRun = vi.fn<NonNullable<HandleReviewWebhookParams['syncCheckRun']>>(
-    async () => 'resolved',
-  )
+  const syncCheckRun = resolvingSync()
 
   const response = await handleReviewWebhook({
     request: webhookRequest({
@@ -457,6 +520,114 @@ test('handleReviewWebhook dismisses the check run when its button is clicked', a
     [deliveryEvent({githubEvent: 'check_run', action: 'requested_action', decision: 'dismissed'})],
   ])
 })
+
+test('handleReviewWebhook stores the dismissed status of the check run', async () => {
+  const {reviewRunStore, runs} = storeWith(storedRun({status: 'failed'}))
+
+  const response = await handleReviewWebhook({
+    request: webhookRequest({payload: checkRunEvent, event: 'check_run'}),
+    secret,
+    workflow: fakeWorkflow(),
+    dismissCheckRun: async () => 'dismissed',
+    reviewRunStore,
+  })
+
+  expect(await response.json()).toEqual({status: 'dismissed'})
+  expect(runs.get('run-1')).toEqual(storedRun({status: 'dismissed'}))
+})
+
+test.each(['refused', 'unchanged'] as const)(
+  'handleReviewWebhook stores nothing when the dismissal is %s',
+  async (result) => {
+    const {reviewRunStore} = storeWith(storedRun({status: 'failed'}))
+    const setStatus = vi.spyOn(reviewRunStore, 'setStatusByCheckRunId')
+
+    const response = await handleReviewWebhook({
+      request: webhookRequest({payload: checkRunEvent, event: 'check_run'}),
+      secret,
+      workflow: fakeWorkflow(),
+      dismissCheckRun: async () => result,
+      reviewRunStore,
+    })
+
+    expect(await response.json()).toEqual({status: result})
+    expect(setStatus).not.toHaveBeenCalled()
+  },
+)
+
+// The handlers below pass check run 31 on each of these events, and the answer
+// names the new status.
+const passingEvents = [
+  {
+    name: 'a thread sync',
+    event: 'pull_request_review_thread',
+    payload: threadEvent,
+    status: 'resolved',
+  },
+  {name: 'a dismissal', event: 'check_run', payload: checkRunEvent, status: 'dismissed'},
+]
+
+const passingHandlers = () => ({
+  syncCheckRun: resolvingSync(),
+  dismissCheckRun: vi.fn<NonNullable<HandleReviewWebhookParams['dismissCheckRun']>>(
+    async () => 'dismissed',
+  ),
+})
+
+test.each(passingEvents)(
+  'handleReviewWebhook answers $name as usual when the review run store fails, and warns',
+  async ({event, payload, status}) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const handlers = passingHandlers()
+    const log = fakeLog()
+
+    const response = await handleReviewWebhook({
+      request: webhookRequest({payload, event}),
+      secret,
+      workflow: fakeWorkflow(),
+      ...handlers,
+      reviewRunStore: {
+        ...createMemoryReviewRunStore(),
+        setStatusByCheckRunId: async () => {
+          throw new Error('D1 is down')
+        },
+      },
+      log,
+    })
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({status})
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({decision: status}))
+    expect(
+      handlers.syncCheckRun.mock.calls.length + handlers.dismissCheckRun.mock.calls.length,
+    ).toBe(1)
+    expect(warn).toHaveBeenCalledWith('Could not store the review run status', {
+      checkRunId: 31,
+      status,
+      error: 'Error: D1 is down',
+    })
+    warn.mockRestore()
+  },
+)
+
+test.each(passingEvents)(
+  'handleReviewWebhook changes no stored run on $name when no run owns the check run',
+  async ({event, payload, status}) => {
+    const otherRun = storedRun({checkRunId: 32, status: 'failed'})
+    const {reviewRunStore, runs} = storeWith(otherRun)
+
+    const response = await handleReviewWebhook({
+      request: webhookRequest({payload, event}),
+      secret,
+      workflow: fakeWorkflow(),
+      ...passingHandlers(),
+      reviewRunStore,
+    })
+
+    expect(await response.json()).toEqual({status})
+    expect([...runs.values()]).toEqual([otherRun])
+  },
+)
 
 test.each([
   {name: 'without the app key', payload: checkRunEvent, withDismiss: false},

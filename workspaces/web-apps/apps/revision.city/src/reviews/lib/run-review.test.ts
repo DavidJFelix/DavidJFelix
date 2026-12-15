@@ -1204,13 +1204,14 @@ test('runReview reviews at most 150 chunks, in steps, and loads the head tree on
 
 test('runReview keeps each step result under 1 MiB when each answer is at the finding limits', async () => {
   // One character above U+00FF makes V8 store the whole string with 2 bytes for
-  // each character. The title, the body, and the count of findings are over their
-  // limits, and the suggestion is at its limit.
+  // each character. The title, the body, the count of findings, and the proof
+  // are over their limits, and the suggestion is at its limit.
   const text = (length: number) => '\u0101'.repeat(length)
   const finding = {
     severity: 'critical',
     title: text(300),
     body: text(4000),
+    checked: true,
     label: 2,
     suggestion: text(3000),
   }
@@ -1218,7 +1219,15 @@ test('runReview keeps each step result under 1 MiB when each answer is at the fi
     [FILES]: () => [changedFile('src/a.ts', SMALL_PATCH), changedFile('src/b.ts', SMALL_PATCH)],
   })
   const {step, results} = recordingStep()
-  const chat = answering(Array.from({length: 25}, () => finding))
+  const chat = vi.fn<Chat>(async () => ({
+    content: JSON.stringify({
+      findings: Array.from({length: 25}, () => finding),
+      confirmed: true,
+      proof: `a.ts ${text(1600)}`,
+    }),
+    toolCalls: [],
+    usage,
+  }))
 
   await runReview(runParams({step, request: github.request, chat}))
 

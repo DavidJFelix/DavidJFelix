@@ -167,7 +167,7 @@ export async function postReview({
         body: formatReviewBody({findings: freshFindings, inlineAccepted: true}),
         comments: fresh.map(({finding, fingerprint}) => ({
           path: finding.path,
-          body: formatFindingComment(finding, fingerprint),
+          body: formatFindingComment({finding, fingerprint, repository, headSha}),
           side: 'RIGHT',
           line: finding.endLine,
           ...(finding.startLine < finding.endLine

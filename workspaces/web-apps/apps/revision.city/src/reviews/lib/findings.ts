@@ -15,6 +15,27 @@ export function hasLetterOrDigit(text: string): boolean {
   return LETTER_OR_DIGIT.test(text)
 }
 
+const proofQuoteSchema = z.object({
+  claim: z.string().optional(),
+  quote: z.string().optional(),
+  file: z
+    .object({
+      path: z.string(),
+      lines: z.object({first: z.int().positive(), last: z.int().positive()}).optional(),
+    })
+    .optional(),
+  unresolvedPath: z.string().optional(),
+})
+
+export type ProofQuote = z.infer<typeof proofQuoteSchema>
+
+const findingProofSchema = z.object({
+  quotes: z.array(proofQuoteSchema),
+  conclusion: z.string().optional(),
+})
+
+export type FindingProof = z.infer<typeof findingProofSchema>
+
 export const modelFindingSchema = z.object({
   severity: z.enum(SEVERITIES),
   title: z.string().regex(LETTER_OR_DIGIT),
@@ -27,9 +48,13 @@ export const modelFindingSchema = z.object({
   label: z.int().positive(),
   endLabel: z.int().positive().nullish(),
   suggestion: z.string().nullish(),
+  // Only the check of a finding sets it.
+  proof: findingProofSchema.optional(),
 })
 
 export type ModelFinding = z.infer<typeof modelFindingSchema>
+
+export const reviewerFindingSchema = modelFindingSchema.omit({proof: true})
 
 // The items stay unknown here, so that the caller can check each finding on its
 // own. Then one malformed finding does not hide the valid ones.
@@ -115,6 +140,7 @@ export interface Finding {
   startLine: number
   endLine: number
   suggestion?: string
+  proof?: FindingProof
 }
 
 export interface IsAtLeastParams {
@@ -140,6 +166,11 @@ const MAX_FINDINGS_PER_ANSWER = 20
 const MAX_TITLE_LENGTH = 200
 const MAX_BODY_LENGTH = 3000
 const MAX_SUGGESTION_LENGTH = 3000
+const MAX_PROOF_QUOTES = 4
+const MAX_CLAIM_LENGTH = 200
+const MAX_QUOTE_LENGTH = 400
+const MAX_CONCLUSION_LENGTH = 1300
+const MAX_PROOF_PATH_LENGTH = 200
 
 export interface IsInChunkParams {
   chunk: ReviewChunk
@@ -170,7 +201,7 @@ export function anchorFindings({
         return []
       }
       const endLine = rangeEndLine({newLineByLabel: rendered.newLineByLabel, finding, startLine})
-      const {suggestion} = finding
+      const {suggestion, proof} = finding
       return [
         {
           reviewerId,
@@ -186,6 +217,7 @@ export function anchorFindings({
           ...(typeof suggestion === 'string' && endLine !== undefined && isUsable(suggestion)
             ? {suggestion}
             : {}),
+          ...(proof === undefined ? {} : {proof: clipProof(proof)}),
         },
       ]
     })
@@ -205,6 +237,25 @@ function isUsable(suggestion: string): boolean {
 
 function clip(text: string, maxLength: number): string {
   return text.length <= maxLength ? text : `${text.slice(0, maxLength - 3)}...`
+}
+
+function clipProof({quotes, conclusion}: FindingProof): FindingProof {
+  return {
+    quotes: quotes.slice(0, MAX_PROOF_QUOTES).map(clipProofQuote),
+    ...(conclusion === undefined ? {} : {conclusion: clip(conclusion, MAX_CONCLUSION_LENGTH)}),
+  }
+}
+
+// A cut path names another file, so a file with a long path is left out.
+function clipProofQuote({claim, quote, file, unresolvedPath}: ProofQuote): ProofQuote {
+  return {
+    ...(claim === undefined ? {} : {claim: clip(claim, MAX_CLAIM_LENGTH)}),
+    ...(quote === undefined ? {} : {quote: clip(quote, MAX_QUOTE_LENGTH)}),
+    ...(file === undefined || file.path.length > MAX_PROOF_PATH_LENGTH ? {} : {file}),
+    ...(unresolvedPath === undefined
+      ? {}
+      : {unresolvedPath: clip(unresolvedPath, MAX_PROOF_PATH_LENGTH)}),
+  }
 }
 
 export function bySeverity(a: {severity: Severity}, b: {severity: Severity}): number {

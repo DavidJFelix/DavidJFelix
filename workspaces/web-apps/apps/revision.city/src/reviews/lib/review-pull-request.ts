@@ -7,7 +7,7 @@ import {
   isInChunk,
   type ModelFinding,
   modelAnswerSchema,
-  modelFindingSchema,
+  reviewerFindingSchema,
 } from './findings'
 import {
   addUsage,
@@ -170,7 +170,7 @@ function parseModelAnswer(text: string): ParsedModelAnswer {
     return {findings: [], error: describeUnreadableAnswer(text)}
   }
   const findings = items.flatMap((item) => {
-    const parsed = modelFindingSchema.safeParse(item)
+    const parsed = reviewerFindingSchema.safeParse(item)
     return parsed.success ? [parsed.data] : []
   })
   const malformedCount = items.length - findings.length
@@ -198,10 +198,10 @@ function readFindingItems(text: string): unknown[] | undefined {
   if (list !== undefined) {
     return list
   }
-  if (matchTopLevelJson(text, modelFindingSchema).length > 1) {
+  if (matchTopLevelJson(text, reviewerFindingSchema).length > 1) {
     return undefined
   }
-  const finding = tryExtractJson(text, modelFindingSchema)
+  const finding = tryExtractJson(text, reviewerFindingSchema)
   return finding === undefined ? undefined : [finding]
 }
 
@@ -244,7 +244,7 @@ const findingsTextSchema = z.union([
 ])
 
 function describeMissingFindingsList(text: string): string {
-  const looseFindingCount = matchTopLevelJson(text, modelFindingSchema).length
+  const looseFindingCount = matchTopLevelJson(text, reviewerFindingSchema).length
   if (looseFindingCount > 1) {
     return `No findings list: ${looseFindingCount} findings without a list around them`
   }

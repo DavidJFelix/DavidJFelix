@@ -58,7 +58,7 @@ export type RunStep = <Result extends Rpc.Serializable<Result>>(
 const MAX_REVIEWED_CHUNKS = 150
 
 // Cloudflare keeps at most 1 MiB for each Workflow step result. The result of 3
-// chunk reviews whose answers are at the finding limits is about 0.72 MiB.
+// chunk reviews whose answers are at the finding limits is about 0.76 MiB.
 const UNITS_PER_STEP = 3
 const PARALLEL_STEPS = 6
 

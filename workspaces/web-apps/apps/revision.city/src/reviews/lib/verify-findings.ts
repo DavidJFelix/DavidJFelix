@@ -62,8 +62,8 @@ export interface VerifiedFindings {
   retryable?: boolean
 }
 
-// Checks each finding that the review would post. A confirmed finding gets its
-// proof added to the body.
+// Checks each finding that the review would post. A confirmed finding gets the
+// proof of its check.
 export async function verifyFindings({
   findings,
   prompt,
@@ -131,7 +131,7 @@ export async function verifyFindings({
       }
     }
     return {
-      finding: {...finding, body: `${finding.body}\n\nProof: ${answer.proof}`},
+      finding: {...finding, proof: {quotes: [], conclusion: answer.proof}},
       verdict: 'confirmed',
     }
   })

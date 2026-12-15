@@ -44,7 +44,7 @@ test('verifyFindings adds the proof to a confirmed finding', async () => {
   const verified = await verify([finding()], chat)
 
   expect(verified).toEqual({
-    findings: [finding({body: 'Breaks\n\nProof: a.ts line 2 drops the value.'})],
+    findings: [finding({proof: {quotes: [], conclusion: 'a.ts line 2 drops the value.'}})],
     usage,
     reads: [],
   })
@@ -233,7 +233,9 @@ test('verifyFindings takes a proof that names a file that the check read', async
   })
 
   expect(verified.error).toBeUndefined()
-  expect(verified.findings).toEqual([finding({body: 'Breaks\n\nProof: b.ts L1 is null.'})])
+  expect(verified.findings).toEqual([
+    finding({proof: {quotes: [], conclusion: 'b.ts L1 is null.'}}),
+  ])
   expect(verified.reads).toEqual([{path: 'src/b.ts', sha: 'b'}])
 })
 

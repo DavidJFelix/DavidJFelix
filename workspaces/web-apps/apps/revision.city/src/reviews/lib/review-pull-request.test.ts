@@ -1090,10 +1090,59 @@ test.each([
     })
 
     expect(askModel).toHaveBeenCalledTimes(2)
-    expect(review.findings.map(({checked, body}) => [checked, body])).toEqual([
-      [true, `Breaks\n\nProof: ${verifyAnswer.proof}`],
+    expect(review.findings.map(({checked, body, proof}) => [checked, body, proof])).toEqual([
+      [true, 'Breaks', {quotes: [], conclusion: verifyAnswer.proof}],
     ])
     expect(review.failures).toEqual([])
+  },
+)
+
+test.each([
+  {
+    name: 'in the saved shape',
+    fromReviewer: {quotes: [{claim: 'The reviewer wrote this.'}], conclusion: 'Trust me.'},
+  },
+  {name: 'as text', fromReviewer: 'a.ts line 2 adds it.'},
+])(
+  'reviewPullRequest takes a proof only from the check, not a proof $name from the reviewer',
+  async ({fromReviewer}) => {
+    const reviewerAnswer = {
+      findings: [
+        {...MEDIUM_FINDING, proof: fromReviewer},
+        {...MEDIUM_FINDING, checked: false, label: 1, proof: fromReviewer},
+      ],
+    }
+    const askModel = vi.fn<AskModel>(async ({system}) => ({
+      text: JSON.stringify(
+        system.startsWith('You check one finding') ? verifyAnswer : reviewerAnswer,
+      ),
+      usage,
+      reads: [],
+    }))
+    const store = createMemoryChunkReviewStore()
+    const review = () =>
+      reviewPullRequest({
+        files: files(5),
+        reviewers: REVIEWERS.slice(0, 1),
+        model: 'vendor/model',
+        description: DESCRIPTION,
+        store,
+        engine: {name: 'harness', askModel},
+        scope: 'test',
+      })
+
+    const first = await review()
+    const fromSavedResult = await review()
+
+    expect(askModel).toHaveBeenCalledTimes(2)
+    expect(first.failures).toEqual([])
+    expect(fromSavedResult.cachedCount).toBe(1)
+    for (const {findings} of [first, fromSavedResult]) {
+      expect(findings.map(({checked, proof}) => [checked, proof])).toEqual([
+        [true, {quotes: [], conclusion: verifyAnswer.proof}],
+        [false, undefined],
+      ])
+    }
   },
 )
 

@@ -1,8 +1,8 @@
 # revision.city — Context
 
 revision.city (`apps/revision.city`) is a version control service centered on review. This glossary
-holds the words of the diff viewer under `/diffs`, its Symbols tab and the inbox. The words of the
-review engine join it later.
+holds the words of the diff viewer under `/diffs`, its Symbols tab, the inbox and the flags. The
+words of the review engine join it later.
 
 ## Language
 
@@ -65,3 +65,11 @@ renamed, moved or deleted. _Avoid_: entity change
 symbol has the same name under a different parent symbol. _Avoid_: relocated
 
 **Symbol diff**: The list of symbol changes in one file diff. _Avoid_: entity diff
+
+### Flags
+
+**Flag**: A switch in `src/flags/flags.ts` that turns an unfinished feature on or off. Each flag has
+a default for each environment: local, preview and production. _Avoid_: feature toggle, feature gate
+
+**Flag override**: The on or off value that a visitor sets for a flag in the `flag-overrides`
+cookie. It wins over the default, for that visitor only. _Avoid_: flag setting, flag preference

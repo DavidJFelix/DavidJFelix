@@ -541,6 +541,7 @@
       "name": "@davidjfelix/revision.city",
       "dependencies": {
         "@ark-ui/react": "catalog:",
+        "@davidjfelix/flags": "workspace:*",
         "@davidjfelix/og": "workspace:*",
         "@davidjfelix/theme": "workspace:*",
         "@fontsource-variable/geist": "catalog:",
@@ -658,6 +659,30 @@
         "vite": "catalog:",
         "vitest": "catalog:",
       },
+    },
+    "workspaces/web-apps/packages/flags": {
+      "name": "@davidjfelix/flags",
+      "devDependencies": {
+        "@davidjfelix/tsconfig": "workspace:*",
+        "@testing-library/dom": "catalog:",
+        "@testing-library/react": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "@vitest/coverage-v8": "catalog:",
+        "fast-check": "catalog:",
+        "jsdom": "catalog:",
+        "oxlint-tsgolint": "catalog:",
+        "react": "catalog:",
+        "react-dom": "catalog:",
+        "typescript": "catalog:typescript-7",
+        "vitest": "catalog:",
+      },
+      "peerDependencies": {
+        "react": "^19.0.0",
+      },
+      "optionalPeers": [
+        "react",
+      ],
     },
     "workspaces/web-apps/packages/og": {
       "name": "@davidjfelix/og",
@@ -1242,6 +1267,8 @@
     "@davidjfelix/djf.io": ["@davidjfelix/djf.io@workspace:workspaces/web-apps/apps/djf.io"],
 
     "@davidjfelix/f311x": ["@davidjfelix/f311x@workspace:workspaces/web-apps/apps/f311x"],
+
+    "@davidjfelix/flags": ["@davidjfelix/flags@workspace:workspaces/web-apps/packages/flags"],
 
     "@davidjfelix/forzamonica.com": ["@davidjfelix/forzamonica.com@workspace:workspaces/web-apps/apps/forzamonica.com"],
 

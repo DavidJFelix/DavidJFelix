@@ -27,6 +27,7 @@
   },
   "dependencies": {
     "@ark-ui/react": "catalog:",
+    "@davidjfelix/flags": "workspace:*",
     "@davidjfelix/og": "workspace:*",
     "@davidjfelix/theme": "workspace:*",
     "@fontsource-variable/geist": "catalog:",

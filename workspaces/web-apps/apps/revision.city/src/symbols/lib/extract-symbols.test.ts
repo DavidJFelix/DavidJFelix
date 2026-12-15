@@ -629,7 +629,7 @@ static COUNT: u32 = 0;
   },
   {
     title:
-      'Rust impl blocks of a type or trait that the file declares without pub, macro_export with arguments, and pub(self)',
+      'Rust impl blocks of a type or trait that its module declares without pub, macro_export with arguments, and pub(self)',
     language: 'rust',
     source: `struct Parser {}
 impl Parser {
@@ -646,6 +646,13 @@ impl<T> From<T> for Vec<T> {fn from(value: T) {}}
 pub mod shapes {
   struct Corner {}
   impl Corner {pub fn new() {}}
+}
+pub mod open {
+  pub struct Config {}
+}
+pub mod closed {
+  struct Config {}
+  impl Config {pub fn load() {}}
 }
 mod external;
 #[macro_export(local_inner_macros)]
@@ -672,6 +679,12 @@ pub(super) fn parent() {}
       'struct shapes.Corner': false,
       'impl shapes.Corner': false,
       'function shapes.Corner.new': false,
+      'module open': true,
+      'struct open.Config': true,
+      'module closed': true,
+      'struct closed.Config': false,
+      'impl closed.Config': false,
+      'function closed.Config.load': false,
       'module external': false,
       'macro shown': true,
       'function private': false,

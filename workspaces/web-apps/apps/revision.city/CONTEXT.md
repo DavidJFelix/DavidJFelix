@@ -56,7 +56,7 @@ exported is not exported. TypeScript and JavaScript: a declaration under `export
 `export {...}` list, or an assignment to `module.exports` or `exports`, but not a `private` or
 `#name` class member. Go: a package-level name that starts with an upper case letter. Rust: an item
 with `pub` (but not `pub(self)`), a `#[macro_export]` macro, or an item of a trait or a trait impl.
-A Rust impl block counts unless the file declares its type or its trait without `pub`. Python: a
+A Rust impl block counts unless its module declares its type or its trait without `pub`. Python: a
 name at module or class level with no leading `_`, or a name that starts and ends with `__`, such as
 `__init__`. Java: `public` or `protected`, or a member of an interface that is not `private`, but
 not a member of an anonymous class. Other languages have no rule yet. _Avoid_: public symbol,

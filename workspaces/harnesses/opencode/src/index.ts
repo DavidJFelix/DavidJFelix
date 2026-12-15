@@ -19,6 +19,9 @@ const SMOKE_MODEL = 'deepseek/deepseek-v4-pro'
 
 const UNKNOWN_MODEL = 'smoke/no-such-model'
 
+// The local model server cuts the reply to a request with this system prompt.
+const CUT_SYSTEM = 'You answer the smoke test. The cap cuts your reply.'
+
 const CONCURRENT_REQUESTS = 10
 
 // Each case is one request with one tool, and all of them run at the same time
@@ -79,6 +82,11 @@ const askWithoutTools = (agent: Agent, model?: string) => {
     .then((answer) => ({system, model, answer}))
 }
 
+const askWithCutReply = (agent: Agent) =>
+  agent
+    .ask({prompt: SMOKE_PROMPT, system: CUT_SYSTEM})
+    .then((answer) => ({system: CUT_SYSTEM, answer}))
+
 const askWithModels = (agent: Agent) =>
   Promise.all([askWithoutTools(agent, SMOKE_MODEL), askWithoutTools(agent, UNKNOWN_MODEL)])
 
@@ -124,6 +132,8 @@ export default {
     switch (new URL(request.url).pathname) {
       case '/smoke':
         return Response.json(await askWithoutTools(agent))
+      case '/smoke/cut':
+        return Response.json(await askWithCutReply(agent))
       case '/smoke/models':
         return Response.json(await askWithModels(agent))
       case '/smoke/tools':

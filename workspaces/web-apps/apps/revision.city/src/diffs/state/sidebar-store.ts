@@ -1,5 +1,5 @@
 import type {GitStatus} from '@pierre/trees'
-import {createStoreLogic} from '@xstate/store'
+import {createStoreLogic, type StoreFromStoreLogicCreator} from '@xstate/store'
 import * as z from 'zod/mini'
 
 const gitStatusSchema = z.custom<GitStatus>()
@@ -14,8 +14,8 @@ const sidebarShape = {
   selectedStatuses: z.readonly(z.set(gitStatusSchema)),
 }
 
-// The symbol reads start only after the first open of the Symbols tab. The status does not return
-// to `symbolsUnopened`, so the results stay when the visitor opens a different tab.
+// The symbol reads start only after the first open of the Symbols tab. Only a new load of the diff
+// sets the status back to `symbolsUnopened`, so the results stay when the visitor opens other tabs.
 const sidebarContextSchema = z.readonly(
   z.discriminatedUnion('status', [
     z.object({
@@ -33,20 +33,25 @@ const sidebarEventSchemas = {
   statusToggled: z.object({gitStatus: gitStatusSchema}),
   statusIsolated: z.object({gitStatus: gitStatusSchema}),
   statusFilterCleared: z.object({}),
+  diffLoadStarted: z.object({}),
 }
 
 export type SidebarTab = z.infer<typeof sidebarTabSchema>
 
 export type SidebarContext = z.infer<typeof sidebarContextSchema>
 
-export const sidebarLogic = createStoreLogic({
-  schemas: {context: sidebarContextSchema, events: sidebarEventSchemas},
-  context: (): SidebarContext => ({
+function createSidebarContext(): SidebarContext {
+  return {
     activeTab: 'files',
     selectedStatusPanel: 'diffStats',
     selectedStatuses: new Set(),
     status: 'symbolsUnopened',
-  }),
+  }
+}
+
+export const sidebarLogic = createStoreLogic({
+  schemas: {context: sidebarContextSchema, events: sidebarEventSchemas},
+  context: createSidebarContext,
   on: {
     tabOpened: (context, {tab}): SidebarContext | undefined => {
       if (tab === context.activeTab) {
@@ -76,5 +81,8 @@ export const sidebarLogic = createStoreLogic({
     },
     statusFilterCleared: (context): SidebarContext | undefined =>
       context.selectedStatuses.size === 0 ? undefined : {...context, selectedStatuses: new Set()},
+    diffLoadStarted: createSidebarContext,
   },
 })
+
+export type SidebarStore = StoreFromStoreLogicCreator<typeof sidebarLogic>

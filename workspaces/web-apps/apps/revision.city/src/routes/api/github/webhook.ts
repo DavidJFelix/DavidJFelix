@@ -1,4 +1,5 @@
 import {createFileRoute} from '@tanstack/react-router'
+import {drizzle} from 'drizzle-orm/d1'
 import {dismissCheckRun} from '@/reviews/lib/dismiss-check-run'
 import {createGitHubRequest} from '@/reviews/lib/github-api'
 import {
@@ -6,6 +7,7 @@ import {
   createInstallationTokenSource,
 } from '@/reviews/lib/github-app-auth'
 import {syncCheckRunWithThreads} from '@/reviews/lib/resolved-threads'
+import {createSqliteReviewRunStore} from '@/reviews/lib/review-run-store'
 import {handleReviewWebhook} from '@/reviews/lib/webhook'
 
 const installationRequest = (params: CreateInstallationTokenSourceParams) =>
@@ -30,6 +32,9 @@ export const Route = createFileRoute('/api/github/webhook')({
           request,
           secret: process.env.GITHUB_WEBHOOK_SECRET,
           workflow: env.REVIEW_WORKFLOW,
+          ...(env.DB === undefined
+            ? {}
+            : {reviewRunStore: createSqliteReviewRunStore(drizzle(env.DB))}),
           ...(clientId && privateKey
             ? {
                 syncCheckRun: ({owner, name, pullNumber, ...installation}) =>

@@ -10,6 +10,7 @@ import {
   toLiveRequest,
   toToolSetKey,
 } from './caller-tools'
+import {CUT_REPLY_REASON} from './model-call'
 
 const LIST_DIRECTORY = {
   name: 'list_directory',
@@ -18,6 +19,14 @@ const LIST_DIRECTORY = {
 }
 
 const SESSION = 'ses_live'
+
+const contextEvent = (overrides: Partial<ContextEvent> = {}): ContextEvent => ({
+  sessionID: SESSION,
+  system: [],
+  messages: [{role: 'user'}],
+  options: {maxTokens: 256_000},
+  ...overrides,
+})
 
 const liveRequest = (overrides: Partial<LiveRequest> = {}): LiveRequest => ({
   system: 'You review one pull request.',
@@ -152,13 +161,12 @@ test('a tool call of a session without a live request fails', async () => {
 
 test('the system prompt of the caller replaces the whole system prompt', async () => {
   const {runHooks} = await setUpPlugin(liveRequest())
-  const event: ContextEvent = {
-    sessionID: SESSION,
+  const event = contextEvent({
     system: [
       {type: 'text', text: 'You are an AI agent running in OpenCode.'},
       {type: 'text', text: '<env>Working directory: /bundle</env>'},
     ],
-  }
+  })
 
   runHooks(event)
 
@@ -168,9 +176,30 @@ test('the system prompt of the caller replaces the whole system prompt', async (
 test('a session without a live request stops before the model call', async () => {
   const {runHooks} = await setUpPlugin(liveRequest())
 
-  expect(() => runHooks({sessionID: 'ses_gone', system: []})).toThrow(
+  expect(() => runHooks(contextEvent({sessionID: 'ses_gone'}))).toThrow(
     'The caller of session ses_gone is gone.',
   )
+})
+
+test('each model call gets the caps of the tool loop', async () => {
+  const {runHooks} = await setUpPlugin(liveRequest())
+  const event = contextEvent()
+
+  runHooks(event)
+
+  expect(event.options).toEqual({
+    maxTokens: 32_000,
+    reasoning: {effort: 'medium'},
+    temperature: 1,
+    topP: 0.95,
+  })
+})
+
+test('a reply that the cap cut ends the request before OpenCode asks the model to go on', async () => {
+  const {runHooks} = await setUpPlugin(liveRequest())
+  const messages = [{role: 'user'}, {role: 'assistant'}, {role: 'user'}]
+
+  expect(() => runHooks(contextEvent({messages}))).toThrow(CUT_REPLY_REASON)
 })
 
 test('the step limit of the request goes to the review agent', async () => {

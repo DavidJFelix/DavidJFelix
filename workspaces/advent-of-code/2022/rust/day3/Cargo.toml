@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-itertools = "0.15.0"
+itertools = "0.16.0"
 
 [lints]
 workspace = true

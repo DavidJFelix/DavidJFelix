@@ -1,5 +1,5 @@
 import {z} from 'zod'
-import {checkRunLogic, decodeCheckRun} from '../state/check-run-store'
+import {type CheckRunState, checkRunLogic, decodeCheckRun} from '../state/check-run-store'
 import {
   GitHubApiError,
   type GitHubRepository,
@@ -207,26 +207,30 @@ const checkRunSchema = z.object({
   }),
 })
 
-export type SyncResult = 'resolved' | 'reopened' | 'unchanged'
+export type SyncResult =
+  | {result: 'unchanged'}
+  | {result: 'resolved' | 'reopened'; checkRunId: number; status: CheckRunState['status']}
+
+const UNCHANGED: SyncResult = {result: 'unchanged'}
 
 // Makes the app's latest check run on the head agree with its threads: it
 // passes when no thread is open, and fails again when one opens.
 export async function syncCheckRunWithThreads(pull: PullRequestParams): Promise<SyncResult> {
   const first = await syncCheckRunOnce(pull)
-  if (first === 'unchanged') {
+  if (first.result === 'unchanged') {
     return first
   }
   // A thread can change while the first sync counts. The sync for that change
   // can read the check run before the first write, and then change nothing.
   const second = await syncCheckRunOnce(pull)
-  return second === 'unchanged' ? first : second
+  return second.result === 'unchanged' ? first : second
 }
 
 async function syncCheckRunOnce(pull: PullRequestParams): Promise<SyncResult> {
   const {request, repository} = pull
   const state = await getPullRequest(pull)
   if (!state.open) {
-    return 'unchanged'
+    return UNCHANGED
   }
   const {check_runs: checkRuns} = await request({
     path: `${repositoryPath(repository)}/commits/${state.headSha}/check-runs?check_name=${encodeURIComponent(CHECK_RUN_NAME)}&filter=latest`,
@@ -234,11 +238,11 @@ async function syncCheckRunOnce(pull: PullRequestParams): Promise<SyncResult> {
   })
   const checkRun = checkRuns.find(({app}) => app?.slug === APP_SLUG)
   if (checkRun === undefined) {
-    return 'unchanged'
+    return UNCHANGED
   }
   const latest = checkRunLogic.createStore(decodeCheckRun(checkRun))
   if (!latest.can.threadsResolved() && !latest.can.threadReopened()) {
-    return 'unchanged'
+    return UNCHANGED
   }
   const event = (await countOpenAppThreads(pull)) === 0 ? 'threadsResolved' : 'threadReopened'
   // Counting the threads takes time. A dismissal or another sync in that time
@@ -252,14 +256,14 @@ async function syncCheckRunOnce(pull: PullRequestParams): Promise<SyncResult> {
     ),
   )
   if (!current.can[event]()) {
-    return 'unchanged'
+    return UNCHANGED
   }
   current.trigger[event]()
-  await updateCheckRun({
-    request,
-    repository,
+  const changed = current.getSnapshot().context
+  await updateCheckRun({request, repository, checkRunId: checkRun.id, state: changed})
+  return {
+    result: event === 'threadsResolved' ? 'resolved' : 'reopened',
     checkRunId: checkRun.id,
-    state: current.getSnapshot().context,
-  })
-  return event === 'threadsResolved' ? 'resolved' : 'reopened'
+    status: changed.status,
+  }
 }

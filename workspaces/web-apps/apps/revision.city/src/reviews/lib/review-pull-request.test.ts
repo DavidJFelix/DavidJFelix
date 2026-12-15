@@ -12,7 +12,7 @@ import {
   summarizeChunkReviews,
 } from './review-pull-request'
 import {REVIEWERS} from './reviewers'
-import {createToolLoop} from './tool-loop'
+import {createToolLoop, SUBMIT_ANSWER_TOOL} from './tool-loop'
 
 const DESCRIPTION = 'Pull request title: Add a widget'
 
@@ -202,25 +202,28 @@ test('reviewPullRequest does not answer a chunk review of one engine with the sa
   ).toEqual([0, 0, 1, 1])
 })
 
-test('reviewPullRequest tells a reviewer of the harness to answer in its last message, and not with submit_answer', async () => {
-  const harness = vi.fn<AskModel>(async () => ({text: '{"findings": []}', usage, reads: []}))
+test('reviewPullRequest tells a reviewer of either engine to answer with submit_answer', async () => {
+  const askModel = vi.fn<AskModel>(async () => ({text: '{"findings": []}', usage, reads: []}))
+  const review = (name: ReviewEngine['name']) =>
+    reviewPullRequest({
+      files: files(5),
+      reviewers: REVIEWERS.slice(0, 1),
+      model: 'vendor/model',
+      description: DESCRIPTION,
+      store: createMemoryChunkReviewStore(),
+      engine: {name, askModel},
+      scope: 'test',
+      headSnapshot: createSnapshot({'a.ts': 'a'}),
+    })
 
-  await reviewPullRequest({
-    files: files(5),
-    reviewers: REVIEWERS.slice(0, 1),
-    model: 'vendor/model',
-    description: DESCRIPTION,
-    store: createMemoryChunkReviewStore(),
-    engine: {name: 'harness', askModel: harness},
-    scope: 'test',
-    headSnapshot: createSnapshot({'a.ts': 'a'}),
-  })
+  await review('tool-loop')
+  await review('harness')
 
-  const [{system}] = harness.mock.calls[0]
-  expect(system).toContain(
-    'When you are done, send your JSON answer as your last message, with nothing else.',
+  const [[toolLoopAsk], [harnessAsk]] = askModel.mock.calls
+  expect(harnessAsk.system).toContain(
+    'When you are done, call submit_answer with your JSON answer as its arguments.',
   )
-  expect(system).not.toContain('submit_answer')
+  expect(harnessAsk.system).toBe(toolLoopAsk.system)
 })
 
 test('reviewPullRequest sends the list of changed files before the chunk', async () => {
@@ -1010,4 +1013,113 @@ test.each([
   expect(review.failures.map(({error}) => error.split('. The answer has')[0])).toEqual([
     'No findings list: the findings are a string that is not a JSON array',
   ])
+})
+
+const SUBMIT_ANSWER = SUBMIT_ANSWER_TOOL.name
+
+// The answer of two failed chunk reviews on 2026-12-15, in the reviews of pull
+// requests 1264 and 1265 with DeepSeek V4.1 Flash 1214.
+const SEEN_SUBMIT_CALL_TEXT = String.raw`{"arguments": "{\"findings\": []}"}`
+
+test('reviewPullRequest reads the submit_answer call that the model wrote as text', async () => {
+  const review = await reviewWithOneReviewer(answering(SEEN_SUBMIT_CALL_TEXT))
+
+  expect(review.findings).toEqual([])
+  expect(review.failures).toEqual([])
+})
+
+const findingsAnswer = {findings: [LOW_FINDING]}
+
+test.each([
+  {name: 'arguments as JSON text', call: {arguments: JSON.stringify(findingsAnswer)}},
+  {name: 'arguments as an object', call: {arguments: findingsAnswer}},
+  {
+    name: 'its name and arguments as JSON text',
+    call: {name: SUBMIT_ANSWER, arguments: JSON.stringify(findingsAnswer)},
+  },
+  {
+    name: 'its name, other tool call keys, and arguments as an object',
+    call: {type: 'function', id: 'call_1', name: SUBMIT_ANSWER, arguments: findingsAnswer},
+  },
+])(
+  'reviewPullRequest reads a findings answer from a submit_answer call written as text with $name',
+  async ({call}) => {
+    const review = await reviewWithOneReviewer(answering(`Done.\n${JSON.stringify(call)}`))
+
+    expect(review.findings.map(({title, endLine}) => [title, endLine])).toEqual([['Bug', 6]])
+    expect(review.failures).toEqual([])
+  },
+)
+
+const MEDIUM_FINDING = {...LOW_FINDING, severity: 'medium'}
+
+const verifyAnswer = {confirmed: true, proof: 'a.ts line 2 adds it.'}
+
+test.each([
+  {name: 'arguments as JSON text', call: {arguments: JSON.stringify(verifyAnswer)}},
+  {name: 'arguments as an object', call: {arguments: verifyAnswer}},
+  {
+    name: 'its name and arguments as JSON text',
+    call: {name: SUBMIT_ANSWER, arguments: JSON.stringify(verifyAnswer)},
+  },
+  {
+    name: 'its name, other tool call keys, and arguments as an object',
+    call: {type: 'function', id: 'call_1', name: SUBMIT_ANSWER, arguments: verifyAnswer},
+  },
+])(
+  'reviewPullRequest reads the check of a finding from a submit_answer call written as text with $name',
+  async ({call}) => {
+    const askModel = vi.fn<AskModel>(async ({system}) => ({
+      text: JSON.stringify(
+        system.startsWith('You check one finding')
+          ? call
+          : {arguments: JSON.stringify({findings: [MEDIUM_FINDING]})},
+      ),
+      usage,
+      reads: [],
+    }))
+
+    const review = await reviewPullRequest({
+      files: files(5),
+      reviewers: REVIEWERS.slice(0, 1),
+      model: 'vendor/model',
+      description: DESCRIPTION,
+      store: createMemoryChunkReviewStore(),
+      engine: {name: 'harness', askModel},
+      scope: 'test',
+    })
+
+    expect(askModel).toHaveBeenCalledTimes(2)
+    expect(review.findings.map(({checked, body}) => [checked, body])).toEqual([
+      [true, `Breaks\n\nProof: ${verifyAnswer.proof}`],
+    ])
+    expect(review.failures).toEqual([])
+  },
+)
+
+test('reviewPullRequest reports a call to another tool with an answer in its arguments', async () => {
+  const answer = {name: 'read_file', arguments: JSON.stringify(findingsAnswer)}
+
+  const review = await reviewWithOneReviewer(answering(JSON.stringify(answer)))
+
+  expect(review.findings).toEqual([])
+  expect(review.failures.map(({error}) => error.split('. The answer has')[0])).toEqual([
+    'No findings list: the answer is a tool call or a message written as text',
+  ])
+})
+
+test.each([
+  {
+    name: 'a findings answer that also has an arguments key',
+    answer: JSON.stringify({...findingsAnswer, arguments: JSON.stringify({findings: []})}),
+  },
+  {
+    name: 'a findings answer after a quoted submit_answer call',
+    answer: `The tool takes ${JSON.stringify({arguments: '{}'})}. ${JSON.stringify(findingsAnswer)}`,
+  },
+])('reviewPullRequest reads $name as before', async ({answer}) => {
+  const review = await reviewWithOneReviewer(answering(answer))
+
+  expect(review.findings.map(({title, endLine}) => [title, endLine])).toEqual([['Bug', 6]])
+  expect(review.failures).toEqual([])
 })

@@ -2,6 +2,13 @@
 // definitions and a callback. OpenCode shows the model only these tools, and
 // the callback runs each tool call on the side of the caller.
 
+import {
+  CUT_REPLY_REASON,
+  capModelCall,
+  continuesCutReply,
+  type ModelCallOptions,
+} from './model-call'
+
 type JsonSchema = Readonly<Record<string, unknown>>
 
 export interface ToolDefinition {
@@ -82,6 +89,8 @@ interface AgentEditor {
 export interface ContextEvent {
   readonly sessionID: string
   system: {type: 'text'; text: string}[]
+  messages: readonly {role: string}[]
+  options: ModelCallOptions
 }
 
 // The part of the plugin context of OpenCode that the plugin uses.
@@ -154,7 +163,11 @@ export function callerToolsPlugin({
         if (request === undefined) {
           throw new Error(`The caller of session ${event.sessionID} is gone.`)
         }
+        if (continuesCutReply(event.messages)) {
+          throw new Error(CUT_REPLY_REASON)
+        }
         event.system = [{type: 'text', text: request.system}]
+        event.options = capModelCall(event.options)
       })
     },
   }

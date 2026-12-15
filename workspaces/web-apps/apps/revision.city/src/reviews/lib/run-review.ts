@@ -312,22 +312,34 @@ export async function runReview({
         lineTooLongCount: selection.lineTooLongCount,
         postedCount: posted.count,
       })
-      await complete(reviewedOutcome, output)
-      // A failed sync must not run the step again: a new attempt would fail
-      // the check run again, also after a click on the dismiss button.
-      if (resolvable) {
-        await syncCheckRunWithThreads(pull).catch((error: unknown) => {
-          console.warn('Could not sync the check run with the threads', {
-            ...runFields,
-            error: String(error),
-          })
-        })
-      }
+      return complete(reviewedOutcome, output)
     })
     if (posted === null) {
       await finishRun('superseded')
     } else {
       await finishRun(reviewedOutcome, outcome.reported)
+      if (resolvable) {
+        // The step saves the result of the sync, so that a restart after the
+        // sync still stores the new status. A failed sync leaves the check run
+        // failed, and only warns.
+        const synced = await step('sync check run with threads', () =>
+          syncCheckRunWithThreads(pull).catch((error: unknown) => {
+            console.warn('Could not sync the check run with the threads', {
+              ...runFields,
+              error: String(error),
+            })
+            return null
+          }),
+        )
+        if (synced !== null && synced.result !== 'unchanged') {
+          await storeRun('store run status', () =>
+            reviewRunStore.setStatusByCheckRunId({
+              checkRunId: synced.checkRunId,
+              status: synced.status,
+            }),
+          )
+        }
+      }
       // A failed comment must not fail the review, so the last attempt only warns.
       await step('update summary comment', async ({isLastAttempt}) => {
         const write = async () => {

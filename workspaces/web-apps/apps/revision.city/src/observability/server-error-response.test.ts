@@ -42,6 +42,20 @@ test.each([200, 302, 400, 404])('reportServerErrorResponse ignores a %i', (statu
   expect(captureMessage).not.toHaveBeenCalled()
 })
 
+test('reportServerErrorResponse ignores a 500 after the visitor disconnected', () => {
+  const captureMessage = vi.fn<CaptureMessage>()
+  const disconnect = new AbortController()
+  disconnect.abort(new DOMException('The client has disconnected', 'AbortError'))
+
+  reportServerErrorResponse({
+    request: new Request('https://revision.city/api/inbox', {signal: disconnect.signal}),
+    response: new Response(null, {status: 500}),
+    captureMessage,
+  })
+
+  expect(captureMessage).not.toHaveBeenCalled()
+})
+
 test('reportServerErrorResponse ignores a 5xx from the Sentry tunnel', () => {
   const captureMessage = vi.fn<CaptureMessage>()
 

@@ -20,12 +20,16 @@ export interface ReportServerErrorResponseParams {
 // The Sentry tunnel is not reported. Its 5xx is the answer of Sentry ingest,
 // which the tunnel passes on to the browser. A report of that answer goes to
 // the same Sentry that failed, and it is not a failure of this app.
+//
+// This does not report a request whose visitor disconnected. TanStack Start stops
+// such a request with the abort reason and answers 500, but nobody receives
+// that answer, and the route did not fail.
 export function reportServerErrorResponse({
   request,
   response,
   captureMessage,
 }: ReportServerErrorResponseParams): void {
-  if (response.status < 500) {
+  if (response.status < 500 || request.signal.aborted) {
     return
   }
   const {pathname, origin} = new URL(request.url)

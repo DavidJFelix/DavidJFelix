@@ -561,6 +561,268 @@ var count = 1
       'variable count': false,
     },
   },
+  {
+    title:
+      'Rust pub items of any form, items of a trait or trait impl, and a #[macro_export] macro',
+    language: 'rust',
+    source: `pub struct Widget {}
+struct Inner {}
+pub(crate) enum Color {}
+enum Mode {}
+pub trait Draw {fn draw(&self);}
+trait Hidden {fn hide(&self);}
+impl Widget {
+  pub fn new() {
+    pub fn local() {}
+  }
+  fn helper() {}
+}
+impl Draw for Widget {fn draw(&self) {}}
+pub fn make() {}
+fn build() {}
+pub mod shapes {
+  pub fn circle() {}
+  fn square() {}
+}
+mod tests {pub fn check() {}}
+pub type Alias = u32;
+type Local = u32;
+#[macro_export]
+macro_rules! shown {() => {}}
+macro_rules! hidden {() => {}}
+pub(in crate::shapes) const LIMIT: u32 = 1;
+const MAX: u32 = 1;
+pub static NAME: &str = "a";
+static COUNT: u32 = 0;
+`,
+    expected: {
+      'struct Widget': true,
+      'struct Inner': false,
+      'enum Color': true,
+      'enum Mode': false,
+      'trait Draw': true,
+      'function Draw.draw': true,
+      'trait Hidden': false,
+      'function Hidden.hide': false,
+      'impl Widget': true,
+      'function Widget.new': true,
+      'function Widget.new.local': false,
+      'function Widget.helper': false,
+      'impl Widget#2': true,
+      'function Widget.draw': true,
+      'function make': true,
+      'function build': false,
+      'module shapes': true,
+      'function shapes.circle': true,
+      'function shapes.square': false,
+      'module tests': false,
+      'function tests.check': false,
+      'type Alias': true,
+      'type Local': false,
+      'macro shown': true,
+      'macro hidden': false,
+      'constant LIMIT': true,
+      'constant MAX': false,
+      'constant NAME': true,
+      'constant COUNT': false,
+    },
+  },
+  {
+    title:
+      'Rust impl blocks of a type or trait that its module declares without pub, macro_export with arguments, and pub(self)',
+    language: 'rust',
+    source: `struct Parser {}
+impl Parser {
+  pub fn parse() {}
+}
+impl std::fmt::Display for Parser {fn fmt(&self) {}}
+#[derive(Debug)]
+struct Point {}
+impl Point {}
+trait Hidden {fn hide(&self);}
+pub struct Widget {}
+impl Hidden for Widget {fn hide(&self) {}}
+impl<T> From<T> for Vec<T> {fn from(value: T) {}}
+pub mod shapes {
+  struct Corner {}
+  impl Corner {pub fn new() {}}
+}
+pub mod open {
+  pub struct Config {}
+}
+pub mod closed {
+  struct Config {}
+  impl Config {pub fn load() {}}
+}
+mod external;
+#[macro_export(local_inner_macros)]
+macro_rules! shown {() => {}}
+pub(self) fn private() {}
+pub(super) fn parent() {}
+`,
+    expected: {
+      'struct Parser': false,
+      'impl Parser': false,
+      'function Parser.parse': false,
+      'impl Parser#2': false,
+      'function Parser.fmt': false,
+      'struct Point': false,
+      'impl Point': false,
+      'trait Hidden': false,
+      'function Hidden.hide': false,
+      'struct Widget': true,
+      'impl Widget': false,
+      'function Widget.hide': false,
+      'impl Vec': true,
+      'function Vec.from': true,
+      'module shapes': true,
+      'struct shapes.Corner': false,
+      'impl shapes.Corner': false,
+      'function shapes.Corner.new': false,
+      'module open': true,
+      'struct open.Config': true,
+      'module closed': true,
+      'struct closed.Config': false,
+      'impl closed.Config': false,
+      'function closed.Config.load': false,
+      'module external': false,
+      'macro shown': true,
+      'function private': false,
+      'function parent': true,
+    },
+  },
+  {
+    title: 'Python names with no leading _ on the path, and a name such as __init__',
+    language: 'python',
+    source: `LIMIT = 1
+_cache = {}
+def greet():
+    def inner():
+        pass
+def _helper():
+    pass
+class Widget:
+    size = 1
+    _secret = 2
+    def __init__(self):
+        pass
+    def __mangled(self):
+        pass
+    class Part:
+        def render(self):
+            pass
+class _Internal:
+    def render(self):
+        pass
+`,
+    expected: {
+      'constant LIMIT': true,
+      'constant _cache': false,
+      'function greet': true,
+      'function greet.inner': false,
+      'function _helper': false,
+      'class Widget': true,
+      'constant Widget.size': true,
+      'constant Widget._secret': false,
+      'function Widget.__init__': true,
+      'function Widget.__mangled': false,
+      'class Widget.Part': true,
+      'function Widget.Part.render': true,
+      'class _Internal': false,
+      'function _Internal.render': false,
+    },
+  },
+  {
+    title:
+      'Java public and protected members, interface members with no modifier, and local classes',
+    language: 'java',
+    source: `public class Widget {
+  public int size;
+  private int count;
+  protected Widget() {}
+  private Widget(int size) {}
+  void reset() {}
+  public static class Part {}
+  public void run() {
+    class Local {}
+  }
+}
+class Hidden {
+  public void run() {}
+}
+public interface Draw {
+  int LIMIT = 1;
+  void draw();
+  private void helper() {}
+}
+interface Quiet {
+  int LIMIT = 1;
+}
+public enum Color {RED}
+enum Mode {DARK}
+public record Point(int x) {}
+record Pair(int a) {}
+public @interface Marker {}
+@interface Tag {}
+`,
+    expected: {
+      'class Widget': true,
+      'field Widget.size': true,
+      'field Widget.count': false,
+      'constructor Widget.Widget': true,
+      'constructor Widget.Widget#2': false,
+      'method Widget.reset': false,
+      'class Widget.Part': true,
+      'method Widget.run': true,
+      'class Widget.run.Local': false,
+      'class Hidden': false,
+      'method Hidden.run': false,
+      'interface Draw': true,
+      'constant Draw.LIMIT': true,
+      'method Draw.draw': true,
+      'method Draw.helper': false,
+      'interface Quiet': false,
+      'constant Quiet.LIMIT': false,
+      'enum Color': true,
+      'enum Mode': false,
+      'class Point': true,
+      'class Pair': false,
+      'interface Marker': true,
+      'interface Tag': false,
+    },
+  },
+  {
+    title:
+      'Java members of an anonymous class: in a field, an initializer, a method or an enum constant',
+    language: 'java',
+    source: `public class Widget {
+  public static final Runnable TASK = new Runnable() {
+    public void run() {}
+  };
+  static {
+    Runnable task = new Runnable() {public void run() {}};
+  }
+  public void start() {
+    Runnable task = new Runnable() {public void run() {}};
+  }
+}
+public enum Op {
+  PLUS {public int apply() {return 1;}};
+  public abstract int apply();
+}
+`,
+    expected: {
+      'class Widget': true,
+      'field Widget.TASK': true,
+      'method Widget.run': false,
+      'method Widget.run#2': false,
+      'method Widget.start': true,
+      'method Widget.start.run': false,
+      'enum Op': true,
+      'method Op.apply': false,
+      'method Op.apply#2': true,
+    },
+  },
 ]
 
 test.each(EXPORT_CASES)('marks exported symbols: $title', async ({language, source, expected}) => {

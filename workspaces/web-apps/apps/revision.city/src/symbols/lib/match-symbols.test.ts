@@ -215,6 +215,21 @@ const MARKED_REVISIONS = [
     oldSource: 'package p\nfunc Load() int {\n  return 1\n}\nfunc gone() {}\ntype Old struct{}\n',
     newSource: 'package p\nfunc Load() int {\n  return 2\n}\nfunc Added() {}\nvar fresh = 1\n',
   },
+  {
+    language: 'rust',
+    oldSource: 'pub fn load() -> u32 {\n  1\n}\nfn gone() {}\nimpl Cache {}\n',
+    newSource: 'pub fn load() -> u32 {\n  2\n}\npub fn added() {}\nimpl Store {}\n',
+  },
+  {
+    language: 'python',
+    oldSource: 'def load():\n    return 1\ndef _gone():\n    pass\n',
+    newSource: 'def load():\n    return 2\ndef added():\n    pass\n',
+  },
+  {
+    language: 'java',
+    oldSource: 'public class A {\n  public int load() {return 1;}\n  void gone() {}\n}\n',
+    newSource: 'public class A {\n  public int load() {return 2;}\n  void added(int a) {}\n}\n',
+  },
 ]
 
 function extractFor(source: string, parser: Parser): readonly CodeSymbol[] {

@@ -58,9 +58,9 @@ export interface RunShadowReviewParams {
 // Reviews the chunks again through the harness after the tool loop posted its
 // review, and logs the result. It returns a note for the summary comment, or
 // undefined when the Worker has no binding to the review agent. A shadow step
-// returns a result also when it fails, so the Workflow does not run it again. A
-// new attempt pays again for a result that nobody posts. This function does
-// not throw.
+// returns a result also when it fails, so the Workflow does not run it again.
+// A new attempt would pay again for a result that nobody posts, so a step that
+// starts again returns at once. This function does not throw.
 export async function runShadowReview({
   step,
   batches,

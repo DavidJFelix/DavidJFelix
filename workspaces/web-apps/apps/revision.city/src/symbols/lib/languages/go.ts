@@ -1,8 +1,13 @@
 import type {SyntaxNode} from '@lezer/common'
 import {parser} from '@lezer/go'
 
-import type {ResolveSymbolNameParams, SymbolKind, SymbolSpec} from '../code-symbol'
-import {anonymousScopeProp, symbolProp} from '../code-symbol'
+import type {
+  ExportRuleParams,
+  ResolveSymbolNameParams,
+  SymbolKind,
+  SymbolSpec,
+} from '../code-symbol'
+import {anonymousScopeProp, exportRuleProp, symbolProp} from '../code-symbol'
 
 // The declaration keyword wraps one or more specs (`var ( a = 1; b = 2 )`), so
 // the specs are the symbols -- registering the wrapper would collapse a group
@@ -44,6 +49,16 @@ function resolveReceiverType({node, source}: ResolveSymbolNameParams): string | 
   return current?.type.name === 'TypeName' ? source.slice(current.from, current.to) : undefined
 }
 
+// A package-level name that starts with an upper case letter. A method's name
+// is its own name, without the receiver type.
+function isExported({name, enclosingKind}: ExportRuleParams): boolean {
+  return enclosingKind === undefined && /^\p{Lu}/u.test(name)
+}
+
 export const goParser = parser.configure({
-  props: [symbolProp.add(SPECS), anonymousScopeProp.add({FunctionLiteral: true})],
+  props: [
+    symbolProp.add(SPECS),
+    anonymousScopeProp.add({FunctionLiteral: true}),
+    exportRuleProp.add({SourceFile: () => isExported}),
+  ],
 })

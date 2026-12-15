@@ -1,4 +1,5 @@
 import type {CodeSymbol, SequenceDetail, SymbolChange, SymbolKind, SymbolSpan} from './code-symbol'
+import {exportMarkOf} from './code-symbol'
 import {alignByHash, diffSequenceElements} from './sequence-alignment'
 import {hashString, tokenSimilarity} from './symbol-signature'
 
@@ -76,6 +77,7 @@ export function matchSymbols({oldSymbols, newSymbols}: MatchSymbolsParams): Symb
       name: symbol.name,
       qualifiedName: symbol.qualifiedName,
       newRange: symbol.range,
+      ...exportMarkOf([symbol]),
     })
   }
   for (const symbol of unmatchedOld) {
@@ -85,6 +87,7 @@ export function matchSymbols({oldSymbols, newSymbols}: MatchSymbolsParams): Symb
       name: symbol.name,
       qualifiedName: symbol.qualifiedName,
       oldRange: symbol.range,
+      ...exportMarkOf([symbol]),
     })
   }
 
@@ -588,6 +591,7 @@ function createChange({
     ...(similarity === undefined ? {} : {similarity}),
     ...(bodyChanged ? {bodyChanged} : {}),
     ...(detail === undefined ? {} : {detail}),
+    ...exportMarkOf([previous, candidate]),
   }
 }
 

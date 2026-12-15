@@ -418,6 +418,186 @@ test.each(CASES)('extracts symbols from $language', async ({language, source, ex
   expect(symbols.map((symbol) => `${symbol.kind} ${symbol.qualifiedName}`)).toEqual(expected)
 })
 
+interface ExportCase {
+  readonly title: string
+  readonly language: string
+  readonly source: string
+  // Each symbol as `kind qualifiedName`, with its export mark.
+  readonly expected: Readonly<Record<string, boolean>>
+}
+
+const EXPORT_CASES: readonly ExportCase[] = [
+  {
+    title:
+      'TypeScript declarations under export or in an export list, protected members, and calls',
+    language: 'typescript',
+    source: `export function shown() {}
+function hidden() {}
+export class Widget {
+  #count = 0
+  private secret = 1
+  protected size = 2
+  constructor() {}
+  render() {}
+}
+class Panel {
+  constructor() {}
+  render() {}
+}
+export interface Options {}
+interface Inner {}
+export type Result = string
+type Local = string
+export enum Level {Info}
+enum Mode {Dark}
+export namespace Utils {
+  export function inner() {}
+  function helper() {}
+}
+namespace Private {}
+export const LIMIT = 10
+const listed = 1
+const aliased = 2
+const unlisted = 3
+export {listed, aliased as renamed}
+export {unlisted as other} from './other'
+export declare function load(): void
+declare function local(): void
+register('event')
+listed()
+`,
+    expected: {
+      'function shown': true,
+      'function hidden': false,
+      'class Widget': true,
+      'property Widget.#count': false,
+      'property Widget.secret': false,
+      'property Widget.size': true,
+      'constructor Widget.constructor': true,
+      'method Widget.render': true,
+      'class Panel': false,
+      'constructor Panel.constructor': false,
+      'method Panel.render': false,
+      'interface Options': true,
+      'interface Inner': false,
+      'type Result': true,
+      'type Local': false,
+      'enum Level': true,
+      'enum Mode': false,
+      'module Utils': true,
+      'function Utils.inner': true,
+      'function Utils.helper': false,
+      'module Private': false,
+      'constant LIMIT': true,
+      'constant listed': true,
+      'constant aliased': true,
+      'constant unlisted': false,
+      'function load': true,
+      'function local': false,
+      "call register('event')": false,
+      'call listed': false,
+    },
+  },
+  {
+    title: 'JavaScript default exports and module.exports or exports assignments',
+    language: 'javascript',
+    source: `export default defineConfig({})
+module.exports = {}
+exports.load = function () {}
+module.exports.save = function () {}
+Button.displayName = 'Button'
+function setup() {
+  function inner() {}
+}
+export default setup
+`,
+    expected: {
+      'constant default': true,
+      'constant module.exports': true,
+      'function exports.load': true,
+      'function module.exports.save': true,
+      'constant Button.displayName': false,
+      'function setup': true,
+      'function setup.inner': false,
+      'constant default#2': true,
+    },
+  },
+  {
+    title: 'Go names that start with an upper case letter, and a type in a function body',
+    language: 'go',
+    source: `package main
+func Make() {
+  type Local struct{}
+}
+func make() {}
+func (w *widget) Render() {}
+func (w *Widget) draw() {}
+type Widget struct{}
+type widget struct{}
+type Draw interface{}
+type draw interface{}
+type ID int
+type id int
+const Pi = 3.14
+const pi = 3.14
+var Count = 1
+var count = 1
+`,
+    expected: {
+      'function Make': true,
+      'struct Make.Local': false,
+      'function make': false,
+      'method widget.Render': true,
+      'method Widget.draw': false,
+      'struct Widget': true,
+      'struct widget': false,
+      'interface Draw': true,
+      'interface draw': false,
+      'type ID': true,
+      'type id': false,
+      'constant Pi': true,
+      'constant pi': false,
+      'variable Count': true,
+      'variable count': false,
+    },
+  },
+]
+
+test.each(EXPORT_CASES)('marks exported symbols: $title', async ({language, source, expected}) => {
+  const symbols = extractWithinLimits({source, parser: await parserFor(language)})
+
+  expect(
+    Object.fromEntries(
+      symbols.map((symbol) => [`${symbol.kind} ${symbol.qualifiedName}`, symbol.isExported]),
+    ),
+  ).toEqual(expected)
+})
+
+test.each(['javascript', 'jsx', 'typescript', 'tsx'])(
+  'marks a declaration under export in %s',
+  async (language) => {
+    const source = 'export function shown() {}\nfunction hidden() {}\n'
+
+    const symbols = extractWithinLimits({source, parser: await parserFor(language)})
+
+    expect(symbols.map((symbol) => symbol.isExported)).toEqual([true, false])
+  },
+)
+
+test.each([
+  {language: 'cpp', source: 'int main() {return 0;}\n'},
+  {language: 'php', source: '<?php\nfunction greet() {}\n'},
+  {language: 'css', source: '.card {color: red}\n'},
+  {language: 'markdown', source: '# Title\n'},
+  {language: 'json', source: '{"name": "app"}'},
+  {language: 'yaml', source: 'name: app\n'},
+])('gives $language symbols no export mark', async ({language, source}) => {
+  const symbols = extractWithinLimits({source, parser: await parserFor(language)})
+
+  expect(symbols).not.toHaveLength(0)
+  expect(symbols.some((symbol) => 'isExported' in symbol)).toBe(false)
+})
+
 test('reports 1-based line ranges spanning the whole symbol', () => {
   const source = 'const a = 1\nfunction greet() {\n  return 1\n}\n'
 

@@ -1,8 +1,8 @@
 import type {Parser, SyntaxNode} from '@lezer/common'
 import {parser} from '@lezer/javascript'
 
-import type {ResolveSymbolNameParams, SymbolKind, SymbolSpec} from '../code-symbol'
-import {anonymousScopeProp, symbolProp} from '../code-symbol'
+import type {ExportRule, ResolveSymbolNameParams, SymbolKind, SymbolSpec} from '../code-symbol'
+import {anonymousScopeProp, exportRuleProp, symbolProp} from '../code-symbol'
 
 // Initializers that make a binding a function rather than a value. The
 // declarations are the values of `export default function () {}` and
@@ -14,6 +14,10 @@ const FUNCTION_INITIALIZERS = new Set([
   'FunctionDeclaration',
   'ClassDeclaration',
 ])
+
+// The path of an assignment that gives a value to other files: `module.exports`,
+// `exports.load`, `module.exports.load`.
+const COMMONJS_EXPORT = /^(?:module\.)?exports(?:\.|$)/
 
 const SPECS: Record<string, SymbolSpec> = {
   FunctionDeclaration: {kind: 'function', name: ['VariableDefinition'], container: true},
@@ -176,6 +180,61 @@ function hasFunctionInitializer(node: SyntaxNode): boolean {
   return false
 }
 
+// The symbol names of the file's own `export {a, b as c}` lists and of
+// `export default a`. A list with `from` names symbols of another file.
+function collectListedExports({node: top, source}: ResolveSymbolNameParams): ReadonlySet<string> {
+  const names = new Set<string>()
+  for (let statement = top.firstChild; statement !== null; statement = statement.nextSibling) {
+    if (statement.type.name !== 'ExportDeclaration' || statement.getChild('from') !== null) {
+      continue
+    }
+    const listed = statement.getChild('ExportGroup')?.getChildren('VariableName') ?? []
+    for (const local of [...listed, ...statement.getChildren('VariableName')]) {
+      if (local.prevSibling?.type.name !== 'as') {
+        names.add(source.slice(local.from, local.to))
+      }
+    }
+  }
+  return names
+}
+
+// Code in another file can name a declaration under `export`, a name in an
+// export list, and what the file gives to `module.exports` or `exports`. A
+// class member is exported unless it is private.
+function createExportRule(file: ResolveSymbolNameParams): ExportRule {
+  const listed = collectListedExports(file)
+  return ({node, source, name, enclosingKind}) => {
+    if (node.type.name === 'ExportDeclaration') {
+      return true
+    }
+    if (node.type.name === 'CallExpression') {
+      return false
+    }
+    if (node.type.name === 'AssignmentExpression') {
+      return COMMONJS_EXPORT.test(name)
+    }
+    if (node.parent?.type.name === 'ClassBody') {
+      return !isPrivateMember({node, source})
+    }
+    return isUnderExport(node) || (enclosingKind === undefined && listed.has(name))
+  }
+}
+
+function isPrivateMember({node, source}: ResolveSymbolNameParams): boolean {
+  const privacy = node.getChild('Privacy')
+  return (
+    node.getChild('PrivatePropertyDefinition') !== null ||
+    (privacy !== null && source.slice(privacy.from, privacy.to) === 'private')
+  )
+}
+
+// In `export declare function f()`, the `declare` node is between the export
+// and the declaration.
+function isUnderExport(node: SyntaxNode): boolean {
+  const parent = node.parent?.type.name === 'AmbientDeclaration' ? node.parent.parent : node.parent
+  return parent?.type.name === 'ExportDeclaration'
+}
+
 // Dialects are configured per file type rather than parsed once: the `ts`
 // dialect rejects JSX-ambiguous syntax and vice versa, so each gets its own
 // parser instance with the symbol table attached.
@@ -185,6 +244,7 @@ function createParser(dialect: string): Parser {
     props: [
       symbolProp.add(SPECS),
       anonymousScopeProp.add({ArrowFunction: true, FunctionExpression: true}),
+      exportRuleProp.add({Script: createExportRule}),
     ],
   })
 }

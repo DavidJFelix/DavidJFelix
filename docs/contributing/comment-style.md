@@ -39,6 +39,9 @@ name before it belongs in prose.
 
 ## Succinct
 
+- **Code describes behavior; comments do not.** A comment that says what the code does or which
+  cases it handles drifts from the code at the next change. Put the cases in names, types, and
+  tests. Agents write too much: cut every comment to its shortest form before you push.
 - **One sentence is the default.** A second sentence carries the evidence or the link. A comment
   that needs a paragraph is either a design decision (write an ADR under `docs/adr/`) or module
   documentation (a README or the module's doc comment).

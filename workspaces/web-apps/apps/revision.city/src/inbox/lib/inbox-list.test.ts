@@ -135,6 +135,8 @@ test('a pull request from three searches comes one time with its reasons in the 
       updatedAt: '2026-11-18T10:00:00.000Z',
       draft: false,
       assigneeLogins: ['test-user'],
+      requestedReviewerLogins: [],
+      requestedTeamCombinedSlugs: [],
       reasons: ['review-requested', 'assigned', 'member'],
     },
   ])

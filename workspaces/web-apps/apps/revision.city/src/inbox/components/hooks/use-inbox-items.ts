@@ -119,7 +119,8 @@ async function fetchInboxItems(): Promise<InboxItemsState> {
 }
 
 // The reader ignores a reason that it does not know, because the server can be newer than the
-// page. It drops an item that has no known reason.
+// page. It drops an item that has no known reason. A list of requested reviewers that is missing
+// or of the wrong shape reads as empty, because the page can be newer than the server.
 function readInboxItem(value: unknown): InboxItem | undefined {
   if (
     !isRecord(value) ||
@@ -147,6 +148,8 @@ function readInboxItem(value: unknown): InboxItem | undefined {
     updatedAt: readOptionalDate(value.updatedAt),
     draft: value.draft,
     assigneeLogins: value.assigneeLogins,
+    requestedReviewerLogins: readStringArray(value.requestedReviewerLogins),
+    requestedTeamCombinedSlugs: readStringArray(value.requestedTeamCombinedSlugs),
     reasons,
     latestReview: readInboxReview(value.latestReview),
   }
@@ -187,4 +190,8 @@ function isSeverity(value: unknown): value is Severity {
 
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((entry) => typeof entry === 'string')
+}
+
+function readStringArray(value: unknown): string[] {
+  return isStringArray(value) ? value : []
 }

@@ -23,6 +23,10 @@ test.each<EventRow>([
   },
   {event: {type: 'authorToggled', authorLogin: 'alice'}, change: {authorLogins: ['alice']}},
   {event: {type: 'assigneeToggled', assigneeLogin: 'bob'}, change: {assigneeLogins: ['bob']}},
+  {
+    event: {type: 'requestedReviewerToggled', requestedReviewer: 'acme/core'},
+    change: {requestedReviewers: ['acme/core']},
+  },
   {event: {type: 'reasonToggled', reason: 'owned'}, change: {reasons: ['owned']}},
   {event: {type: 'draftsHiddenChanged', areDraftsHidden: true}, change: {areDraftsHidden: true}},
 ])('$event.type changes only its filter', ({event, change}) => {
@@ -55,11 +59,22 @@ test.each([
   expect(store.getSnapshot().context.repositoryFullNames).toEqual(['labs/api'])
 })
 
+test('a toggle of a picked requested reviewer in another letter case turns it off', () => {
+  const store = inboxFiltersLogic.createStore()
+  store.trigger.requestedReviewerToggled({requestedReviewer: 'dave'})
+  store.trigger.requestedReviewerToggled({requestedReviewer: 'Acme/Core'})
+
+  store.trigger.requestedReviewerToggled({requestedReviewer: 'acme/core'})
+
+  expect(store.getSnapshot().context.requestedReviewers).toEqual(['dave'])
+})
+
 test('a clear removes every filter', () => {
   const store = inboxFiltersLogic.createStore()
   store.trigger.queryChanged({query: 'login'})
   store.trigger.authorToggled({authorLogin: 'alice'})
   store.trigger.assigneeToggled({assigneeLogin: 'bob'})
+  store.trigger.requestedReviewerToggled({requestedReviewer: 'acme/core'})
   store.trigger.draftsHiddenChanged({areDraftsHidden: true})
 
   store.trigger.cleared()

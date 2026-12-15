@@ -29,6 +29,8 @@ function item(fields: Partial<InboxItem> = {}): InboxItem {
     title: 'Add the inbox page',
     draft: false,
     assigneeLogins: [],
+    requestedReviewerLogins: [],
+    requestedTeamCombinedSlugs: [],
     reasons: ['assigned'],
     ...fields,
   }
@@ -183,6 +185,7 @@ const FILTER_ITEMS = [
     title: 'Add the inbox page',
     authorLogin: 'alice',
     assigneeLogins: ['carol', 'dave'],
+    requestedReviewerLogins: ['erin'],
     reasons: ['review-requested', 'assigned'],
   }),
   item({
@@ -191,6 +194,7 @@ const FILTER_ITEMS = [
     title: 'Retry webhooks',
     authorLogin: 'bob',
     draft: true,
+    requestedTeamCombinedSlugs: ['acme/core'],
     reasons: ['owned'],
   }),
   item({
@@ -280,6 +284,8 @@ test.each([
   {control: 'Repository', value: 'acme/api', expected: [2]},
   {control: 'Author', value: 'alice', expected: [1]},
   {control: 'Assignee', value: 'carol', expected: [1]},
+  {control: 'Reviewer', value: 'erin', expected: [1]},
+  {control: 'Reviewer', value: 'acme/core', expected: [2]},
   {control: 'Reason', value: 'Review requested', expected: [1]},
   {control: 'Reason', value: 'Watching', expected: [3]},
 ])('a pick of $value in $control filters the rows', async ({control, value, expected}) => {
@@ -313,9 +319,17 @@ test('a pick keeps the other values of its control and their numbers of pull req
 })
 
 test('a control with no values is hidden', async () => {
-  await renderFilterInbox(FILTER_ITEMS.map((filterItem) => ({...filterItem, assigneeLogins: []})))
+  await renderFilterInbox(
+    FILTER_ITEMS.map((filterItem) => ({
+      ...filterItem,
+      assigneeLogins: [],
+      requestedReviewerLogins: [],
+      requestedTeamCombinedSlugs: [],
+    })),
+  )
 
   expect(screen.queryByRole('button', {name: /^Assignee/u})).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', {name: /^Reviewer/u})).not.toBeInTheDocument()
   expect(screen.getByRole('button', {name: 'Repository'})).toBeInTheDocument()
 })
 

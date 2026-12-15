@@ -122,6 +122,8 @@ function createInboxItem({pullRequest, reasons, latestReview}: CreateInboxItemPa
     updatedAt: readOptionalDate(pullRequest.updatedAt),
     draft: pullRequest.draft,
     assigneeLogins: pullRequest.assigneeLogins,
+    requestedReviewerLogins: [],
+    requestedTeamCombinedSlugs: [],
     reasons,
     latestReview,
   }

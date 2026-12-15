@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite dev --port 3005",
-    "prepare": "panda codegen",
+    "prepare": "panda codegen && cf workers types",
     "build": "vite build",
     "preview": "vite preview",
     "smoke": "bun bin/smoke-local.ts",

@@ -1,5 +1,5 @@
 import {z} from 'zod'
-import {isRetryable, type ReviewEngine} from './ask-model'
+import {isRetryable, type ReviewEngine, withSubmitCallTextUnwrapped} from './ask-model'
 import {type ChunkReviewStore, chunkReviewKey} from './chunk-review-store'
 import {
   anchorFindings,
@@ -109,7 +109,9 @@ export async function reviewChunk({
     chunk: chunkIndex + 1,
     chunkLines: chunk.hunks.reduce((total, hunk) => total + hunk.lines.length, 0),
   }
-  const result = await engine.askModel({model, system, prompt, tools, eventFields})
+  // The review and the checks of its findings ask through it, for each engine.
+  const askModel = withSubmitCallTextUnwrapped(engine.askModel)
+  const result = await askModel({model, system, prompt, tools, eventFields})
   // reviewChunk saves only an answer that fully parses and whose checks did not
   // fail, so the next run asks again after a failure. It still returns the usage
   // of each model call before the failure, because the provider bills those calls.
@@ -129,7 +131,7 @@ export async function reviewChunk({
     findings: answer.findings.filter((finding) => isInChunk({chunk, rendered, finding})),
     prompt,
     chunkPath: chunk.path,
-    askModel: engine.askModel,
+    askModel,
     model,
     tools,
     eventFields,

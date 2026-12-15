@@ -1,7 +1,9 @@
-import {type CompletionUsage, OpenRouterError} from './openrouter'
+import {z} from 'zod'
+import {type CompletionUsage, matchTopLevelJson, OpenRouterError} from './openrouter'
 import type {FileRead} from './repository-snapshot'
 import {ReviewAgentError} from './review-agent'
 import type {ReviewTools} from './review-tools'
+import {SUBMIT_ANSWER_TOOL} from './tool-loop'
 
 export interface AskModelParams {
   model: string
@@ -45,4 +47,33 @@ export interface ReviewEngine {
 // gave up, happens again when the step tries again.
 export function isRetryable(error: unknown): boolean {
   return !(error instanceof OpenRouterError || error instanceof ReviewAgentError) || error.temporary
+}
+
+const callArgumentsSchema = z
+  .union([z.string(), z.record(z.string(), z.unknown())])
+  .transform((value) => (typeof value === 'string' ? value : JSON.stringify(value)))
+
+// The other keys of a tool call, such as `type` or `id`, can come with the name.
+const submitCallTextSchema = z
+  .union([
+    z.strictObject({arguments: callArgumentsSchema}),
+    z.looseObject({name: z.literal(SUBMIT_ANSWER_TOOL.name), arguments: callArgumentsSchema}),
+  ])
+  .transform((call) => call.arguments)
+
+// A text with other JSON objects can quote a call, so only a call that is the
+// one JSON object of the text gives its arguments.
+function unwrapSubmitCallText(text: string): string {
+  const calls = matchTopLevelJson(text, submitCallTextSchema)
+  return calls.length === 1 && matchTopLevelJson(text, z.unknown()).length === 1 ? calls[0] : text
+}
+
+// A model can write its submit_answer call as text in place of its answer. The
+// answer is then the arguments of that call. A call to another tool stays as it
+// is, so the parser of the answer reports it.
+export function withSubmitCallTextUnwrapped(askModel: AskModel): AskModel {
+  return async (params) => {
+    const result = await askModel(params)
+    return 'error' in result ? result : {...result, text: unwrapSubmitCallText(result.text)}
+  }
 }

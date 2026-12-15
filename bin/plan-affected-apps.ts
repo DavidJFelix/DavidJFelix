@@ -85,8 +85,8 @@ export const isUsableScmBase = (base: string | undefined): base is string =>
   base !== undefined && base.length > 0 && !/^0+$/.test(base)
 
 // The apps whose preview/deploy shape is uniform enough to share a matrix.
-// f311x deploys through alchemy, and onvibes.org's preview is a real worker
-// with a teardown, so both keep their own workflows and sit out here.
+// f311x deploys through alchemy, so it keeps its own workflows and sits out
+// here.
 export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
   {
     dir: 'alchemy-state-viewer',

@@ -118,8 +118,8 @@ test('smokes the revision.city home page, the diff viewer and the inbox', () => 
 })
 
 test('skips apps that opt out of the shared matrix for that kind', () => {
-  // onvibes.org's preview is a real worker with a teardown, so it keeps its
-  // own workflow while still deploying through the matrix.
+  // An app whose preview has its own lifecycle opts out of the shared matrix
+  // for preview only, while still deploying through the matrix.
   const targets = [target({dir: 'onvibes.org', preview: 'none', deploy: 'matrix'})]
 
   expect(

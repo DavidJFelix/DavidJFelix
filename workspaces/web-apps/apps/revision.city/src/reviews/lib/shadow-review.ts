@@ -28,9 +28,9 @@ interface EngineTotals {
   failed: number
   costUsd: number
   durationMs: number
-  // Each comment line (`path:endLine`) that the review would post on. The
-  // review posts one comment for each line.
-  postLines: string[]
+  // The comment line (`path:endLine`) of each finding that the review reports.
+  // The review reports one finding for each line.
+  reportedLines: string[]
 }
 
 type ShadowStepResult =
@@ -167,8 +167,10 @@ function outcomeFields(label: EngineLabel, outcome: ChunkReviewOutcome): WideEve
   }
 }
 
-// The review posts the checked findings, one for each comment line.
-function postLines(outcomes: readonly ChunkReviewOutcome[]): string[] {
+// The review reports the checked findings, one for each comment line. The
+// post can leave out some of them, such as a finding with a comment from an
+// earlier run.
+function reportedLines(outcomes: readonly ChunkReviewOutcome[]): string[] {
   const lines = outcomes.flatMap(({findings}) =>
     reportable(findings)
       .filter(({checked}) => checked)
@@ -185,7 +187,7 @@ function engineTotals(outcomes: readonly ChunkReviewOutcome[]): EngineTotals {
     failed: count(({error}) => error !== undefined),
     costUsd: outcomes.reduce((total, {usage}) => total + usage.costUsd, 0),
     durationMs: outcomes.reduce((total, {durationMs = 0}) => total + durationMs, 0),
-    postLines: postLines(outcomes),
+    reportedLines: reportedLines(outcomes),
   }
 }
 
@@ -203,8 +205,8 @@ function runFields({results, stepCount, hasHarness}: RunFieldsParams): WideEvent
   const failed = results.flatMap((result) => (result.status === 'failed' ? [result] : []))
   const toolLoop = reviewed.map((result) => result.toolLoop)
   const harness = reviewed.map((result) => result.harness)
-  const toolLoopLines = new Set(toolLoop.flatMap((totals) => totals.postLines))
-  const harnessLines = new Set(harness.flatMap((totals) => totals.postLines))
+  const toolLoopLines = new Set(toolLoop.flatMap((totals) => totals.reportedLines))
+  const harnessLines = new Set(harness.flatMap((totals) => totals.reportedLines))
   return {
     outcome: !hasHarness
       ? 'skipped'
@@ -220,7 +222,7 @@ function runFields({results, stepCount, hasHarness}: RunFieldsParams): WideEvent
     stepError: failed.at(0)?.error,
     ...totalFields('toolLoop', toolLoop),
     ...totalFields('harness', harness),
-    bothWouldPostCount: [...harnessLines].filter((line) => toolLoopLines.has(line)).length,
+    bothReportedCount: [...harnessLines].filter((line) => toolLoopLines.has(line)).length,
   }
 }
 
@@ -231,7 +233,7 @@ function totalFields(label: EngineLabel, totals: readonly EngineTotals[]): WideE
     [`${label}Asked`]: sum(({asked}) => asked),
     [`${label}Saved`]: sum(({saved}) => saved),
     [`${label}Failed`]: sum(({failed}) => failed),
-    [`${label}WouldPostCount`]: new Set(totals.flatMap(({postLines}) => postLines)).size,
+    [`${label}ReportedCount`]: new Set(totals.flatMap((engine) => engine.reportedLines)).size,
     [`${label}CostUsd`]: sum(({costUsd}) => costUsd),
     [`${label}DurationMs`]: sum(({durationMs}) => durationMs),
   }

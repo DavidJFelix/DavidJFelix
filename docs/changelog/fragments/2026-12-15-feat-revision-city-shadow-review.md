@@ -7,5 +7,5 @@ returns a result also when it fails, and a step that starts again after a time-o
 again, so a failure never fails the run and never pays twice. The shadow stops when the pull request
 gets a new head or closes. The event `shadow chunk review` gives the numbers and findings of both
 engines for each chunk review. The event `shadow review` gives the totals of both engines for the
-run and how many comment lines both engines would post on. With `shadow` the probe does not run. The
-development environment stays on `tool-loop`.
+run and on how many comment lines both engines report a finding. With `shadow` the probe does not
+run. The development environment stays on `tool-loop`.

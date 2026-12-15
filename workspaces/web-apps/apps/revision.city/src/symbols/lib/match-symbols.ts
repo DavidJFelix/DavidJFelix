@@ -1,6 +1,7 @@
 import type {CodeSymbol, SequenceDetail, SymbolChange, SymbolKind, SymbolSpan} from './code-symbol'
 import {exportMarkOf} from './code-symbol'
 import {alignByHash, diffSequenceElements} from './sequence-alignment'
+import {declarationsOf} from './symbol-declaration'
 import {hashString, tokenSimilarity} from './symbol-signature'
 
 // Below this token overlap a pair is two different symbols that happen to look
@@ -78,6 +79,7 @@ export function matchSymbols({oldSymbols, newSymbols}: MatchSymbolsParams): Symb
       qualifiedName: symbol.qualifiedName,
       newRange: symbol.range,
       ...exportMarkOf([symbol]),
+      ...declarationsOf({candidate: symbol}),
     })
   }
   for (const symbol of unmatchedOld) {
@@ -88,6 +90,7 @@ export function matchSymbols({oldSymbols, newSymbols}: MatchSymbolsParams): Symb
       qualifiedName: symbol.qualifiedName,
       oldRange: symbol.range,
       ...exportMarkOf([symbol]),
+      ...declarationsOf({previous: symbol}),
     })
   }
 
@@ -592,6 +595,7 @@ function createChange({
     ...(bodyChanged ? {bodyChanged} : {}),
     ...(detail === undefined ? {} : {detail}),
     ...exportMarkOf([previous, candidate]),
+    ...declarationsOf({previous, candidate}),
   }
 }
 

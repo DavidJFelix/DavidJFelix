@@ -49,6 +49,17 @@ function modifiedGreet(file: {itemId: string; name: string}) {
   }
 }
 
+const GREET_DECLARATIONS = {
+  oldDeclaration: 'function greet(name: string)',
+  newDeclaration: 'function greet(name: string, loud: boolean)',
+}
+
+function modifiedGreetWithDeclarations(file: {itemId: string; name: string}) {
+  const result = modifiedGreet(file)
+  const [change] = result.diff.changes
+  return {...result, diff: {...result.diff, changes: [{...change, ...GREET_DECLARATIONS}]}}
+}
+
 // Reports one modified function for every file named in the request body.
 const modifiedGreetPerFile: SymbolDiffResolver = async ({request}) => {
   const body = await request.json()
@@ -115,6 +126,19 @@ test('reports the change list for each file it read', async () => {
   expect(result.current.entries[0]?.diff?.changes).toMatchObject([
     {type: 'modified', qualifiedName: 'greet'},
   ])
+})
+
+test('keeps the declarations of each change as the route sent them', async () => {
+  serveSymbolDiffs(async ({request}) => {
+    const body = await request.json()
+    return ndjson(body.files.map(modifiedGreetWithDeclarations))
+  })
+
+  const {result} = await mountSettled()
+
+  const [change] = result.current.entries[0]?.diff?.changes ?? []
+  expect(change?.oldDeclaration).toBe(GREET_DECLARATIONS.oldDeclaration)
+  expect(change?.newDeclaration).toBe(GREET_DECLARATIONS.newDeclaration)
 })
 
 test('marks a file that could not be read without failing the rest', async () => {

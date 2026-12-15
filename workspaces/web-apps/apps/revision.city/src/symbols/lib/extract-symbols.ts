@@ -2,6 +2,7 @@ import type {Parser, SyntaxNode} from '@lezer/common'
 
 import type {CodeSymbol, SequenceElement, SymbolKind, SymbolSpan, SymbolSpec} from './code-symbol'
 import {anonymousScopeProp, exportRuleProp, symbolProp} from './code-symbol'
+import {BODY_NODE_TYPES, readDeclaration} from './symbol-declaration'
 import {computeSignature} from './symbol-signature'
 
 // A generated file, such as a lockfile or a bundled asset, can hold tens of
@@ -29,20 +30,6 @@ const PREVIEW_LENGTH = 48
 // Symbols whose bodies hold executable code. Anything declared inside one is a
 // local, not part of the file's public shape.
 const EXECUTABLE_KINDS = new Set<SymbolKind>(['constructor', 'function', 'method'])
-
-// A deep name search must not wander into a symbol's body, where it would find
-// local variables instead of the declarator it was aiming for.
-const BODY_NODE_TYPES = new Set([
-  'Block',
-  'Body',
-  'ClassBody',
-  'CompoundStatement',
-  'ConstructorBody',
-  'DeclarationList',
-  'EnumBody',
-  'FieldDeclarationList',
-  'InterfaceBody',
-])
 
 export interface ExtractSymbolsParams {
   source: string
@@ -89,6 +76,7 @@ function extractFromTree({source, parser}: ExtractSymbolsParams): SymbolExtracti
       sequence === undefined
         ? undefined
         : fingerprintSequence({sequence, source, lineStarts, symbolSpans})
+    const declaration = readDeclaration({node, span, source})
     return {
       ...identity,
       range: {startLine: lineAt(lineStarts, span.from), endLine: lineAt(lineStarts, span.to)},
@@ -98,6 +86,7 @@ function extractFromTree({source, parser}: ExtractSymbolsParams): SymbolExtracti
       tokens: signature.tokens,
       span,
       ...(elements === undefined ? {} : {elements}),
+      ...(declaration === undefined ? {} : {declaration}),
     }
   })
   return {tooLarge: false, symbols}

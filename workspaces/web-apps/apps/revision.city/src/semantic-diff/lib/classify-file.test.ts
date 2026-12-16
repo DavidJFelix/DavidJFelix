@@ -1,0 +1,48 @@
+import {expect, test} from 'vitest'
+
+import {classifyFile, type FileClass} from './classify-file'
+
+test.each<{path: string; fileClass: FileClass}>([
+  {path: 'src/__tests__/narrative.ts', fileClass: 'test'},
+  {path: 'test/helpers.ts', fileClass: 'test'},
+  {path: 'crates/parser/tests/parse.rs', fileClass: 'test'},
+  {path: 'apps/pkg.dog/e2e/home.ts', fileClass: 'test'},
+  {path: 'src/symbols/lib/narrative.test.ts', fileClass: 'test'},
+  {path: 'src/diffs/diff-share.e2e.test.ts', fileClass: 'test'},
+  {path: 'src/app.spec.tsx', fileClass: 'test'},
+  {path: 'src/index.e2e.test.ts-snapshots/home-chromium-linux.png', fileClass: 'test'},
+  {path: 'pkg/server/server_test.go', fileClass: 'test'},
+  {path: 'tools/parse_test.py', fileClass: 'test'},
+  {path: 'tools/test_parse.py', fileClass: 'test'},
+  {path: 'src/main/java/ParserTest.java', fileClass: 'test'},
+  {path: 'tests/README.md', fileClass: 'test'},
+  {path: 'README.md', fileClass: 'docs'},
+  {path: 'src/README.md', fileClass: 'docs'},
+  {path: 'docs/guide.mdx', fileClass: 'docs'},
+  {path: 'docs/index.rst', fileClass: 'docs'},
+  {path: 'package.json', fileClass: 'config'},
+  {path: '.oxlintrc.jsonc', fileClass: 'config'},
+  {path: 'Cargo.toml', fileClass: 'config'},
+  {path: '.depot/workflows/ci.yaml', fileClass: 'config'},
+  {path: '.github/workflows/ci.yml', fileClass: 'config'},
+  {path: 'bun.lock', fileClass: 'config'},
+  {path: '.config/dictionaries/companies-extra.txt', fileClass: 'config'},
+  {path: 'public/robots.txt', fileClass: 'config'},
+  {path: 'vitest.config.ts', fileClass: 'config'},
+  {path: 'apps/pkg.dog/nuxt.config.ts', fileClass: 'config'},
+  {path: '.gitignore', fileClass: 'config'},
+  {path: 'apps/web/.dev.vars.example', fileClass: 'config'},
+  {path: 'src/semantic-diff/lib/narrative.ts', fileClass: 'code'},
+  {path: 'src/contest.ts', fileClass: 'code'},
+  {path: 'src/latest.ts', fileClass: 'code'},
+  {path: 'src/test-utils.ts', fileClass: 'code'},
+  {path: 'src/attest/sign.ts', fileClass: 'code'},
+  {path: 'pkg/contest.go', fileClass: 'code'},
+  {path: 'tools/latest.py', fileClass: 'code'},
+  {path: 'src/main/java/Contest.java', fileClass: 'code'},
+  {path: 'src/config.ts', fileClass: 'code'},
+  {path: '.claude/hooks/block-push.ts', fileClass: 'code'},
+  {path: 'Makefile', fileClass: 'code'},
+])('$path is $fileClass', ({path, fileClass}) => {
+  expect(classifyFile(path)).toBe(fileClass)
+})

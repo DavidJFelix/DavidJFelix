@@ -117,7 +117,6 @@ function SemanticDiffBody({
     )
   }
   if (codeFileCount > 0 && failedFiles.length === codeFileCount) {
-    // GitHub's message says why the read failed, such as the anonymous rate limit.
     return (
       <EmptyState title="Could not read this diff">
         {failedFiles[0]?.message}

@@ -178,17 +178,23 @@ const NO_ENTRIES: readonly SymbolDiffEntry[] = []
 
 const NO_ITEMS: readonly CodeViewItem<unknown>[] = []
 
-function renderView({
+interface ViewPropsParams extends RenderViewParams {
+  onSelectItem: (itemId: string) => void
+  onSelectSymbol: (selection: SymbolSelection) => void
+  retry: () => void
+}
+
+function viewPropsOf({
   canReadSymbols = true,
   entries = NO_ENTRIES,
   hasWorkerPoolFailed = false,
   isDiffStreaming = false,
   items = NO_ITEMS,
-}: RenderViewParams) {
-  const onSelectItem = vi.fn<(itemId: string) => void>()
-  const onSelectSymbol = vi.fn<(selection: SymbolSelection) => void>()
-  const retry = vi.fn<() => void>()
-  const props: ComponentProps<typeof SemanticDiffView> = {
+  onSelectItem,
+  onSelectSymbol,
+  retry,
+}: ViewPropsParams): ComponentProps<typeof SemanticDiffView> {
+  return {
     canReadSymbols,
     diffIndicators: 'bars',
     hasWorkerPoolFailed,
@@ -202,9 +208,22 @@ function renderView({
     symbolDiffs: {entries, retry},
     themeType: 'dark',
   }
-  render(<SemanticDiffView {...props} />)
+}
+
+function renderView(params: RenderViewParams) {
+  const onSelectItem = vi.fn<(itemId: string) => void>()
+  const onSelectSymbol = vi.fn<(selection: SymbolSelection) => void>()
+  const retry = vi.fn<() => void>()
+  const handlers = {onSelectItem, onSelectSymbol, retry}
+  const {rerender} = render(<SemanticDiffView {...viewPropsOf({...params, ...handlers})} />)
   onTestFinished(cleanup)
-  return {onSelectItem, onSelectSymbol, retry}
+  return {
+    onSelectItem,
+    onSelectSymbol,
+    rerenderView: (nextParams: RenderViewParams) =>
+      rerender(<SemanticDiffView {...viewPropsOf({...nextParams, ...handlers})} />),
+    retry,
+  }
 }
 
 function renderPublicSurface() {
@@ -559,6 +578,31 @@ test('only the first 6 unknown rows with at most 40 changed lines are open at fi
   ).toBeInTheDocument()
   expect(screen.getAllByTestId('file-diff')).toHaveLength(6)
   expect(within(rowOf(/^Short6/)).queryByTestId('file-diff')).not.toBeInTheDocument()
+})
+
+test('a row that leaves the first 6 unknown rows after a later read starts folded', () => {
+  const items = [everyLineChangedItem('src/a.ts', 6), everyLineChangedItem('src/b.ts', 1)]
+  const firstFileChanges = Array.from({length: 6}, (_, index) =>
+    exported({
+      type: 'modified',
+      kind: 'class',
+      qualifiedName: `Early${index}`,
+      ...both(index + 1, index + 1),
+    }),
+  )
+  const lateEntry = readEntry('src/b.ts', [
+    exported({type: 'modified', kind: 'class', qualifiedName: 'Late', ...both(1, 1)}),
+  ])
+  const {rerenderView} = renderView({items, entries: [lateEntry]})
+  expect(within(rowOf(/^Late/)).getByTestId('file-diff')).toBeInTheDocument()
+
+  rerenderView({items, entries: [readEntry('src/a.ts', firstFileChanges), lateEntry]})
+
+  expect(within(rowOf(/^Late/)).getByRole('button', {name: /^Show the diff/})).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  )
+  expect(screen.getAllByTestId('file-diff')).toHaveLength(6)
 })
 
 test('a row with no changed line of its own has no control', () => {

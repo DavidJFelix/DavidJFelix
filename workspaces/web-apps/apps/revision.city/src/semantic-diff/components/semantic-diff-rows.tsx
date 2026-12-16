@@ -95,7 +95,7 @@ const ROW_CLASS = css({
 
 const ROW_HEAD_CLASS = css({display: 'flex', alignItems: 'baseline', gap: '2', minW: '0'})
 
-// The `::after` box covers the whole row, so the row is one control.
+// The `::after` box makes the whole row a click target. Only the diff control sits above it.
 const ROW_BUTTON_CLASS = css({
   display: 'flex',
   flex: '1',

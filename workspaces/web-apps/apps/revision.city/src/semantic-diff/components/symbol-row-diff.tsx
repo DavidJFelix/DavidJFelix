@@ -69,8 +69,15 @@ export function SymbolRowDiffDisclosure({change}: SymbolRowDiffDisclosureProps) 
   if (rowDiff === undefined) {
     return null
   }
+  // A later symbol read can move a row in or out of the rows that open at first. The key mounts the
+  // disclosure again, because `defaultOpen` applies only at mount.
   return (
-    <Collapsible.Root lazyMount className={DISCLOSURE_CLASS} defaultOpen={rowDiff.isOpenAtFirst}>
+    <Collapsible.Root
+      key={rowDiff.isOpenAtFirst ? 'open-at-first' : 'folded-at-first'}
+      lazyMount
+      className={DISCLOSURE_CLASS}
+      defaultOpen={rowDiff.isOpenAtFirst}
+    >
       <Collapsible.Trigger className={TRIGGER_CLASS}>
         <span className={TRIGGER_WORDS_CLASS}>
           <Collapsible.Context>

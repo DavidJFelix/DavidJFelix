@@ -188,6 +188,16 @@ test('says when a renamed symbol also had its body edited', () => {
   harness.unmount()
 })
 
+test.each([
+  {exportChange: 'gained', note: 'modified method · now exported'},
+  {exportChange: 'lost', note: 'modified method · no longer exported'},
+] as const)('says when a symbol $exportChange its export', ({exportChange, note}) => {
+  const harness = renderList({entries: [createEntry([{...MODIFIED_METHOD, exportChange}])]})
+
+  expect(findRow(harness.container, 'Widget.render')?.textContent).toContain(note)
+  harness.unmount()
+})
+
 test('explains itself on a diff source it cannot read', () => {
   const harness = renderList({entries: [], supported: false})
 

@@ -75,6 +75,15 @@ function addedGreetWithBodyHash(file: {itemId: string; name: string}) {
   }
 }
 
+function modifiedGreetNowExported(file: {itemId: string; name: string}) {
+  const result = modifiedGreet(file)
+  const [change] = result.diff.changes
+  return {
+    ...result,
+    diff: {...result.diff, changes: [{...change, isExported: true, exportChange: 'gained'}]},
+  }
+}
+
 // Reports one modified function for every file named in the request body.
 const modifiedGreetPerFile: SymbolDiffResolver = async ({request}) => {
   const body = await request.json()
@@ -166,6 +175,18 @@ test('keeps the body hash of an added change as the route sent it', async () => 
 
   const [change] = result.current.entries[0]?.diff?.changes ?? []
   expect(change?.bodyHash).toBe(GREET_BODY_HASH)
+})
+
+test('keeps the export change of a change as the route sent it', async () => {
+  serveSymbolDiffs(async ({request}) => {
+    const body = await request.json()
+    return ndjson(body.files.map(modifiedGreetNowExported))
+  })
+
+  const {result} = await mountSettled()
+
+  const [change] = result.current.entries[0]?.diff?.changes ?? []
+  expect(change?.exportChange).toBe('gained')
 })
 
 test('marks a file that could not be read without failing the rest', async () => {

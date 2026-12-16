@@ -1,5 +1,5 @@
 import type {CodeSymbol, SequenceDetail, SymbolChange, SymbolKind, SymbolSpan} from './code-symbol'
-import {exportMarkOf} from './code-symbol'
+import {exportChangeOf, exportMarkOf} from './code-symbol'
 import {alignByHash, diffSequenceElements} from './sequence-alignment'
 import {declarationsOf} from './symbol-declaration'
 import {hashString, tokenSimilarity} from './symbol-signature'
@@ -43,6 +43,8 @@ export interface MatchSymbolsParams {
 //   3. token overlap over 0.8 -- a probable rename, body edited in place
 // When phase 2 or 3 pairs two symbols whose paths differ, the members inside
 // them pair by identity under the new path, see `matchMembers`.
+// A pair whose only change is its export mark is modified, see
+// `isOutermostExportChange`.
 // Whatever is unclaimed at the end is genuinely added or deleted -- minus rows
 // that sit inside an element the sequence diff already reported, which would be
 // the same fact restated.
@@ -51,16 +53,18 @@ export function matchSymbols({oldSymbols, newSymbols}: MatchSymbolsParams): Symb
   const unmatchedOld = new Set(oldSymbols)
   const unmatchedNew = new Set(newSymbols)
   const covered: CoveredSpans = {inserted: [], deleted: []}
+  const exportOnlyPairs: SymbolPair[] = []
   const phase: RenamePhase = {
     unmatchedOld,
     unmatchedNew,
     changes,
     covered,
+    exportOnlyPairs,
     renames: [],
     released: new Set(),
   }
 
-  matchByIdentity({unmatchedOld, unmatchedNew, changes, covered})
+  matchByIdentity({unmatchedOld, unmatchedNew, changes, covered, exportOnlyPairs})
   suppressCoveredRows({unmatchedOld, unmatchedNew, covered})
   matchByStructure(phase)
   matchByTokens(phase)
@@ -68,6 +72,17 @@ export function matchSymbols({oldSymbols, newSymbols}: MatchSymbolsParams): Symb
   for (const pair of phase.renames) {
     if (!phase.released.has(pair)) {
       changes.push(pair.change)
+    }
+  }
+  if (exportOnlyPairs.length > 0) {
+    const enclosing = {
+      old: createEnclosingMap(oldSymbols),
+      new: createEnclosingMap(newSymbols),
+    }
+    for (const pair of exportOnlyPairs) {
+      if (isOutermostExportChange({pair, enclosing})) {
+        changes.push(createChange({type: 'modified', ...pair}))
+      }
     }
   }
 
@@ -111,11 +126,19 @@ interface CoveredSpans {
   deleted: OwnedSpan[]
 }
 
+// Two symbols that the matcher took for one symbol in the old and the new
+// revision.
+interface SymbolPair {
+  previous: CodeSymbol
+  candidate: CodeSymbol
+}
+
 interface IdentityPhaseParams {
   unmatchedOld: Set<CodeSymbol>
   unmatchedNew: Set<CodeSymbol>
   changes: SymbolChange[]
   covered: CoveredSpans
+  exportOnlyPairs: SymbolPair[]
   // The path that groups an old symbol. A member of a renamed container
   // groups under the path that it has after the rename.
   oldPath?: (symbol: CodeSymbol) => string
@@ -131,8 +154,19 @@ function matchByIdentity({
   unmatchedNew,
   changes,
   covered,
+  exportOnlyPairs,
   oldPath = (symbol) => symbol.basePath,
 }: IdentityPhaseParams): void {
+  const keepIfExportChanged = (pair: SymbolPair): void => {
+    const {exportChange} = exportChangeOf({
+      oldSymbols: [pair.previous],
+      newSymbols: [pair.candidate],
+    })
+    if (exportChange !== undefined) {
+      exportOnlyPairs.push(pair)
+    }
+  }
+
   const groups = new Map<string, {old: CodeSymbol[]; new: CodeSymbol[]}>()
   for (const symbol of unmatchedOld) {
     getGroup(groups, baseKey({kind: symbol.kind, path: oldPath(symbol)})).old.push(symbol)
@@ -143,7 +177,8 @@ function matchByIdentity({
 
   for (const group of groups.values()) {
     // Content-identical occurrences pair first, preserving order: however far
-    // an insertion shifted one, it is the same symbol and reports nothing.
+    // an insertion shifted one, it is the same symbol. It reports nothing
+    // unless its export mark changed.
     const matched = alignByHash(
       group.old.map((symbol) => symbol.contentHash),
       group.new.map((symbol) => symbol.contentHash),
@@ -153,6 +188,7 @@ function matchByIdentity({
     for (const [old, next] of matched) {
       unmatchedOld.delete(group.old[old])
       unmatchedNew.delete(group.new[next])
+      keepIfExportChanged({previous: group.old[old], candidate: group.new[next]})
     }
 
     // Occurrences edited in place keep their position among unedited siblings,
@@ -180,6 +216,8 @@ function matchByIdentity({
       const detail = diffSequence({previous, candidate, covered})
       if (previous.ownContentHash !== candidate.ownContentHash || detail !== undefined) {
         changes.push(createChange({type: 'modified', previous, candidate, detail}))
+      } else {
+        keepIfExportChanged({previous, candidate})
       }
     }
   }
@@ -344,6 +382,7 @@ interface RenamePhase {
   unmatchedNew: Set<CodeSymbol>
   changes: SymbolChange[]
   covered: CoveredSpans
+  exportOnlyPairs: SymbolPair[]
   renames: RenamePair[]
   released: Set<RenamePair>
 }
@@ -405,6 +444,7 @@ function matchMembers({phase, container}: MatchMembersParams): void {
     unmatchedNew,
     changes: phase.changes,
     covered: phase.covered,
+    exportOnlyPairs: phase.exportOnlyPairs,
     oldPath: newPathOf,
   })
   // A paired member leaves the sets. So does a member inside an element that
@@ -597,8 +637,55 @@ function createChange({
     ...(bodyChanged ? {bodyChanged} : {}),
     ...(detail === undefined ? {} : {detail}),
     ...exportMarkOf([previous, candidate]),
+    ...exportChangeOf({oldSymbols: [previous], newSymbols: [candidate]}),
     ...declarationsOf({previous, candidate}),
   }
+}
+
+interface IsOutermostExportChangeParams {
+  pair: SymbolPair
+  enclosing: {
+    old: ReadonlyMap<CodeSymbol, CodeSymbol>
+    new: ReadonlyMap<CodeSymbol, CodeSymbol>
+  }
+}
+
+// A member of a symbol that is not exported is not exported. So when a class
+// gains or loses its export, its members can too, and only the class gets a
+// change for it.
+function isOutermostExportChange({pair, enclosing}: IsOutermostExportChangeParams): boolean {
+  const {previous, candidate} = pair
+  const containerOnUnexportedSide =
+    previous.isExported === true ? enclosing.new.get(candidate) : enclosing.old.get(previous)
+  return containerOnUnexportedSide?.isExported !== false
+}
+
+// The symbol that directly holds each symbol of one revision. Symbols come in
+// document order, and the span of a symbol holds the spans of its members.
+function createEnclosingMap(symbols: readonly CodeSymbol[]): ReadonlyMap<CodeSymbol, CodeSymbol> {
+  const enclosing = new Map<CodeSymbol, CodeSymbol>()
+  const open: CodeSymbol[] = []
+  for (const symbol of symbols) {
+    let parent = open.at(-1)
+    while (parent !== undefined && !holdsSpan({outer: parent.span, inner: symbol.span})) {
+      open.pop()
+      parent = open.at(-1)
+    }
+    if (parent !== undefined) {
+      enclosing.set(symbol, parent)
+    }
+    open.push(symbol)
+  }
+  return enclosing
+}
+
+interface HoldsSpanParams {
+  outer: SymbolSpan
+  inner: SymbolSpan
+}
+
+function holdsSpan({outer, inner}: HoldsSpanParams): boolean {
+  return inner.from >= outer.from && inner.to <= outer.to
 }
 
 interface IsSameNameParams {

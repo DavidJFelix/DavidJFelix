@@ -380,6 +380,198 @@ test('gives no export mark to a change in a language with no export rule', async
   expect(diff.changes[0]).not.toHaveProperty('isExported')
 })
 
+const LOAD_FUNCTION = 'function load() {\n  return 1\n}\n'
+const SAVE_FUNCTION = 'function save() {\n  return 2\n}\n'
+
+// In TypeScript the `export` keyword and the export list are outside the
+// tokens of the symbol, so only the export mark tells the two revisions apart.
+const EXPORT_FORMS = [
+  {form: 'export function', without: LOAD_FUNCTION, with: `export ${LOAD_FUNCTION}`},
+  {form: 'export const', without: 'const load = 1\n', with: 'export const load = 1\n'},
+  {
+    form: 'export class',
+    without: 'class load {\n  run() {}\n}\n',
+    with: 'export class load {\n  run() {}\n}\n',
+  },
+  {
+    form: 'an export list',
+    without: `${LOAD_FUNCTION}${SAVE_FUNCTION}export {save}\n`,
+    with: `${LOAD_FUNCTION}${SAVE_FUNCTION}export {load, save}\n`,
+  },
+  {
+    form: 'export default function',
+    without: LOAD_FUNCTION,
+    with: `export default ${LOAD_FUNCTION}`,
+  },
+]
+
+test.each(EXPORT_FORMS)(
+  'reports a TypeScript symbol that gained or lost $form as modified',
+  async ({without, with: exported}) => {
+    const gained = await diffSymbols({path: 'src/load.ts', oldSource: without, newSource: exported})
+    const lost = await diffSymbols({path: 'src/load.ts', oldSource: exported, newSource: without})
+
+    expect(gained.changes).toEqual([
+      expect.objectContaining({type: 'modified', qualifiedName: 'load', exportChange: 'gained'}),
+    ])
+    expect(lost.changes).toEqual([
+      expect.objectContaining({type: 'modified', qualifiedName: 'load', exportChange: 'lost'}),
+    ])
+  },
+)
+
+test('gives a symbol that only gained its export both ranges and both declarations', async () => {
+  const diff = await diffSymbols({
+    path: 'src/load.ts',
+    oldSource: LOAD_FUNCTION,
+    newSource: `export ${LOAD_FUNCTION}`,
+  })
+
+  expect(diff.changes).toEqual([
+    {
+      type: 'modified',
+      kind: 'function',
+      name: 'load',
+      qualifiedName: 'load',
+      oldRange: {startLine: 1, endLine: 3},
+      newRange: {startLine: 1, endLine: 3},
+      isExported: true,
+      exportChange: 'gained',
+      oldDeclaration: 'function load()',
+      newDeclaration: 'function load()',
+    },
+  ])
+})
+
+test('reports no change for an exported function that did not change', async () => {
+  const oldSource = `export function keep() {\n  return 1\n}\nexport ${SAVE_FUNCTION}${LOAD_FUNCTION}`
+  const newSource = oldSource
+    .replace('return 2', 'return 3')
+    .replace(LOAD_FUNCTION, `export ${LOAD_FUNCTION}`)
+
+  const diff = await diffSymbols({path: 'src/load.ts', oldSource, newSource})
+
+  expect(
+    diff.changes.map(({qualifiedName, exportChange}) => ({qualifiedName, exportChange})),
+  ).toEqual([
+    {qualifiedName: 'save', exportChange: undefined},
+    {qualifiedName: 'load', exportChange: 'gained'},
+  ])
+})
+
+const CART_CLASS = [
+  'class Cart {',
+  '  add() {\n    return 1\n  }',
+  '  remove() {\n    return 2\n  }',
+  '  clear() {\n    return 3\n  }',
+  '}\n',
+].join('\n')
+
+test('reports a class that gained its export once, not once more per method', async () => {
+  const diff = await diffSymbols({
+    path: 'src/cart.ts',
+    oldSource: CART_CLASS,
+    newSource: `export ${CART_CLASS}`,
+  })
+
+  expect(diff.changes).toEqual([
+    expect.objectContaining({type: 'modified', qualifiedName: 'Cart', exportChange: 'gained'}),
+  ])
+})
+
+test('marks an edited method of a class that gained its export', async () => {
+  const diff = await diffSymbols({
+    path: 'src/cart.ts',
+    oldSource: CART_CLASS,
+    newSource: `export ${CART_CLASS.replace('return 2', 'return 20')}`,
+  })
+
+  expect(
+    diff.changes.map(({type, qualifiedName, exportChange}) => ({
+      type,
+      qualifiedName,
+      exportChange,
+    })),
+  ).toEqual([
+    {type: 'modified', qualifiedName: 'Cart', exportChange: 'gained'},
+    {type: 'modified', qualifiedName: 'Cart.remove', exportChange: 'gained'},
+  ])
+})
+
+test('reports an edited function that lost its export as one modified change', async () => {
+  const diff = await diffSymbols({
+    path: 'src/load.ts',
+    oldSource: `export ${LOAD_FUNCTION}`,
+    newSource: LOAD_FUNCTION.replace('return 1', 'return 2'),
+  })
+
+  expect(diff.changes).toEqual([
+    expect.objectContaining({type: 'modified', qualifiedName: 'load', exportChange: 'lost'}),
+  ])
+  expect(diff.changes[0]).not.toHaveProperty('bodyChanged')
+})
+
+// Here the export mark is in the code of the symbol, so the change was there
+// before. The field says in which direction the mark went.
+test.each([
+  {
+    language: 'Rust',
+    path: 'src/load.rs',
+    oldSource: 'fn load() -> u32 {\n  1\n}\n',
+    newSource: 'pub fn load() -> u32 {\n  1\n}\n',
+    expected: {type: 'modified', qualifiedName: 'load', exportChange: 'gained'},
+  },
+  {
+    language: 'Go',
+    path: 'load.go',
+    oldSource: 'package p\n\nfunc load() int {\n\treturn 1\n}\n',
+    newSource: 'package p\n\nfunc Load() int {\n\treturn 1\n}\n',
+    expected: {type: 'renamed', qualifiedName: 'Load', exportChange: 'gained'},
+  },
+  {
+    language: 'Python',
+    path: 'load.py',
+    oldSource: 'def load():\n    return 1\n',
+    newSource: 'def _load():\n    return 1\n',
+    expected: {type: 'renamed', qualifiedName: '_load', exportChange: 'lost'},
+  },
+  {
+    language: 'Java',
+    path: 'Store.java',
+    oldSource: 'public class Store {\n  void load() {\n    run();\n  }\n}\n',
+    newSource: 'public class Store {\n  public void load() {\n    run();\n  }\n}\n',
+    expected: {type: 'modified', qualifiedName: 'Store.load', exportChange: 'gained'},
+  },
+])('says in which direction the $language export mark went', async (example) => {
+  const {path, oldSource, newSource, expected} = example
+
+  const diff = await diffSymbols({path, oldSource, newSource})
+
+  expect(diff.changes).toEqual([expect.objectContaining(expected)])
+})
+
+// C has no export rule, so `static` makes a plain modified change.
+test('gives no export change in a language with no export rule', async () => {
+  const diff = await diffSymbols({
+    path: 'src/load.c',
+    oldSource: 'static int load(void) {\n  return 1;\n}\n',
+    newSource: 'int load(void) {\n  return 1;\n}\n',
+  })
+
+  expect(diff.changes).toEqual([
+    {
+      type: 'modified',
+      kind: 'function',
+      name: 'load',
+      qualifiedName: 'load',
+      oldRange: {startLine: 1, endLine: 3},
+      newRange: {startLine: 1, endLine: 3},
+      oldDeclaration: 'static int load(void)',
+      newDeclaration: 'int load(void)',
+    },
+  ])
+})
+
 test('reports a Java field value edit as a modified field, not a rename', async () => {
   const oldSource = 'class A {\n  static final int MAX = 1;\n}\n'
   const newSource = 'class A {\n  static final int MAX = 2;\n}\n'
@@ -714,6 +906,61 @@ test('marks the group row of exported TypeScript overloads as exported', async (
   const diff = await diffSymbols({path: 'src/parse.ts', oldSource, newSource})
 
   expect(diff.changes).toMatchObject([{detail: {item: 'overload'}, isExported: true}])
+})
+
+const EXPORTED_PARSE_OVERLOADS = [
+  'export function parse(input: string): Node',
+  'export function parse(input: number): Node',
+  ...PARSE_IMPLEMENTATION,
+]
+
+test('reports TypeScript overloads that only lost their export as one row for the group', async () => {
+  const oldSource = EXPORTED_PARSE_OVERLOADS.join('\n')
+  const newSource = oldSource.replaceAll('export ', '')
+
+  const diff = await diffSymbols({path: 'src/parse.ts', oldSource, newSource})
+
+  expect(diff.changes).toEqual([
+    {
+      type: 'modified',
+      kind: 'function',
+      name: 'parse',
+      qualifiedName: 'parse',
+      oldRange: {startLine: 1, endLine: 2},
+      newRange: {startLine: 1, endLine: 2},
+      isExported: true,
+      exportChange: 'lost',
+    },
+    expect.objectContaining({qualifiedName: 'parse#3', exportChange: 'lost'}),
+  ])
+})
+
+test('reports a class that gained its export once, not once more for its overloads', async () => {
+  const methods = ['parse(input: string): Node', 'parse(input: number): Node', 'parse(input) {}']
+  const oldSource = `class Parser {\n  ${methods.join('\n  ')}\n}\n`
+
+  const diff = await diffSymbols({
+    path: 'src/parse.ts',
+    oldSource,
+    newSource: `export ${oldSource}`,
+  })
+
+  expect(diff.changes).toEqual([
+    expect.objectContaining({qualifiedName: 'Parser', exportChange: 'gained'}),
+  ])
+})
+
+test('says when TypeScript overloads in a new order also lost their export', async () => {
+  const [first, second, ...implementation] = EXPORTED_PARSE_OVERLOADS
+  const oldSource = EXPORTED_PARSE_OVERLOADS.join('\n')
+  const newSource = [second, first, ...implementation].join('\n').replaceAll('export ', '')
+
+  const diff = await diffSymbols({path: 'src/parse.ts', oldSource, newSource})
+
+  expect(diff.changes).toMatchObject([
+    {qualifiedName: 'parse', detail: {item: 'overload'}, exportChange: 'lost'},
+    {qualifiedName: 'parse#3', exportChange: 'lost'},
+  ])
 })
 
 test('reports removed and edited TypeScript overloads in the group row', async () => {

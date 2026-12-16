@@ -1,5 +1,5 @@
 import type {CodeSymbol, SequenceEdit, SymbolChange, SymbolKind} from './code-symbol'
-import {exportMarkOf} from './code-symbol'
+import {exportChangeOf, exportMarkOf} from './code-symbol'
 import {alignByHash} from './sequence-alignment'
 
 // Languages that try overloads in source order and take the first match:
@@ -29,7 +29,8 @@ export interface GroupOverloadChangesParams {
 // members become one row for the group. Its edits list the overloads that were
 // removed and added, a moved one as both, and each added one names the kept
 // overloads that it now comes before. An overload edited in place, with the
-// order unchanged, keeps its own row.
+// order unchanged, keeps its own row. The rows of overloads whose only change
+// is their export also become one row.
 export function groupOverloadChanges({
   languageId,
   oldSymbols,
@@ -49,7 +50,7 @@ export function groupOverloadChanges({
   const replacedNew = new Set<string>()
   for (const group of groups.values()) {
     const row = createGroupRow({group, oldLines, newLines})
-    if (row === undefined) {
+    if (row === undefined || (row.detail === undefined && !hasMemberRows({group, changes}))) {
       continue
     }
     rows.push(row)
@@ -139,8 +140,19 @@ function createGroupRow({
   const pairedNew = new Set(pairs.map(([, right]) => right))
   const deleted = old.flatMap((_, index) => (oldToNew.has(index) ? [] : [index]))
   const inserted = next.flatMap((_, index) => (pairedNew.has(index) ? [] : [index]))
+  const first = next[0]
+  const row: SymbolChange = {
+    type: 'modified',
+    kind: first.kind,
+    name: first.name,
+    qualifiedName: first.basePath,
+    oldRange: spanOf(old),
+    newRange: spanOf(next),
+    ...exportMarkOf([...old, ...next]),
+    ...exportChangeOf({oldSymbols: old, newSymbols: next}),
+  }
   if (isSameOrder({deleted, inserted})) {
-    return undefined
+    return deleted.length === 0 && row.exportChange !== undefined ? row : undefined
   }
 
   const edits: SequenceEdit[] = [
@@ -163,17 +175,24 @@ function createGroupRow({
         : Object.assign(edit, {aheadOf: aheadOf.map((at) => previewOf(next[at], newLines))})
     }),
   ]
-  const first = next[0]
   return {
-    type: 'modified',
-    kind: first.kind,
-    name: first.name,
-    qualifiedName: first.basePath,
-    oldRange: spanOf(old),
-    newRange: spanOf(next),
+    ...row,
     detail: {lengthBefore: old.length, lengthAfter: next.length, item: 'overload', edits},
-    ...exportMarkOf([...old, ...next]),
   }
+}
+
+interface HasMemberRowsParams {
+  group: OverloadGroup
+  changes: readonly SymbolChange[]
+}
+
+// An overload whose export changed only with its class has no row, so its
+// group gets none either.
+function hasMemberRows({group, changes}: HasMemberRowsParams): boolean {
+  const keys = new Set(group.new.map(memberKey))
+  return changes.some(
+    (change) => change.type === 'modified' && keys.has(`${change.kind}\0${change.qualifiedName}`),
+  )
 }
 
 interface IsSameOrderParams {

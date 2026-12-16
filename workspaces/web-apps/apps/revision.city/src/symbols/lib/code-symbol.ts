@@ -137,6 +137,9 @@ export interface SymbolChange {
   // True when code in another file can name the symbol in the old or the new
   // revision. Absent when the language has no export rule yet.
   readonly isExported?: boolean
+  // Only present when the symbol is exported in one revision and not in the other: `gained` when
+  // only the new symbol is exported, `lost` when only the old one is.
+  readonly exportChange?: 'gained' | 'lost'
   // The declaration of the symbol in the old revision and in the new one. Each
   // is absent when the symbol is not in that revision or has no declaration.
   readonly oldDeclaration?: string
@@ -243,4 +246,21 @@ export function exportMarkOf(symbols: readonly CodeSymbol[]): Pick<SymbolChange,
     symbol.isExported === undefined ? [] : [symbol.isExported],
   )
   return marks.length === 0 ? {} : {isExported: marks.includes(true)}
+}
+
+export interface ExportChangeOfParams {
+  oldSymbols: readonly CodeSymbol[]
+  newSymbols: readonly CodeSymbol[]
+}
+
+export function exportChangeOf({
+  oldSymbols,
+  newSymbols,
+}: ExportChangeOfParams): Pick<SymbolChange, 'exportChange'> {
+  const wasExported = exportMarkOf(oldSymbols).isExported
+  const isExported = exportMarkOf(newSymbols).isExported
+  if (wasExported === undefined || isExported === undefined || wasExported === isExported) {
+    return {}
+  }
+  return {exportChange: isExported ? 'gained' : 'lost'}
 }

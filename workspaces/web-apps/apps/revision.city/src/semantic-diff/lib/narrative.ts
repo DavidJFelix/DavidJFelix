@@ -255,7 +255,7 @@ interface FoldedChange {
 
 // A new class with ten methods is one entry, not eleven. A change inside two outer changes
 // belongs to the first of them.
-function foldNestedChanges(changes: readonly SymbolChange[]): readonly FoldedChange[] {
+export function foldNestedChanges(changes: readonly SymbolChange[]): readonly FoldedChange[] {
   const outerChanges = changes.filter(
     (change) => !changes.some((outer) => isNestedIn({inner: change, outer})),
   )

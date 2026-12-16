@@ -8,6 +8,7 @@ import {
   type Severity,
 } from './findings'
 import type {GitHubRepository} from './github-api'
+import {highlightLanguage} from './highlight-language'
 import type {ChunkReviewCost, PullRequestReview} from './review-pull-request'
 import {sha256Hex} from './sha256'
 
@@ -177,7 +178,9 @@ function proofItem({
   return [
     `- **${shownClaim}**`,
     ...(shownFile === undefined ? [] : [`  - File: ${shownFile}`]),
-    ...(quote === undefined ? [] : ['  - Quote:', quoteBlock(quote)]),
+    ...(quote === undefined
+      ? []
+      : ['  - Quote:', quoteBlock({quote, path: file?.path ?? unresolvedPath})]),
   ].join('\n')
 }
 
@@ -215,11 +218,19 @@ const QUOTE_INDENT = '    '
 // Markdown also ends a line at a carriage return.
 const LINE_BREAK = /\r\n?|\n/
 
-// The longer fence and the indent of the list item keep the quote in its code block.
-function quoteBlock(quote: string): string {
-  const lines = neutralizeMarkdown(quote.trimEnd()).split(LINE_BREAK)
+interface QuoteBlockParams {
+  quote: string
+  path: string | undefined
+}
+
+// The longer fence and the indent of the list item keep the quote in its code
+// block, so the quote needs no zero-width spaces.
+function quoteBlock({quote, path}: QuoteBlockParams): string {
   const fence = '`'.repeat(Math.max(2, longestBacktickRun(quote)) + 1)
-  return [fence, ...lines, fence].map((line) => `${QUOTE_INDENT}${line}`).join('\n')
+  const language = path === undefined ? undefined : highlightLanguage(path)
+  return [`${fence}${language ?? ''}`, ...quote.trimEnd().split(LINE_BREAK), fence]
+    .map((line) => `${QUOTE_INDENT}${line}`)
+    .join('\n')
 }
 
 // The fence is longer than each run of backticks in the suggestion, so that the

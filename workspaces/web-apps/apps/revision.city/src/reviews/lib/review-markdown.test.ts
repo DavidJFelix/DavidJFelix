@@ -161,14 +161,14 @@ test('formatFindingComment folds the proof into a section after the body', () =>
         '- **The comment says that a new attempt pays again.**',
         `  - File: [\`src/a.ts\` L61-L62](${HEAD_FILES_URL}/src/a.ts?plain=1#L61-L62)`,
         '  - Quote:',
-        '    ```',
+        '    ```typescript',
         '    A new attempt pays again',
         '    for a result that nobody posts.',
         '    ```',
         '- **The step returns at once.**',
         '  - File: `lib/b.ts`',
         '  - Quote:',
-        '    ```',
+        '    ```typescript',
         '    return early()',
         '    ```',
       ].join('\n'),
@@ -232,7 +232,7 @@ test('formatFindingComment gives a quote without a usable claim a fixed label', 
   )
 })
 
-test('formatFindingComment neutralizes each model text of the proof, but not its own markup', () => {
+test('formatFindingComment neutralizes each model text of the proof outside a code block, but not its own markup', () => {
   const comment = formatComment({
     proof: {
       quotes: [
@@ -256,8 +256,8 @@ test('formatFindingComment neutralizes each model text of the proof, but not its
         `- **Ask @${ZERO_WIDTH_SPACE}someone now <${ZERO_WIDTH_SPACE}/details>**`,
         `  - File: \`lib/@${ZERO_WIDTH_SPACE}scope /b.ts\``,
         '  - Quote:',
-        '    ```',
-        `    <${ZERO_WIDTH_SPACE}img src=x> for @${ZERO_WIDTH_SPACE}someone`,
+        '    ```typescript',
+        '    <img src=x> for @someone',
         '    ```',
         `- **See [x]${ZERO_WIDTH_SPACE}(https://example.com/a).**`,
         `  - File: [\`src/@${ZERO_WIDTH_SPACE}scope/a.ts\`](${HEAD_FILES_URL}/src/%40scope/a.ts)`,
@@ -270,13 +270,21 @@ test('formatFindingComment neutralizes each model text of the proof, but not its
 
 test('formatFindingComment fences and indents a quote so that it cannot close its code block', () => {
   const comment = formatComment({
-    proof: {quotes: [{claim: 'It has fences.', quote: 'first\r```\rsecond\r\n\n````ts\nlast\n'}]},
+    proof: {
+      quotes: [
+        {
+          claim: 'It has fences.',
+          quote: 'first\r```\rsecond\r\n\n````ts\nlast\n',
+          unresolvedPath: 'notes.md',
+        },
+      ],
+    },
   })
 
   expect(comment).toContain(
     [
       '  - Quote:',
-      '    `````',
+      '    `````markdown',
       '    first',
       '    ```',
       '    second',
@@ -399,6 +407,8 @@ const hostileMarkdown = array(constantFrom(...HOSTILE_PARTS), {maxLength: 20}).m
   parts.join(''),
 )
 
+const QUOTE_BLOCK = ['CodeText', 'FencedCode', 'ListItem', 'BulletList', 'ListItem', 'BulletList']
+
 test('formatFindingComment keeps the proof section out of each code block that the body opens', () => {
   assert(
     property(hostileMarkdown, (body) => {
@@ -425,7 +435,7 @@ test('formatFindingComment keeps each text of a quote in its place in the list',
       const comment = formatComment({
         proof: {
           quotes: [
-            {claim, quote, unresolvedPath},
+            {claim, quote: `${quote}\n@someone <img src=x>`, unresolvedPath},
             {claim: 'The next claim.', quote: 'next()'},
           ],
           conclusion: 'The conclusion.',
@@ -438,14 +448,8 @@ test('formatFindingComment keeps each text of a quote in its place in the list',
         'ListItem',
         'BulletList',
       ])
-      expect(blocksAround(comment, 'next()')).toEqual([
-        'CodeText',
-        'FencedCode',
-        'ListItem',
-        'BulletList',
-        'ListItem',
-        'BulletList',
-      ])
+      expect(blocksAround(comment, '@someone <img src=x>')).toEqual(QUOTE_BLOCK)
+      expect(blocksAround(comment, 'next()')).toEqual(QUOTE_BLOCK)
       expect(blocksAround(comment, 'The conclusion.')).toEqual(['Paragraph'])
       expect(blocksAround(comment, PROOF_CLOSE)).toEqual(['HTMLBlock'])
     }),

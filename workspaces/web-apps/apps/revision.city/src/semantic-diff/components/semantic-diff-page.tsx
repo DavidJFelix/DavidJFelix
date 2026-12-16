@@ -7,10 +7,12 @@ import {
   EFFECT_ORDER,
   type Effect,
   type InsideFilesEntry,
+  type MovesAndRenamesEntry,
   type NonCodeFileClass,
   type PublicSurfaceRow,
   type SemanticDiffPage,
 } from '@/semantic-diff/lib/semantic-diff-page'
+import {CrossFileMoveRow} from './cross-file-move-row'
 import {
   EFFECT_WORDS,
   EffectBadge,
@@ -96,13 +98,13 @@ export function SemanticDiffPageView({
       {page.movesAndRenames.length === 0 ? null : (
         <Part title="Moves and renames" description="Only a name or a place changed.">
           <ul className={ROW_LIST_CLASS}>
-            {page.movesAndRenames.map((entry) => (
-              <MoveOrRenameRow
-                key={`${entry.file.itemId}:${entry.subject === 'symbolChange' ? entry.change.qualifiedName : ''}`}
-                {...navigation}
-                entry={entry}
-              />
-            ))}
+            {page.movesAndRenames.map((entry) =>
+              entry.subject === 'crossFileMove' ? (
+                <CrossFileMoveRow key={keyOfRow(entry)} {...navigation} row={entry} />
+              ) : (
+                <MoveOrRenameRow key={keyOfRow(entry)} {...navigation} entry={entry} />
+              ),
+            )}
           </ul>
         </Part>
       )}
@@ -284,13 +286,21 @@ function PublicSurfacePart({page, ...navigation}: RowNavigation & {page: Semanti
   )
 }
 
-function keyOfRow(row: PublicSurfaceRow | InsideFilesEntry): string {
-  return row.subject === 'symbolChange'
-    ? `${row.file.itemId}:${row.change.type}:${row.change.kind}:${row.change.qualifiedName}`
-    : `${row.file.itemId}:${row.subject}`
+function keyOfRow(row: PublicSurfaceRow | MovesAndRenamesEntry | InsideFilesEntry): string {
+  switch (row.subject) {
+    case 'symbolChange':
+      return `${row.file.itemId}:${row.change.type}:${row.change.kind}:${row.change.qualifiedName}`
+    case 'crossFileMove':
+      return `${row.added.file.itemId}:${row.subject}:${row.added.change.kind}:${row.added.change.qualifiedName}`
+    default:
+      return `${row.file.itemId}:${row.subject}`
+  }
 }
 
 function PublicSurfaceRowView({row, ...navigation}: RowNavigation & {row: PublicSurfaceRow}) {
+  if (row.subject === 'crossFileMove') {
+    return <CrossFileMoveRow {...navigation} row={row} />
+  }
   if (row.subject !== 'symbolChange') {
     return <PublicSurfaceFileRowView onSelectItem={navigation.onSelectItem} row={row} />
   }

@@ -182,12 +182,13 @@ Steps, each a small PR:
    limit message, and two answers had one character. Production went back to `tool-loop` until the
    harness answers are fixed. The fix: as in the tool loop, the model sends its answer in a
    `submit_answer` call, which the callback keeps. The final text is only a fallback. After 10 tool
-   calls or 48,000 characters of tool output, the tool results tell the model to submit. The step
-   limit of 15 is only a backstop. The `agent call` event tells where the answer came from, and an
-   ask without an answer is a failure in it. To prove the fix before the harness posts, production
-   uses `shadow`: the tool loop posts the review, and then the harness reviews the same chunks. The
-   harness logs its result and adds one line with its findings and cost to the summary comment (see
-   step 5).
+   calls or 48,000 characters of tool output, the tool results tell the model to submit. A tool
+   result ends the turn at the answer, at the third read that a budget refuses, and at the third
+   `submit_answer` call with no answer, so the turn never gets to OpenCode's step limit (16). The
+   `agent call` event tells where the answer came from and how the turn ended, and an ask without an
+   answer is a failure in it. To prove the fix before the harness posts, production uses `shadow`:
+   the tool loop posts the review, and then the harness reviews the same chunks. The harness logs
+   its result and adds one line with its findings and cost to the summary comment (see step 5).
 5. **Comparison.** Findings, cost, and time for the harness and the tool loop on the same pull
    requests. The events `shadow chunk review` and `shadow review` of shadow mode give these numbers
    for each pull request that production reviews, so no replay of past pull requests is needed.

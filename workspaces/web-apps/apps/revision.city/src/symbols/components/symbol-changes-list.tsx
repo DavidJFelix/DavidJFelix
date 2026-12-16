@@ -8,6 +8,11 @@ import type {SymbolChange} from '@/symbols/lib/code-symbol'
 import {SequenceEditRows} from './sequence-edit-rows'
 import type {SymbolDiffEntry} from './use-symbol-diffs'
 
+const EXPORT_CHANGE_NOTES: Record<NonNullable<SymbolChange['exportChange']>, string> = {
+  gained: 'now exported',
+  lost: 'no longer exported',
+}
+
 export interface SymbolSelection {
   itemId: string
   lineNumber: number
@@ -395,6 +400,7 @@ function SymbolRow({change, itemId, onSelectSymbol}: SymbolRowProps) {
             {change.bodyChanged === true && ' · body edited'}
             {!isNullish(change.detail) &&
               ` · ${change.detail.lengthBefore} → ${change.detail.lengthAfter} ${change.detail.item === 'overload' ? 'overloads' : 'elements'}`}
+            {!isNullish(change.exportChange) && ` · ${EXPORT_CHANGE_NOTES[change.exportChange]}`}
           </span>
         </span>
       </button>

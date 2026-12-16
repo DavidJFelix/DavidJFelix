@@ -72,7 +72,9 @@ languages have no rule yet. _Avoid_: public symbol, external symbol
 _Avoid_: entity kind, symbol type
 
 **Symbol change**: One change to a symbol between the two revisions of a file: added, modified,
-renamed, moved or deleted. _Avoid_: entity change
+renamed, moved or deleted. A symbol that only gained or lost its export is modified. A member that
+gained or lost its export only because its parent symbol did has no change for that. _Avoid_: entity
+change
 
 **Renamed** / **Moved**: A renamed symbol has a new name and the same or a similar body. A moved
 symbol has the same name under a different parent symbol. _Avoid_: relocated

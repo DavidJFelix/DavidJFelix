@@ -1,7 +1,7 @@
 import type {Parser} from '@lezer/common'
 import {expect, test} from 'vitest'
 
-import type {CodeSymbol, SequenceElement, SymbolKind, SymbolSpan} from './code-symbol'
+import type {CodeSymbol, SequenceElement, SymbolChange, SymbolKind, SymbolSpan} from './code-symbol'
 import {extractSymbols} from './extract-symbols'
 import {LANGUAGES} from './language-registry'
 import {matchSymbols} from './match-symbols'
@@ -232,23 +232,30 @@ const MARKED_REVISIONS = [
   },
 ]
 
+async function loadParser(language: string): Promise<Parser> {
+  const parser = await LANGUAGES.find((entry) => entry.id === language)?.loadParser()
+  if (parser === undefined) {
+    throw new Error(`No language registered for ${language}`)
+  }
+  return parser
+}
+
 function extractFor(source: string, parser: Parser): readonly CodeSymbol[] {
   const extraction = extractSymbols({source, parser})
   return extraction.tooLarge ? [] : extraction.symbols
 }
 
-function withoutMark<T extends {isExported?: boolean}>(item: T): Omit<T, 'isExported'> {
-  const {isExported: _isExported, ...rest} = item
+function withoutMark<T extends {isExported?: boolean; exportChange?: string}>(
+  item: T,
+): Omit<T, 'isExported' | 'exportChange'> {
+  const {isExported: _isExported, exportChange: _exportChange, ...rest} = item
   return rest
 }
 
 test.each(MARKED_REVISIONS)(
   'pairs $language symbols the same with and without the export mark',
   async ({language, oldSource, newSource}) => {
-    const parser = await LANGUAGES.find((entry) => entry.id === language)?.loadParser()
-    if (parser === undefined) {
-      throw new Error(`No language registered for ${language}`)
-    }
+    const parser = await loadParser(language)
     const oldSymbols = extractFor(oldSource, parser)
     const newSymbols = extractFor(newSource, parser)
 
@@ -263,6 +270,82 @@ test.each(MARKED_REVISIONS)(
     expect(marked.every((change) => typeof change.isExported === 'boolean')).toBe(true)
   },
 )
+
+interface MatchSourcesParams {
+  language: string
+  oldSource: string
+  newSource: string
+}
+
+async function matchSources({language, oldSource, newSource}: MatchSourcesParams) {
+  const parser = await loadParser(language)
+  const changes = matchSymbols({
+    oldSymbols: extractFor(oldSource, parser),
+    newSymbols: extractFor(newSource, parser),
+  })
+  return changes.map(({type, qualifiedName, exportChange}: SymbolChange) => ({
+    type,
+    qualifiedName,
+    exportChange,
+  }))
+}
+
+const CACHE_METHODS = [
+  '  read(key) {\n    return this.entries.get(key) ?? null\n  }',
+  '  write(key, value) {\n    this.entries.set(key, value)\n  }',
+].join('\n')
+
+test('reports a renamed class that gained its export once, not once more per method', async () => {
+  const changes = await matchSources({
+    language: 'typescript',
+    oldSource: `class Cache {\n${CACHE_METHODS}\n}\n`,
+    newSource: `export class Store {\n${CACHE_METHODS}\n}\n`,
+  })
+
+  expect(changes).toEqual([{type: 'renamed', qualifiedName: 'Store', exportChange: 'gained'}])
+})
+
+test('reports a function that gained its export inside a namespace that kept it', async () => {
+  const changes = await matchSources({
+    language: 'typescript',
+    oldSource: 'export namespace Cache {\n  function read() {}\n}\n',
+    newSource: 'export namespace Cache {\n  export function read() {}\n}\n',
+  })
+
+  expect(changes).toEqual([
+    {type: 'modified', qualifiedName: 'Cache', exportChange: undefined},
+    {type: 'modified', qualifiedName: 'Cache.read', exportChange: 'gained'},
+  ])
+})
+
+// Here the impl block is exported only when its struct is, so it gets a change
+// of its own. The methods inside it do not.
+test('reports a Rust struct that gained pub and its impl block, not their methods', async () => {
+  const impl = 'impl Parser {\n  pub fn parse() -> u32 {\n    1\n  }\n}\n'
+
+  const changes = await matchSources({
+    language: 'rust',
+    oldSource: `struct Parser {}\n${impl}`,
+    newSource: `pub struct Parser {}\n${impl}`,
+  })
+
+  expect(changes).toEqual([
+    {type: 'modified', qualifiedName: 'Parser', exportChange: 'gained'},
+    {type: 'modified', qualifiedName: 'Parser', exportChange: 'gained'},
+  ])
+})
+
+test('reports a Java class that lost public once, not once more per public method', async () => {
+  const body = '{\n  public void load() {\n    run();\n  }\n}\n'
+
+  const changes = await matchSources({
+    language: 'java',
+    oldSource: `public class Store ${body}`,
+    newSource: `class Store ${body}`,
+  })
+
+  expect(changes).toEqual([{type: 'modified', qualifiedName: 'Store', exportChange: 'lost'}])
+})
 
 function repeatToken(token: string, count: number): string[] {
   return Array.from({length: count}, () => token)

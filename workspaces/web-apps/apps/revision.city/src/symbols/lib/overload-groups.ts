@@ -1,5 +1,5 @@
 import type {CodeSymbol, SequenceEdit, SymbolChange, SymbolKind} from './code-symbol'
-import {exportMarkOf} from './code-symbol'
+import {exportChangeOf, exportMarkOf} from './code-symbol'
 import {alignByHash} from './sequence-alignment'
 
 // Languages that try overloads in source order and take the first match:
@@ -29,7 +29,8 @@ export interface GroupOverloadChangesParams {
 // members become one row for the group. Its edits list the overloads that were
 // removed and added, a moved one as both, and each added one names the kept
 // overloads that it now comes before. An overload edited in place, with the
-// order unchanged, keeps its own row.
+// order unchanged, keeps its own row. A group whose only change is its export
+// also becomes one row.
 export function groupOverloadChanges({
   languageId,
   oldSymbols,
@@ -139,8 +140,19 @@ function createGroupRow({
   const pairedNew = new Set(pairs.map(([, right]) => right))
   const deleted = old.flatMap((_, index) => (oldToNew.has(index) ? [] : [index]))
   const inserted = next.flatMap((_, index) => (pairedNew.has(index) ? [] : [index]))
+  const first = next[0]
+  const row: SymbolChange = {
+    type: 'modified',
+    kind: first.kind,
+    name: first.name,
+    qualifiedName: first.basePath,
+    oldRange: spanOf(old),
+    newRange: spanOf(next),
+    ...exportMarkOf([...old, ...next]),
+    ...exportChangeOf({oldSymbols: old, newSymbols: next}),
+  }
   if (isSameOrder({deleted, inserted})) {
-    return undefined
+    return deleted.length === 0 && row.exportChange !== undefined ? row : undefined
   }
 
   const edits: SequenceEdit[] = [
@@ -163,16 +175,9 @@ function createGroupRow({
         : Object.assign(edit, {aheadOf: aheadOf.map((at) => previewOf(next[at], newLines))})
     }),
   ]
-  const first = next[0]
   return {
-    type: 'modified',
-    kind: first.kind,
-    name: first.name,
-    qualifiedName: first.basePath,
-    oldRange: spanOf(old),
-    newRange: spanOf(next),
+    ...row,
     detail: {lengthBefore: old.length, lengthAfter: next.length, item: 'overload', edits},
-    ...exportMarkOf([...old, ...next]),
   }
 }
 

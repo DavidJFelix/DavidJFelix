@@ -29,8 +29,8 @@ export interface GroupOverloadChangesParams {
 // members become one row for the group. Its edits list the overloads that were
 // removed and added, a moved one as both, and each added one names the kept
 // overloads that it now comes before. An overload edited in place, with the
-// order unchanged, keeps its own row. A group whose only change is its export
-// also becomes one row.
+// order unchanged, keeps its own row. The rows of overloads whose only change
+// is their export also become one row.
 export function groupOverloadChanges({
   languageId,
   oldSymbols,
@@ -50,7 +50,7 @@ export function groupOverloadChanges({
   const replacedNew = new Set<string>()
   for (const group of groups.values()) {
     const row = createGroupRow({group, oldLines, newLines})
-    if (row === undefined) {
+    if (row === undefined || (row.detail === undefined && !hasMemberRows({group, changes}))) {
       continue
     }
     rows.push(row)
@@ -179,6 +179,20 @@ function createGroupRow({
     ...row,
     detail: {lengthBefore: old.length, lengthAfter: next.length, item: 'overload', edits},
   }
+}
+
+interface HasMemberRowsParams {
+  group: OverloadGroup
+  changes: readonly SymbolChange[]
+}
+
+// An overload whose export changed only with its class has no row, so its
+// group gets none either.
+function hasMemberRows({group, changes}: HasMemberRowsParams): boolean {
+  const keys = new Set(group.new.map(memberKey))
+  return changes.some(
+    (change) => change.type === 'modified' && keys.has(`${change.kind}\0${change.qualifiedName}`),
+  )
 }
 
 interface IsSameOrderParams {

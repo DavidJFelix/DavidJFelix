@@ -935,6 +935,21 @@ test('reports TypeScript overloads that only lost their export as one row for th
   ])
 })
 
+test('reports a class that gained its export once, not once more for its overloads', async () => {
+  const methods = ['parse(input: string): Node', 'parse(input: number): Node', 'parse(input) {}']
+  const oldSource = `class Parser {\n  ${methods.join('\n  ')}\n}\n`
+
+  const diff = await diffSymbols({
+    path: 'src/parse.ts',
+    oldSource,
+    newSource: `export ${oldSource}`,
+  })
+
+  expect(diff.changes).toEqual([
+    expect.objectContaining({qualifiedName: 'Parser', exportChange: 'gained'}),
+  ])
+})
+
 test('says when TypeScript overloads in a new order also lost their export', async () => {
   const [first, second, ...implementation] = EXPORTED_PARSE_OVERLOADS
   const oldSource = EXPORTED_PARSE_OVERLOADS.join('\n')

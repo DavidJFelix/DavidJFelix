@@ -19,6 +19,9 @@ export type FlagOverrides<Name extends string> = Readonly<Partial<Record<Name, b
 /** The name of the cookie that holds the flag overrides of a visitor. */
 export const FLAG_OVERRIDES_COOKIE = 'flag-overrides'
 
+/** The name of the request header that holds flag overrides, as `createFlagFetch` sends it. */
+export const FLAG_OVERRIDES_HEADER = 'x-flag-overrides'
+
 /** Gives the names of a flag list, in the order of the list. */
 export function flagNamesOf<Name extends string>(definitions: FlagDefinitions<Name>): Name[] {
   return Object.keys(definitions).filter((key): key is Name => Object.hasOwn(definitions, key))
@@ -116,43 +119,126 @@ export function evaluateFlags<Name extends string>({
   )
 }
 
+/**
+ * Reads the encoded flag overrides of a request, for example from a cookie or a header. Gives
+ * `undefined` when the request has none. The `./cookie` and `./header` subpaths make sources.
+ */
+export type FlagOverrideSource = (request: Request) => string | undefined
+
+/**
+ * A place that keeps the encoded flag overrides of one visitor, for example a cookie or local
+ * storage. `write(undefined)` removes them. An app can keep the overrides anywhere with its own
+ * store; the `./cookie` and `./local-storage` subpaths make the standard ones.
+ */
+export interface FlagOverrideStore {
+  read: () => Promise<string | undefined>
+  write: (value: string | undefined) => Promise<void>
+}
+
+function mergeFlagOverrides<Name extends string>(
+  overrideLists: readonly ReadonlyMap<Name, boolean>[],
+): ReadonlyMap<Name, boolean> {
+  const merged = new Map<Name, boolean>()
+  for (const overrides of overrideLists) {
+    for (const [name, isOn] of overrides) {
+      if (!merged.has(name)) {
+        merged.set(name, isOn)
+      }
+    }
+  }
+  return merged
+}
+
 interface ResolveFlagsParams<Name extends string> {
   request: Request
   definitions: FlagDefinitions<Name>
   environment: FlagEnvironment
+  sources: readonly FlagOverrideSource[]
 }
 
 /**
  * Gives the flags that are on for one request, from the defaults of the environment and the
- * `flag-overrides` cookie of the request. It makes no network call. The result is a list, so a
- * server loader can send it to the page, and `FlagsProvider` takes it as it is.
+ * overrides that the sources read from the request. When two sources set the same flag, the first
+ * source wins. It makes no network call. The result is a list, so a server loader can send it to
+ * the page, and `FlagsProvider` takes it as it is.
  */
 export function resolveFlags<Name extends string>({
   request,
   definitions,
   environment,
+  sources,
 }: ResolveFlagsParams<Name>): readonly Name[] {
   return evaluateFlags({
     definitions,
     environment,
-    overrides: decodeFlagOverrides({
-      value: readCookie({header: request.headers.get('cookie'), name: FLAG_OVERRIDES_COOKIE}),
-      definitions,
-    }),
+    overrides: mergeFlagOverrides(
+      sources.map((source) => decodeFlagOverrides({value: source(request), definitions})),
+    ),
   })
 }
 
-interface ReadCookieParams {
-  header: string | null
-  name: string
+interface ReadFlagOverridesParams<Name extends string> {
+  definitions: FlagDefinitions<Name>
+  stores: readonly FlagOverrideStore[]
 }
 
-function readCookie({header, name}: ReadCookieParams): string | undefined {
-  for (const pair of header?.split(';') ?? []) {
-    const separatorIndex = pair.indexOf('=')
-    if (separatorIndex > 0 && pair.slice(0, separatorIndex).trim() === name) {
-      return pair.slice(separatorIndex + 1).trim()
-    }
+async function readOrNothing(store: FlagOverrideStore): Promise<string | undefined> {
+  try {
+    return await store.read()
+  } catch {
+    return undefined
   }
-  return undefined
+}
+
+/**
+ * Reads the overrides of this visitor from the stores. When two stores set the same flag, the first
+ * store wins. A store that fails to read gives no overrides. Give the result to `evaluateFlags` in a
+ * page that renders in the browser only.
+ */
+export async function readFlagOverrides<Name extends string>({
+  definitions,
+  stores,
+}: ReadFlagOverridesParams<Name>): Promise<ReadonlyMap<Name, boolean>> {
+  const values = await Promise.all(stores.map(readOrNothing))
+  return mergeFlagOverrides(values.map((value) => decodeFlagOverrides({value, definitions})))
+}
+
+interface SaveFlagOverrideParams<Name extends string> {
+  definitions: FlagDefinitions<Name>
+  environment: FlagEnvironment
+  store: FlagOverrideStore
+  name: Name
+  isOn: boolean
+}
+
+let lastSave: Promise<void> = Promise.resolve()
+
+/**
+ * Saves the value of one flag for this visitor in a store. A value that matches the default of the
+ * environment removes the override, and the store is cleared with the last override. Each save
+ * starts after the save before it ends, so two quick saves keep both values. A server reads a
+ * cookie only on the next request, so reload the page after a save to a cookie.
+ */
+export function saveFlagOverride<Name extends string>(
+  params: SaveFlagOverrideParams<Name>,
+): Promise<void> {
+  const save = lastSave.then(() => writeFlagOverride(params))
+  lastSave = save.catch(() => undefined)
+  return save
+}
+
+async function writeFlagOverride<Name extends string>({
+  definitions,
+  environment,
+  store,
+  name,
+  isOn,
+}: SaveFlagOverrideParams<Name>): Promise<void> {
+  const overrides = withFlagOverride({
+    overrides: decodeFlagOverrides({value: await store.read(), definitions}),
+    name,
+    isOn,
+    isOnByDefault: definitions[name].defaults[environment],
+  })
+  await store.write(overrides.size === 0 ? undefined : encodeFlagOverrides(overrides))
 }

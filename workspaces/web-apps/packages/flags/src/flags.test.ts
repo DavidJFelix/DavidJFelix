@@ -4,10 +4,13 @@ import {
   decodeFlagOverrides,
   encodeFlagOverrides,
   evaluateFlags,
-  FLAG_OVERRIDES_COOKIE,
   type FlagDefinitions,
+  type FlagOverrideSource,
+  type FlagOverrideStore,
   flagNamesOf,
+  readFlagOverrides,
   resolveFlags,
+  saveFlagOverride,
   withFlagOverride,
 } from './flags'
 
@@ -134,20 +137,163 @@ test('evaluateFlags lets an override win over the default in both directions', (
   ])
 })
 
-function requestWithCookie(cookie: string | undefined): Request {
-  return new Request('https://example.com/', {headers: cookie === undefined ? {} : {cookie}})
+function sourceOf(header: string): FlagOverrideSource {
+  return (request) => request.headers.get(header) ?? undefined
 }
 
-test.each([
-  ['no cookie header', undefined, ['everywhere']],
-  ['other cookies only', 'theme=dark; =orphan; flag', ['everywhere']],
-  [
-    'the overrides cookie among others',
-    `theme=dark; ${FLAG_OVERRIDES_COOKIE} = ${encode({everywhere: false, nowhere: true})} ; other=1`,
-    ['nowhere'],
-  ],
-] as const)('resolveFlags reads a request with %s', (_name, cookie, on) => {
-  const request = requestWithCookie(cookie)
+test('resolveFlags gives the defaults of the environment when no source has overrides', () => {
+  const request = new Request('https://example.com/')
 
-  expect(resolveFlags({request, definitions: DEFINITIONS, environment: 'preview'})).toEqual(on)
+  expect(
+    resolveFlags({
+      request,
+      definitions: DEFINITIONS,
+      environment: 'local',
+      sources: [sourceOf('a')],
+    }),
+  ).toEqual(['local-only', 'everywhere'])
+})
+
+test('resolveFlags lets the first source that sets a flag win', () => {
+  const request = new Request('https://example.com/', {
+    headers: {a: encode({nowhere: true}), b: encode({nowhere: false, everywhere: false})},
+  })
+
+  expect(
+    resolveFlags({
+      request,
+      definitions: DEFINITIONS,
+      environment: 'preview',
+      sources: [sourceOf('a'), sourceOf('b')],
+    }),
+  ).toEqual(['nowhere'])
+})
+
+function memoryStore(value?: string): FlagOverrideStore & {value: string | undefined} {
+  const store = {
+    value,
+    read: () => Promise.resolve(store.value),
+    write: (next: string | undefined) => {
+      store.value = next
+      return Promise.resolve()
+    },
+  }
+  return store
+}
+
+test('readFlagOverrides lets the first store that sets a flag win', async () => {
+  const stores = [
+    memoryStore(encode({nowhere: true})),
+    memoryStore(),
+    memoryStore(encode({nowhere: false, everywhere: false})),
+  ]
+
+  expect(await readFlagOverrides({definitions: DEFINITIONS, stores})).toEqual(
+    new Map([
+      ['nowhere', true],
+      ['everywhere', false],
+    ]),
+  )
+})
+
+test('readFlagOverrides gives no overrides for a store that fails to read', async () => {
+  const failing: FlagOverrideStore = {
+    read: () => Promise.reject(new DOMException('blocked', 'SecurityError')),
+    write: () => Promise.resolve(),
+  }
+  const stores = [failing, memoryStore(encode({nowhere: true}))]
+
+  expect(await readFlagOverrides({definitions: DEFINITIONS, stores})).toEqual(
+    new Map([['nowhere', true]]),
+  )
+})
+
+test('saveFlagOverride keeps a value that differs from the default, beside the others', async () => {
+  const store = memoryStore(encode({nowhere: true}))
+
+  await saveFlagOverride({
+    definitions: DEFINITIONS,
+    environment: 'production',
+    store,
+    name: 'everywhere',
+    isOn: false,
+  })
+
+  expect(decodeFlagOverrides({value: store.value, definitions: DEFINITIONS})).toEqual(
+    new Map([
+      ['nowhere', true],
+      ['everywhere', false],
+    ]),
+  )
+})
+
+test('saveFlagOverride clears the store when the last override goes back to its default', async () => {
+  const store = memoryStore(encode({nowhere: true}))
+
+  await saveFlagOverride({
+    definitions: DEFINITIONS,
+    environment: 'production',
+    store,
+    name: 'nowhere',
+    isOn: false,
+  })
+
+  expect(store.value).toBeUndefined()
+})
+
+test('saveFlagOverride keeps both values when two saves overlap', async () => {
+  const store = memoryStore()
+
+  await Promise.all([
+    saveFlagOverride({
+      definitions: DEFINITIONS,
+      environment: 'production',
+      store,
+      name: 'nowhere',
+      isOn: true,
+    }),
+    saveFlagOverride({
+      definitions: DEFINITIONS,
+      environment: 'production',
+      store,
+      name: 'everywhere',
+      isOn: false,
+    }),
+  ])
+
+  expect(decodeFlagOverrides({value: store.value, definitions: DEFINITIONS})).toEqual(
+    new Map([
+      ['nowhere', true],
+      ['everywhere', false],
+    ]),
+  )
+})
+
+test('saveFlagOverride still saves after the save before it fails', async () => {
+  const store = memoryStore()
+  const failingStore: FlagOverrideStore = {
+    read: store.read,
+    write: () => Promise.reject(new Error('blocked')),
+  }
+
+  const failed = saveFlagOverride({
+    definitions: DEFINITIONS,
+    environment: 'production',
+    store: failingStore,
+    name: 'nowhere',
+    isOn: true,
+  })
+  const saved = saveFlagOverride({
+    definitions: DEFINITIONS,
+    environment: 'production',
+    store,
+    name: 'everywhere',
+    isOn: false,
+  })
+
+  await expect(failed).rejects.toThrow('blocked')
+  await saved
+  expect(decodeFlagOverrides({value: store.value, definitions: DEFINITIONS})).toEqual(
+    new Map([['everywhere', false]]),
+  )
 })

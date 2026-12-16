@@ -1,5 +1,5 @@
-import type {FlagEnvironment} from '@davidjfelix/flags'
-import {saveFlagOverride} from '@davidjfelix/flags/browser'
+import {type FlagEnvironment, saveFlagOverride} from '@davidjfelix/flags'
+import {cookieOverrideStore} from '@davidjfelix/flags/cookie'
 import {useCallback, useState} from 'react'
 
 import {css} from 'styled-system/css'
@@ -75,6 +75,8 @@ const ENVIRONMENT_PHRASES: Readonly<Record<FlagEnvironment, string>> = {
   production: 'in production',
 }
 
+const FLAG_OVERRIDE_STORE = cookieOverrideStore()
+
 export interface FlagChange {
   name: FlagName
   isOn: boolean
@@ -85,7 +87,13 @@ export function FlagsPage() {
   const [hasSaveFailed, setHasSaveFailed] = useState(false)
   const changeFlag = useCallback(
     ({name, isOn}: FlagChange) => {
-      saveFlagOverride({definitions: FLAGS, environment, name, isOn}).then(
+      saveFlagOverride({
+        definitions: FLAGS,
+        environment,
+        store: FLAG_OVERRIDE_STORE,
+        name,
+        isOn,
+      }).then(
         () => {
           window.location.reload()
         },

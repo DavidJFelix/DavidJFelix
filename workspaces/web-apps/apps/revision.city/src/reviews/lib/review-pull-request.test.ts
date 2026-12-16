@@ -1146,6 +1146,38 @@ test.each([
   },
 )
 
+test('reviewPullRequest gives a quote from the diff its file lines, also from a saved review of a chunk that moved', async () => {
+  const quote = {claim: 'It adds the line.', quote: 'added'}
+  const check = {confirmed: true, proof: [{...quote, path: 'a.ts'}], conclusion: 'So it breaks.'}
+  const askModel = vi.fn<AskModel>(async ({system}) => ({
+    text: JSON.stringify(
+      system.startsWith('You check one finding') ? check : {findings: [MEDIUM_FINDING]},
+    ),
+    usage,
+    reads: [],
+  }))
+  const store = createMemoryChunkReviewStore()
+  const review = (start: number) =>
+    reviewPullRequest({
+      files: files(start),
+      reviewers: REVIEWERS.slice(0, 1),
+      model: 'vendor/model',
+      description: DESCRIPTION,
+      store,
+      engine: {name: 'harness', askModel},
+      scope: 'test',
+    })
+
+  const first = await review(5)
+  const moved = await review(9)
+
+  expect(moved.cachedCount).toBe(1)
+  expect([first, moved].map(({findings}) => findings[0].proof?.quotes)).toEqual([
+    [{...quote, file: {path: 'a.ts', lines: {first: 6, last: 6}}}],
+    [{...quote, file: {path: 'a.ts', lines: {first: 10, last: 10}}}],
+  ])
+})
+
 test('reviewPullRequest reports a call to another tool with an answer in its arguments', async () => {
   const answer = {name: 'read_file', arguments: JSON.stringify(findingsAnswer)}
 

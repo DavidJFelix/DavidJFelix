@@ -309,6 +309,27 @@ test.each([
   expect(anchored.body).toBe('Details')
 })
 
+test('anchorFindings gives a quote of the chunk the file lines where the chunk has it', () => {
+  const quotes = [
+    {quote: 'new\nnext', file: {path: 'a.ts'}},
+    {quote: 'new', file: {path: 'a.ts', lines: {first: 2, last: 2}}},
+    {quote: 'in another part of the file', file: {path: 'a.ts', lines: {first: 7, last: 7}}},
+    {quote: 'new', file: {path: 'src/b.ts'}},
+  ]
+  const [anchored] = anchorFindings({
+    reviewerId: 'correctness',
+    chunk,
+    rendered,
+    findings: [modelFinding({proof: {quotes}})],
+  })
+
+  expect(anchored.proof?.quotes).toStrictEqual([
+    {quote: 'new\nnext', file: {path: 'a.ts', lines: {first: 21, last: 22}}},
+    {quote: 'new', file: {path: 'a.ts', lines: {first: 21, last: 21}}},
+    ...quotes.slice(2),
+  ])
+})
+
 test('anchorFindings clips a long proof', () => {
   const longPath = `${'d/'.repeat(100)}a.ts`
   const [anchored] = anchorFindings({

@@ -1204,8 +1204,8 @@ test('runReview reviews at most 150 chunks, in steps, and loads the head tree on
 
 test('runReview keeps each step result under 1 MiB when each answer is at the finding limits', async () => {
   // One character above U+00FF makes V8 store the whole string with 2 bytes for
-  // each character. The title, the body, the count of findings, and the proof
-  // are over their limits, and the suggestion is at its limit.
+  // each character. The title, the body, the count of findings, and each part
+  // of the proof are over their limits, and the suggestion is at its limit.
   const text = (length: number) => '\u0101'.repeat(length)
   const finding = {
     severity: 'critical',
@@ -1215,6 +1215,7 @@ test('runReview keeps each step result under 1 MiB when each answer is at the fi
     label: 2,
     suggestion: text(3000),
   }
+  const quote = {claim: text(300), path: text(300), quote: text(700)}
   const github = fakeGitHub({
     [FILES]: () => [changedFile('src/a.ts', SMALL_PATCH), changedFile('src/b.ts', SMALL_PATCH)],
   })
@@ -1223,7 +1224,8 @@ test('runReview keeps each step result under 1 MiB when each answer is at the fi
     content: JSON.stringify({
       findings: Array.from({length: 25}, () => finding),
       confirmed: true,
-      proof: `a.ts ${text(1600)}`,
+      proof: Array.from({length: 8}, () => quote),
+      conclusion: `a.ts b.ts ${text(1600)}`,
     }),
     toolCalls: [],
     usage,

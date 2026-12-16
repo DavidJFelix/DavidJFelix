@@ -1,4 +1,5 @@
 import {z} from 'zod'
+import {findQuoteLines} from './quote-lines'
 import type {RenderedChunk, ReviewChunk} from './review-chunks'
 
 export const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'] as const
@@ -217,7 +218,7 @@ export function anchorFindings({
           ...(typeof suggestion === 'string' && endLine !== undefined && isUsable(suggestion)
             ? {suggestion}
             : {}),
-          ...(proof === undefined ? {} : {proof: clipProof(proof)}),
+          ...(proof === undefined ? {} : {proof: clipProof(withChunkLines({proof, chunk}))}),
         },
       ]
     })
@@ -237,6 +238,28 @@ function isUsable(suggestion: string): boolean {
 
 function clip(text: string, maxLength: number): string {
   return text.length <= maxLength ? text : `${text.slice(0, maxLength - 3)}...`
+}
+
+interface WithChunkLinesParams {
+  proof: FindingProof
+  chunk: ReviewChunk
+}
+
+// A saved review of a chunk that moved in its file has the same quotes on other
+// lines, so each run finds the lines again. A check can give a label of the
+// diff as a line number, so the lines that the app finds win.
+function withChunkLines({proof, chunk}: WithChunkLinesParams): FindingProof {
+  return {
+    ...proof,
+    quotes: proof.quotes.map((proofQuote) => {
+      const {quote, file} = proofQuote
+      if (quote === undefined || file?.path !== chunk.path) {
+        return proofQuote
+      }
+      const lines = findQuoteLines({quote, hunks: chunk.hunks}) ?? file.lines
+      return lines === undefined ? proofQuote : {...proofQuote, file: {...file, lines}}
+    }),
+  }
 }
 
 function clipProof({quotes, conclusion}: FindingProof): FindingProof {

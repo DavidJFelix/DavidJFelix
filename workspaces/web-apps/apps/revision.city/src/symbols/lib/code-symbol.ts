@@ -141,6 +141,10 @@ export interface SymbolChange {
   // is absent when the symbol is not in that revision or has no declaration.
   readonly oldDeclaration?: string
   readonly newDeclaration?: string
+  // Only present on added and deleted changes: the hash of the symbol's tokens
+  // without its own name. An added change and a deleted change with the same
+  // hash have the same tokens, but Python indentation is not a token.
+  readonly bodyHash?: string
 }
 
 export interface SymbolDiffSummary {

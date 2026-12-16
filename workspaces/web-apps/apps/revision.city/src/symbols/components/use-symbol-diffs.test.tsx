@@ -60,6 +60,21 @@ function modifiedGreetWithDeclarations(file: {itemId: string; name: string}) {
   return {...result, diff: {...result.diff, changes: [{...change, ...GREET_DECLARATIONS}]}}
 }
 
+const GREET_BODY_HASH = '0f3c2a91'
+
+function addedGreetWithBodyHash(file: {itemId: string; name: string}) {
+  const result = modifiedGreet(file)
+  const [change] = result.diff.changes
+  return {
+    ...result,
+    diff: {
+      ...result.diff,
+      changes: [{...change, type: 'added', bodyHash: GREET_BODY_HASH}],
+      summary: {...result.diff.summary, added: 1, modified: 0},
+    },
+  }
+}
+
 // Reports one modified function for every file named in the request body.
 const modifiedGreetPerFile: SymbolDiffResolver = async ({request}) => {
   const body = await request.json()
@@ -139,6 +154,18 @@ test('keeps the declarations of each change as the route sent them', async () =>
   const [change] = result.current.entries[0]?.diff?.changes ?? []
   expect(change?.oldDeclaration).toBe(GREET_DECLARATIONS.oldDeclaration)
   expect(change?.newDeclaration).toBe(GREET_DECLARATIONS.newDeclaration)
+})
+
+test('keeps the body hash of an added change as the route sent it', async () => {
+  serveSymbolDiffs(async ({request}) => {
+    const body = await request.json()
+    return ndjson(body.files.map(addedGreetWithBodyHash))
+  })
+
+  const {result} = await mountSettled()
+
+  const [change] = result.current.entries[0]?.diff?.changes ?? []
+  expect(change?.bodyHash).toBe(GREET_BODY_HASH)
 })
 
 test('marks a file that could not be read without failing the rest', async () => {

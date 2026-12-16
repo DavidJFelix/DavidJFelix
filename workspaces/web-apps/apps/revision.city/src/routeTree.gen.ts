@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BugsRouteImport } from './routes/bugs'
 import { Route as DiffsRouteRouteImport } from './routes/diffs/route'
+import { Route as FlagsRouteImport } from './routes/flags'
 import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as ApiInboxRouteImport } from './routes/api/inbox'
 import { Route as DiagSplatRouteImport } from './routes/diag/$'
@@ -45,6 +46,11 @@ const BugsRoute = BugsRouteImport.update({
 const DiffsRouteRoute = DiffsRouteRouteImport.update({
   id: '/diffs',
   path: '/diffs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FlagsRoute = FlagsRouteImport.update({
+  id: '/flags',
+  path: '/flags',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InboxRoute = InboxRouteImport.update({
@@ -150,6 +156,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/diffs': typeof DiffsRouteRouteWithChildren
   '/bugs': typeof BugsRoute
+  '/flags': typeof FlagsRoute
   '/inbox': typeof InboxRoute
   '/api/inbox': typeof ApiInboxRoute
   '/diag/$': typeof DiagSplatRoute
@@ -173,6 +180,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/bugs': typeof BugsRoute
+  '/flags': typeof FlagsRoute
   '/inbox': typeof InboxRoute
   '/api/inbox': typeof ApiInboxRoute
   '/diag/$': typeof DiagSplatRoute
@@ -198,6 +206,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/diffs': typeof DiffsRouteRouteWithChildren
   '/bugs': typeof BugsRoute
+  '/flags': typeof FlagsRoute
   '/inbox': typeof InboxRoute
   '/api/inbox': typeof ApiInboxRoute
   '/diag/$': typeof DiagSplatRoute
@@ -224,6 +233,7 @@ export interface FileRouteTypes {
     | '/'
     | '/diffs'
     | '/bugs'
+    | '/flags'
     | '/inbox'
     | '/api/inbox'
     | '/diag/$'
@@ -247,6 +257,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/bugs'
+    | '/flags'
     | '/inbox'
     | '/api/inbox'
     | '/diag/$'
@@ -271,6 +282,7 @@ export interface FileRouteTypes {
     | '/'
     | '/diffs'
     | '/bugs'
+    | '/flags'
     | '/inbox'
     | '/api/inbox'
     | '/diag/$'
@@ -296,6 +308,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DiffsRouteRoute: typeof DiffsRouteRouteWithChildren
   BugsRoute: typeof BugsRoute
+  FlagsRoute: typeof FlagsRoute
   InboxRoute: typeof InboxRoute
   ApiInboxRoute: typeof ApiInboxRoute
   DiagSplatRoute: typeof DiagSplatRoute
@@ -336,6 +349,13 @@ declare module '@tanstack/react-router' {
       path: '/diffs'
       fullPath: '/diffs'
       preLoaderRoute: typeof DiffsRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/flags': {
+      id: '/flags'
+      path: '/flags'
+      fullPath: '/flags'
+      preLoaderRoute: typeof FlagsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/inbox': {
@@ -492,6 +512,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DiffsRouteRoute: DiffsRouteRouteWithChildren,
   BugsRoute: BugsRoute,
+  FlagsRoute: FlagsRoute,
   InboxRoute: InboxRoute,
   ApiInboxRoute: ApiInboxRoute,
   DiagSplatRoute: DiagSplatRoute,

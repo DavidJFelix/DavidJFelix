@@ -412,11 +412,17 @@ function ReviewUIInner({domain, path}: ReviewUIProps) {
                 <DiffViewPanel view="semantic">
                   <SemanticDiffView
                     canReadSymbols={symbolsAvailable}
+                    diffIndicators={diffIndicators}
+                    hasWorkerPoolFailed={workerPoolState === 'failed'}
                     isDiffStreaming={streaming}
                     items={allItems}
+                    lineNumbers={lineNumbers}
                     onSelectItem={handleSelectTreeItem}
                     onSelectSymbol={handleSelectSymbol}
+                    overflow={overflow}
+                    showBackgrounds={showBackgrounds}
                     symbolDiffs={symbolDiffs}
+                    themeType={colorMode}
                   />
                 </DiffViewPanel>
               </DiffViewTabs>

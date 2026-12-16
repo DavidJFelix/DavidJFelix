@@ -13,6 +13,8 @@ import type {
 import type {SymbolSelection} from '@/symbols/components/symbol-changes-list'
 import {CHANGE_STYLES, KIND_LABELS} from '@/symbols/lib/change-presentation'
 import type {SymbolChange} from '@/symbols/lib/code-symbol'
+import {LineCounts} from './line-counts'
+import {SymbolRowDiffDisclosure} from './symbol-row-diff'
 
 export const EFFECT_WORDS: Readonly<Record<Effect, string>> = {
   breaking: 'Breaking',
@@ -88,7 +90,7 @@ const ROW_CLASS = css({
   py: '2.5',
   fontSize: 'sm',
   lineHeight: '[1.25rem]',
-  '&:has(> div > button:hover)': {bg: 'var(--diffs-card-hover-bg, rgb(0 0 0 / 0.04))'},
+  '&:has([data-row-button]:hover)': {bg: 'var(--diffs-card-hover-bg, rgb(0 0 0 / 0.04))'},
 })
 
 const ROW_HEAD_CLASS = css({display: 'flex', alignItems: 'baseline', gap: '2', minW: '0'})
@@ -182,7 +184,7 @@ function OpenItemButton({children, itemId, onSelectItem}: OpenItemButtonProps) {
     onSelectItem(itemId)
   }, [itemId, onSelectItem])
   return (
-    <button type="button" className={ROW_BUTTON_CLASS} onClick={handleClick}>
+    <button type="button" data-row-button="" className={ROW_BUTTON_CLASS} onClick={handleClick}>
       {children}
     </button>
   )
@@ -211,7 +213,7 @@ function OpenSymbolButton({
     onSelectSymbol({itemId, lineNumber, side: isDeleted ? 'deletions' : 'additions'})
   }, [change, itemId, onSelectItem, onSelectSymbol])
   return (
-    <button type="button" className={ROW_BUTTON_CLASS} onClick={handleClick}>
+    <button type="button" data-row-button="" className={ROW_BUTTON_CLASS} onClick={handleClick}>
       {children}
     </button>
   )
@@ -266,6 +268,7 @@ export const PublicSurfaceSymbolRow = memo(function PublicSurfaceSymbolRow({
       </Detail>
       <NestedChangeCount change={change} count={nestedChangeCount} />
       <Declarations change={change} reason={reason} />
+      <SymbolRowDiffDisclosure change={change} />
     </RowItem>
   )
 })
@@ -410,6 +413,7 @@ export const MoveOrRenameRow = memo(function MoveOrRenameRow({
         </OpenSymbolButton>
       </RowHead>
       <Detail>{change.type === 'moved' ? describeMove(change) : 'Only the name changed.'}</Detail>
+      <SymbolRowDiffDisclosure change={change} />
     </RowItem>
   )
 })
@@ -459,6 +463,7 @@ export const InsideSymbolRow = memo(function InsideSymbolRow({
         </Detail>
       ) : null}
       <NestedChangeCount change={change} count={nestedChangeCount} />
+      <SymbolRowDiffDisclosure change={change} />
     </RowItem>
   )
 })
@@ -489,26 +494,7 @@ export function InsideFileRow({entry, onSelectItem}: InsideFileRowProps) {
   )
 }
 
-const LINE_COUNTS_CLASS = css({
-  display: 'inline-flex',
-  gap: '1.5',
-  ms: 'auto',
-  fontFamily: 'diffs.mono',
-  fontSize: 'xs',
-  fontVariantNumeric: 'tabular-nums',
-})
-
-const ADDED_COUNT_CLASS = css({
-  color: 'var(--diffs-comment-add-fg, #047857)',
-  _dark: {color: 'var(--diffs-comment-add-fg, #34d399)'},
-})
-
-const DELETED_COUNT_CLASS = css({
-  color: 'var(--diffs-comment-del-fg, #be123c)',
-  _dark: {color: 'var(--diffs-comment-del-fg, #fb7185)'},
-})
-
-const SCREEN_READER_ONLY_CLASS = css({srOnly: true})
+const PUSH_TO_END_CLASS = css({ms: 'auto'})
 
 interface FileLineCountRowProps {
   addedLineCount: number
@@ -530,17 +516,11 @@ export const FileLineCountRow = memo(function FileLineCountRow({
       <RowHead>
         <OpenItemButton itemId={itemId} onSelectItem={onSelectItem}>
           <Code>{path}</Code>{' '}
-          <span aria-hidden="true" className={LINE_COUNTS_CLASS}>
-            {addedLineCount === 0 ? null : (
-              <span className={ADDED_COUNT_CLASS}>+{addedLineCount}</span>
-            )}
-            {deletedLineCount === 0 ? null : (
-              <span className={DELETED_COUNT_CLASS}>−{deletedLineCount}</span>
-            )}
-          </span>{' '}
-          <span className={SCREEN_READER_ONLY_CLASS}>
-            {addedLineCount} added and {deletedLineCount} deleted lines
-          </span>
+          <LineCounts
+            addedLineCount={addedLineCount}
+            className={PUSH_TO_END_CLASS}
+            deletedLineCount={deletedLineCount}
+          />
         </OpenItemButton>
       </RowHead>
     </RowItem>

@@ -1,42 +1,83 @@
-import type {CodeViewItem} from '@pierre/diffs'
+import type {CodeViewItem, DiffIndicators, ThemeTypes} from '@pierre/diffs'
+import type {FileDiffOptions} from '@pierre/diffs/react'
 import {IconBraces} from '@pierre/icons'
 import {type ReactNode, useMemo} from 'react'
 
 import {css, cx} from 'styled-system/css'
 import {useChromeThemeProps} from '@/diffs/components/hooks/use-chrome-theme-props'
+import {useDiffThemeProps} from '@/diffs/components/hooks/use-diff-theme-props'
 import {isNullish} from '@/diffs/lib/nullish'
 import {diffsChromeMapping} from '@/diffs/lib/theme/diffs-chrome-mapping'
 import {buildSemanticDiffFileDiffs} from '@/semantic-diff/lib/semantic-diff-file-diffs'
 import {buildSemanticDiffPage, type SemanticDiffPage} from '@/semantic-diff/lib/semantic-diff-page'
+import {planSymbolRowDiffs} from '@/semantic-diff/lib/symbol-row-diffs'
 import type {SymbolSelection} from '@/symbols/components/symbol-changes-list'
 import type {SymbolDiffsState} from '@/symbols/components/use-symbol-diffs'
 import {SemanticDiffPageView} from './semantic-diff-page'
+import {type SymbolRowDiffs, SymbolRowDiffsContext} from './symbol-row-diff'
 
 interface SemanticDiffViewProps {
   canReadSymbols: boolean
+  diffIndicators: DiffIndicators
+  hasWorkerPoolFailed: boolean
   isDiffStreaming: boolean
   items: readonly CodeViewItem<unknown>[]
+  lineNumbers: boolean
   onSelectItem: (itemId: string) => void
   onSelectSymbol: (selection: SymbolSelection) => void
+  overflow: 'wrap' | 'scroll'
+  showBackgrounds: boolean
   symbolDiffs: Pick<SymbolDiffsState, 'entries' | 'retry'>
+  themeType: ThemeTypes
 }
 
 export function SemanticDiffView({
   canReadSymbols,
+  diffIndicators,
+  hasWorkerPoolFailed,
   isDiffStreaming,
   items,
+  lineNumbers,
   onSelectItem,
   onSelectSymbol,
+  overflow,
+  showBackgrounds,
   symbolDiffs,
+  themeType,
 }: SemanticDiffViewProps) {
   const {style: chromeStyle} = useChromeThemeProps(diffsChromeMapping)
   const themeChromeStyle = Object.keys(chromeStyle).length > 0 ? chromeStyle : undefined
+  const {theme} = useDiffThemeProps()
   const page = useMemo(
     () =>
       buildSemanticDiffPage({
         fileDiffs: buildSemanticDiffFileDiffs({items, symbolDiffEntries: symbolDiffs.entries}),
       }),
     [items, symbolDiffs.entries],
+  )
+  const rowDiffByChange = useMemo(() => planSymbolRowDiffs({items, page}), [items, page])
+  // The settings of the Full Diff, but unified in the narrow column. The row is the header, and
+  // its diff is read-only.
+  const fileDiffOptions = useMemo(
+    (): FileDiffOptions<undefined, undefined> => ({
+      theme,
+      themeType,
+      diffStyle: 'unified',
+      diffIndicators,
+      overflow,
+      disableBackground: !showBackgrounds,
+      disableLineNumbers: !lineNumbers,
+      disableFileHeader: true,
+      // A slice leaves out the changed lines of other symbols, and the other kinds of separator
+      // would count them as unchanged lines.
+      hunkSeparators: 'simple',
+      lineHoverHighlight: 'disabled',
+    }),
+    [diffIndicators, lineNumbers, overflow, showBackgrounds, theme, themeType],
+  )
+  const symbolRowDiffs = useMemo(
+    (): SymbolRowDiffs => ({rowDiffByChange, fileDiffOptions, hasWorkerPoolFailed}),
+    [fileDiffOptions, hasWorkerPoolFailed, rowDiffByChange],
   )
   return (
     // The whole pane scrolls, so the wheel works also beside the column. The grid gives the page
@@ -60,13 +101,15 @@ export function SemanticDiffView({
         })}
       >
         {canReadSymbols ? (
-          <SemanticDiffBody
-            isDiffStreaming={isDiffStreaming}
-            onRetry={symbolDiffs.retry}
-            onSelectItem={onSelectItem}
-            onSelectSymbol={onSelectSymbol}
-            page={page}
-          />
+          <SymbolRowDiffsContext.Provider value={symbolRowDiffs}>
+            <SemanticDiffBody
+              isDiffStreaming={isDiffStreaming}
+              onRetry={symbolDiffs.retry}
+              onSelectItem={onSelectItem}
+              onSelectSymbol={onSelectSymbol}
+              page={page}
+            />
+          </SymbolRowDiffsContext.Provider>
         ) : (
           <EmptyState title="No symbols for this diff">
             Reading a diff by symbol needs both revisions of each file. This viewer can read them

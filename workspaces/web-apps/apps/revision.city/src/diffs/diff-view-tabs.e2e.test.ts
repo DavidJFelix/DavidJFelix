@@ -337,13 +337,22 @@ test('the semantic diff page sorts the changes into parts and opens a row in the
     semanticPanel.getByText('This diff changes 3 files. It has 3 changes to the public surface'),
   ).toBeVisible()
   await expect(
-    publicSurface.getByRole('list', {name: /^Breaking/}).getByRole('button'),
+    publicSurface
+      .getByRole('list', {name: /^Breaking/})
+      .getByRole('button')
+      .first(),
   ).toHaveAccessibleName('legacyLogin fn src/session.ts')
   await expect(
-    publicSurface.getByRole('list', {name: /^Unknown/}).getByRole('button'),
+    publicSurface
+      .getByRole('list', {name: /^Unknown/})
+      .getByRole('button')
+      .first(),
   ).toHaveAccessibleName('openSession fn src/session.ts')
   await expect(
-    publicSurface.getByRole('list', {name: /^Compatible/}).getByRole('button'),
+    publicSurface
+      .getByRole('list', {name: /^Compatible/})
+      .getByRole('button')
+      .first(),
   ).toHaveAccessibleName('closeSession fn src/session.ts')
   await expect(
     semanticPanel
@@ -371,6 +380,45 @@ test('the semantic diff page sorts the changes into parts and opens a row in the
   await expect(
     page.getByRole('tabpanel', {name: 'Full Diff'}).getByText('return id.trim()'),
   ).toBeInViewport()
+})
+
+test('the semantic diff shows the diff of an unknown change and opens other diffs by hand', async ({
+  baseURL,
+  context,
+  page,
+}) => {
+  await setSemanticDiffTab({baseURL, context, isOn: true})
+  await stubDiffRoutes(page, {patch: PAGE_PATCH, symbolDiff: PAGE_SYMBOL_DIFF})
+  await page.goto(DIFF_PATH)
+  await page.getByRole('tab', {name: 'Semantic Diff'}).click()
+  const publicSurface = page
+    .getByRole('tabpanel', {name: 'Semantic Diff'})
+    .getByRole('region', {name: 'Public surface'})
+  const unknownRow = publicSurface
+    .getByRole('listitem')
+    .filter({has: page.getByRole('button', {name: /^openSession/})})
+  const compatibleRow = publicSurface
+    .getByRole('listitem')
+    .filter({has: page.getByRole('button', {name: /^closeSession/})})
+
+  await expect(unknownRow.getByRole('button', {name: /^Hide the diff/})).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  )
+  await expect(unknownRow.locator('diffs-container')).toContainText(
+    'openSession(token: string, scope: string)',
+  )
+  await expect(compatibleRow.locator('diffs-container')).toHaveCount(0)
+
+  await compatibleRow.getByRole('button', {name: /^Show the diff/}).click()
+  await expect(compatibleRow.locator('diffs-container')).toContainText('return id.trim()')
+
+  await compatibleRow.getByRole('button', {name: /^Hide the diff/}).click()
+  await expect(compatibleRow.getByRole('button', {name: /^Show the diff/})).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  )
+  await expect(compatibleRow.locator('diffs-container')).toBeHidden()
 })
 
 // Each file changes one line in the middle of a longer file, as in last-file-scroll.e2e.test.ts,

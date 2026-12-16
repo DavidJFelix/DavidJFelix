@@ -3,6 +3,7 @@ import type {BrowserContext, Page} from '@playwright/test'
 import {expect, test} from '@playwright/test'
 
 import type {FlagName} from '../flags/flags'
+import type {SymbolDiff} from '../symbols/lib/code-symbol'
 
 const DIFF_PATH = '/diffs/o/r/pull/1'
 
@@ -23,7 +24,7 @@ index 1111111..2222222 100644
  }
 `
 
-const SYMBOL_DIFF = {
+const SYMBOL_DIFF: SymbolDiff = {
   path: 'src/widget.ts',
   language: 'typescript',
   changes: [
@@ -71,7 +72,15 @@ interface DiffRouteStub {
   symbolDiffRequestCount: number
 }
 
-async function stubDiffRoutes(page: Page, patch = PATCH): Promise<DiffRouteStub> {
+interface StubDiffRoutesOptions {
+  patch?: string
+  symbolDiff?: SymbolDiff
+}
+
+async function stubDiffRoutes(
+  page: Page,
+  {patch = PATCH, symbolDiff = SYMBOL_DIFF}: StubDiffRoutesOptions = {},
+): Promise<DiffRouteStub> {
   const stub: DiffRouteStub = {failingPullNumbers: new Set(), symbolDiffRequestCount: 0}
   await page.route('**/api/auth/github/session', (route) =>
     route.fulfill({json: {authenticated: true, login: 'e2e-user'}}),
@@ -91,9 +100,9 @@ async function stubDiffRoutes(page: Page, patch = PATCH): Promise<DiffRouteStub>
     )
     const lines = body.files.map((file) => {
       const diff =
-        file.name === SYMBOL_DIFF.path
-          ? SYMBOL_DIFF
-          : {...SYMBOL_DIFF, path: file.name, changes: [], summary: {...SYMBOL_DIFF.summary}}
+        file.name === symbolDiff.path
+          ? symbolDiff
+          : {...symbolDiff, path: file.name, changes: [], summary: {...symbolDiff.summary}}
       return `${JSON.stringify({itemId: file.itemId, name: file.name, diff})}\n`
     })
     return route.fulfill({body: lines.join(''), contentType: 'application/x-ndjson'})
@@ -162,7 +171,7 @@ test('a symbol in the semantic diff opens the full diff at its code', async ({
   await openSemanticDiff(page)
   const semanticPanel = page.getByRole('tabpanel', {name: 'Semantic Diff'})
   await expect(semanticPanel.getByText('welcome')).toBeVisible()
-  await expect(semanticPanel.getByText('was greet')).toBeVisible()
+  await expect(semanticPanel.getByText('Only the name changed.')).toBeVisible()
 
   await semanticPanel.getByText('Widget.render').click()
 
@@ -220,6 +229,150 @@ test('a retry of a diff that failed opens on the full diff with the symbol reads
   expect(stub.symbolDiffRequestCount).toBe(readsBeforeRetry)
 })
 
+const PAGE_PATCH = `diff --git a/src/session.ts b/src/session.ts
+index 1111111..2222222 100644
+--- a/src/session.ts
++++ b/src/session.ts
+@@ -1,12 +1,9 @@
+-export function openSession(token: string) {
++export function openSession(token: string, scope: string) {
+   return token
+ }
+ export function closeSession(id: string) {
+-  return id
++  return id.trim()
+ }
+-export function legacyLogin() {
+-  return 0
+-}
+-function readCookie() {
++function readSessionCookie() {
+   return document.cookie
+ }
+diff --git a/src/session.test.ts b/src/session.test.ts
+index 1111111..2222222 100644
+--- a/src/session.test.ts
++++ b/src/session.test.ts
+@@ -1,1 +1,2 @@
+ test('opens a session')
++test('closes a session')
+diff --git a/README.md b/README.md
+index 1111111..2222222 100644
+--- a/README.md
++++ b/README.md
+@@ -1,1 +1,1 @@
+-Sessions open.
++Sessions open and close.
+`
+
+const PAGE_SYMBOL_DIFF: SymbolDiff = {
+  path: 'src/session.ts',
+  language: 'typescript',
+  changes: [
+    {
+      type: 'modified',
+      kind: 'function',
+      name: 'openSession',
+      qualifiedName: 'openSession',
+      isExported: true,
+      oldDeclaration: 'function openSession(token: string)',
+      newDeclaration: 'function openSession(token: string, scope: string)',
+      oldRange: {startLine: 1, endLine: 3},
+      newRange: {startLine: 1, endLine: 3},
+    },
+    {
+      type: 'modified',
+      kind: 'function',
+      name: 'closeSession',
+      qualifiedName: 'closeSession',
+      isExported: true,
+      oldDeclaration: 'function closeSession(id: string)',
+      newDeclaration: 'function closeSession(id: string)',
+      oldRange: {startLine: 4, endLine: 6},
+      newRange: {startLine: 4, endLine: 6},
+    },
+    {
+      type: 'deleted',
+      kind: 'function',
+      name: 'legacyLogin',
+      qualifiedName: 'legacyLogin',
+      isExported: true,
+      oldDeclaration: 'function legacyLogin()',
+      oldRange: {startLine: 7, endLine: 9},
+    },
+    {
+      type: 'renamed',
+      kind: 'function',
+      name: 'readSessionCookie',
+      qualifiedName: 'readSessionCookie',
+      previousQualifiedName: 'readCookie',
+      isExported: false,
+      oldRange: {startLine: 10, endLine: 12},
+      newRange: {startLine: 7, endLine: 9},
+      similarity: 1,
+    },
+  ],
+  summary: {added: 0, deleted: 1, modified: 2, moved: 0, renamed: 1},
+}
+
+test('the semantic diff page sorts the changes into parts and opens a row in the full diff', async ({
+  baseURL,
+  context,
+  page,
+}) => {
+  await setSemanticDiffTab({baseURL, context, isOn: true})
+  await stubDiffRoutes(page, {patch: PAGE_PATCH, symbolDiff: PAGE_SYMBOL_DIFF})
+  await page.goto(DIFF_PATH)
+  await page.getByRole('tab', {name: 'Semantic Diff'}).click()
+  const semanticPanel = page.getByRole('tabpanel', {name: 'Semantic Diff'})
+  const publicSurface = semanticPanel.getByRole('region', {name: 'Public surface'})
+  await expect(publicSurface).toBeVisible()
+
+  await expect(semanticPanel.getByRole('heading', {level: 3})).toHaveText([
+    'Public surface',
+    'Moves and renames',
+    'Tests, docs and config',
+  ])
+  await expect(
+    semanticPanel.getByText('This diff changes 3 files. It has 3 changes to the public surface'),
+  ).toBeVisible()
+  await expect(
+    publicSurface.getByRole('list', {name: /^Breaking/}).getByRole('button'),
+  ).toHaveAccessibleName('legacyLogin fn src/session.ts')
+  await expect(
+    publicSurface.getByRole('list', {name: /^Unknown/}).getByRole('button'),
+  ).toHaveAccessibleName('openSession fn src/session.ts')
+  await expect(
+    publicSurface.getByRole('list', {name: /^Compatible/}).getByRole('button'),
+  ).toHaveAccessibleName('closeSession fn src/session.ts')
+  await expect(
+    semanticPanel
+      .getByRole('region', {name: 'Moves and renames'})
+      .getByRole('button', {name: /readSessionCookie/}),
+  ).toBeVisible()
+  const testsDocsAndConfig = semanticPanel.getByRole('region', {name: 'Tests, docs and config'})
+  await expect(
+    testsDocsAndConfig.getByRole('button', {name: /^src\/session\.test\.ts/}),
+  ).toBeVisible()
+  await expect(testsDocsAndConfig.getByRole('button', {name: /^README\.md/})).toBeVisible()
+  const changedRow = publicSurface
+    .getByRole('listitem')
+    .filter({has: page.getByRole('button', {name: /^openSession/})})
+  await expect(
+    changedRow.getByText('function openSession(token: string)', {exact: true}),
+  ).toBeVisible()
+  await expect(
+    changedRow.getByText('function openSession(token: string, scope: string)', {exact: true}),
+  ).toBeVisible()
+
+  await publicSurface.getByRole('button', {name: /^closeSession/}).click()
+
+  await expect(page.getByRole('tab', {name: 'Full Diff'})).toHaveAttribute('aria-selected', 'true')
+  await expect(
+    page.getByRole('tabpanel', {name: 'Full Diff'}).getByText('return id.trim()'),
+  ).toBeInViewport()
+})
+
 // Each file changes one line in the middle of a longer file, as in last-file-scroll.e2e.test.ts,
 // so a signed-in viewer shows a "more unchanged context" row below each file.
 const FILE_COUNT = 30
@@ -271,7 +424,7 @@ test('the full diff keeps its scroll position while the semantic diff is open', 
   page,
 }) => {
   await setSemanticDiffTab({baseURL, context, isOn: true})
-  await stubDiffRoutes(page, MANY_FILES_PATCH)
+  await stubDiffRoutes(page, {patch: MANY_FILES_PATCH})
   await stubManyFileSymbolDiffs(page)
   await page.goto(DIFF_PATH)
   const fullPanel = page.getByRole('tabpanel', {name: 'Full Diff'})
@@ -323,7 +476,7 @@ test('a symbol in the semantic diff scrolls the hidden full diff to its file', a
   page,
 }) => {
   await setSemanticDiffTab({baseURL, context, isOn: true})
-  await stubDiffRoutes(page, MANY_FILES_PATCH)
+  await stubDiffRoutes(page, {patch: MANY_FILES_PATCH})
   await stubManyFileSymbolDiffs(page)
   await page.goto(DIFF_PATH)
   const fullPanel = page.getByRole('tabpanel', {name: 'Full Diff'})

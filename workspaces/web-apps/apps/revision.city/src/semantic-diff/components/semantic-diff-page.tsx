@@ -3,7 +3,6 @@ import {type ReactNode, useId} from 'react'
 
 import {css} from 'styled-system/css'
 import type {FileClass} from '@/semantic-diff/lib/classify-file'
-import type {NarrativeSymbolChangeEntry} from '@/semantic-diff/lib/narrative'
 import {
   EFFECT_ORDER,
   type Effect,
@@ -256,9 +255,7 @@ function PublicSurfacePart({page, ...navigation}: RowNavigation & {page: Semanti
     const rows = page.publicSurface.filter((row) => row.effect === effect)
     return rows.length === 0 ? [] : [{effect, rows}]
   })
-  const hasUnmarkedChanges = page.insideFiles.some(
-    (entry) => entry.subject === 'symbolChange' && entry.change.isExported === undefined,
-  )
+  const hasUnmarkedChanges = page.insideFiles.some(isUnmarkedEntry)
   return (
     <Part
       title="Public surface"
@@ -317,8 +314,8 @@ function InsideFilesPart({
   if (entries.length === 0) {
     return null
   }
-  const unmarkedEntries = entries.filter(isUnmarkedChange)
-  const hiddenEntries = entries.filter((entry) => !isUnmarkedChange(entry))
+  const unmarkedEntries = entries.filter(isUnmarkedEntry)
+  const hiddenEntries = entries.filter((entry) => !isUnmarkedEntry(entry))
   const renderEntry = (entry: InsideFilesEntry) =>
     entry.subject === 'symbolChange' ? (
       <InsideSymbolRow
@@ -352,8 +349,10 @@ function InsideFilesPart({
   )
 }
 
-function isUnmarkedChange(entry: InsideFilesEntry): entry is NarrativeSymbolChangeEntry {
-  return entry.subject === 'symbolChange' && entry.change.isExported === undefined
+function isUnmarkedEntry(entry: InsideFilesEntry): boolean {
+  return entry.subject === 'symbolChange'
+    ? entry.change.isExported === undefined
+    : entry.unmarkedSymbolCount > 0
 }
 
 const NON_CODE_FILE_CLASSES: readonly {

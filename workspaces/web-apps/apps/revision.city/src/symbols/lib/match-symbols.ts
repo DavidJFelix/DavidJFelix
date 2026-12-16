@@ -177,7 +177,8 @@ function matchByIdentity({
 
   for (const group of groups.values()) {
     // Content-identical occurrences pair first, preserving order: however far
-    // an insertion shifted one, it is the same symbol and reports nothing.
+    // an insertion shifted one, it is the same symbol. It reports nothing
+    // unless its export mark changed.
     const matched = alignByHash(
       group.old.map((symbol) => symbol.contentHash),
       group.new.map((symbol) => symbol.contentHash),

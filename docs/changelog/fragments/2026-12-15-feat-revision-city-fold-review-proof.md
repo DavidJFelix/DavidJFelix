@@ -10,9 +10,8 @@ conclusion follows the list.
 
 The link goes to the file at the reviewed commit, on the quoted lines. For a quote from the diff,
 the app finds the lines in the diff. For a quote from a file that the check read, the check gives
-the line numbers. A quote that is in no place of the diff, or in two, links to its file without
-lines. The app links a file only when its path is the chunk's file or a file that the check read.
-Another path shows as text.
+the line numbers. A quote that has neither links to its file without lines. The app links a file
+only when its path is the chunk's file or a file that the check read. Another path shows as text.
 
 The proof is now its own field of a finding. Only the check of the finding sets it: a `proof` in a
 reviewer's answer is ignored. An answer with the proof as one text still counts, and the section

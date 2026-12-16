@@ -1,4 +1,5 @@
 import {expect, test, vi} from 'vitest'
+import {SEARCH_PAGE_SIZE} from '@/diffs/lib/github-pull-request-search'
 import {
   createMemoryReviewRunStore,
   type FinishReviewRunParams,
@@ -6,6 +7,7 @@ import {
   type ReviewRunStore,
 } from '@/reviews/lib/review-run-store'
 
+import {INBOX_REASONS} from './inbox-item'
 import {handleInboxListRequest} from './inbox-list'
 
 const INBOX_URL = 'https://revision.city/api/inbox'
@@ -40,20 +42,55 @@ const searchItem = (overrides: Record<string, unknown> = {}): Record<string, unk
 
 const searchPage = (...items: Record<string, unknown>[]) => ({total_count: items.length, items})
 
+type RequestedReviewerAnswer = {login: string} | {combinedSlug: string}
+
 interface GitHubStub {
   // Search answers by the qualifiers that follow the shared base query.
   searches?: Record<string, unknown>
+  answerOtherSearch?: (qualifiers: string) => unknown
   searchStatus?: number
   orgs?: unknown[]
   subscriptions?: unknown[]
   installations?: unknown[]
+  // `null`: GitHub gives no answer for that pull request. A pull request that is not here has none.
+  requestedReviewersByPullRequestKey?: Record<string, RequestedReviewerAnswer[] | null>
+  graphQLStatus?: number
 }
 
 const inputHref = (input: Parameters<FetchLike>[0]): string =>
   typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
 
+// `owner/repo#number` of each pull request that a GraphQL request asks for, in the order of its
+// aliases `pullRequest0`, `pullRequest1` and so on.
+const readAskedPullRequests = (init: Parameters<FetchLike>[1]): string[] => {
+  if (typeof init?.body !== 'string') {
+    throw new Error('The GraphQL request has no JSON body')
+  }
+  const {variables}: {variables: Record<string, unknown>} = JSON.parse(init.body)
+  return Array.from(
+    {length: Object.keys(variables).length / 3},
+    (_, index) =>
+      `${String(variables[`owner${index}`])}/${String(variables[`name${index}`])}#${String(variables[`number${index}`])}`,
+  )
+}
+
+const answerReviewRequests = (stub: GitHubStub, init: Parameters<FetchLike>[1]): Response => {
+  if (stub.graphQLStatus !== undefined) {
+    return Response.json({message: 'blocked'}, {status: stub.graphQLStatus})
+  }
+  const aliases = readAskedPullRequests(init).map((pullRequest, index) => {
+    const requestedReviewers = stub.requestedReviewersByPullRequestKey?.[pullRequest.toLowerCase()]
+    const nodes = (requestedReviewers ?? []).map((requestedReviewer) => ({requestedReviewer}))
+    return [
+      `pullRequest${index}`,
+      requestedReviewers === null ? null : {pullRequest: {reviewRequests: {nodes}}},
+    ]
+  })
+  return Response.json({data: Object.fromEntries(aliases)})
+}
+
 const stubGitHubFetch = (stub: GitHubStub = {}) =>
-  vi.fn<FetchLike>(async (input) => {
+  vi.fn<FetchLike>(async (input, init) => {
     const href = inputHref(input)
     if (href === TOKEN_URL) {
       return Response.json({access_token: 'ghu_new', expires_in: 28_800})
@@ -64,7 +101,12 @@ const stubGitHubFetch = (stub: GitHubStub = {}) =>
         return Response.json({message: 'blocked'}, {status: stub.searchStatus})
       }
       const qualifiers = (url.searchParams.get('q') ?? '').replace(SEARCH_BASE_QUERY, '')
-      return Response.json(stub.searches?.[qualifiers] ?? searchPage())
+      return Response.json(
+        stub.searches?.[qualifiers] ?? stub.answerOtherSearch?.(qualifiers) ?? searchPage(),
+      )
+    }
+    if (url.pathname === '/graphql') {
+      return answerReviewRequests(stub, init)
     }
     const lists: Record<string, unknown> = {
       '/user/orgs': stub.orgs ?? [],
@@ -74,20 +116,24 @@ const stubGitHubFetch = (stub: GitHubStub = {}) =>
     return Response.json(lists[url.pathname])
   })
 
+const callsTo = (fetchImpl: ReturnType<typeof stubGitHubFetch>, pathname: string) =>
+  fetchImpl.mock.calls.filter(([input]) => new URL(inputHref(input)).pathname === pathname)
+
 const searchCount = (fetchImpl: ReturnType<typeof stubGitHubFetch>): number =>
-  fetchImpl.mock.calls.filter(([input]) => new URL(inputHref(input)).pathname === '/search/issues')
-    .length
+  callsTo(fetchImpl, '/search/issues').length
 
 interface RequestInboxOptions {
   cookie?: string
   reviewRunStore?: ReviewRunStore
+  url?: string
+  headers?: Record<string, string>
 }
 
 const requestInbox = (
   fetchImpl: FetchLike,
-  {cookie = SESSION_COOKIE, reviewRunStore}: RequestInboxOptions = {},
+  {cookie = SESSION_COOKIE, reviewRunStore, url = INBOX_URL, headers}: RequestInboxOptions = {},
 ): Promise<Response> =>
-  handleInboxListRequest(new Request(INBOX_URL, {headers: {cookie}}), {
+  handleInboxListRequest(new Request(url, {headers: {...headers, cookie}}), {
     credentials: {clientId: 'client-id', clientSecret: 'client-secret'},
     fetch: fetchImpl,
     reviewRunStore,
@@ -313,6 +359,87 @@ test('with no review run store the items have no review', async () => {
   expect(items[0]).not.toHaveProperty('latestReview')
 })
 
+test('a pull request gets its requested reviewers beside its review, and one with no answer gets empty lists', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const reviewRunStore = await createStoreWithRuns([
+    {pullRequestKey: 'test-user/widgets#1', startedAt: minutesAgo(1)},
+  ])
+  const {items} = await readInbox(
+    {
+      searches: {
+        'user:@me': searchPage(
+          searchItem({number: 1, updated_at: '2026-11-18T10:00:00Z'}),
+          searchItem({number: 2, updated_at: '2026-11-17T10:00:00Z'}),
+        ),
+      },
+      requestedReviewersByPullRequestKey: {
+        'test-user/widgets#1': [{login: 'first-reviewer'}, {combinedSlug: 'test-org/reviewers'}],
+        'test-user/widgets#2': null,
+      },
+    },
+    {reviewRunStore},
+  )
+
+  expect(items).toMatchObject([
+    {
+      number: 1,
+      requestedReviewerLogins: ['first-reviewer'],
+      requestedTeamCombinedSlugs: ['test-org/reviewers'],
+      latestReview: {status: 'in-progress'},
+    },
+    {number: 2, requestedReviewerLogins: [], requestedTeamCombinedSlugs: []},
+  ])
+})
+
+test('the requested reviewers are read one time for each pull request, with the token of the visitor', async () => {
+  const fetchImpl = stubGitHubFetch({
+    searches: {
+      'review-requested:@me': searchPage(searchItem({number: 1}), searchItem({number: 2})),
+      'assignee:@me': searchPage(searchItem({number: 2})),
+      'user:@me': searchPage(
+        searchItem({number: 3}),
+        searchItem({number: 1, repository_url: 'https://api.github.com/repos/Test-User/Widgets'}),
+      ),
+    },
+  })
+
+  expect((await requestInbox(fetchImpl)).status).toBe(200)
+
+  const graphQLCalls = callsTo(fetchImpl, '/graphql')
+  expect(graphQLCalls.map(([, init]) => readAskedPullRequests(init))).toEqual([
+    ['test-user/widgets#1', 'test-user/widgets#2', 'test-user/widgets#3'],
+  ])
+  expect(new Headers(graphQLCalls[0]?.[1]?.headers).get('authorization')).toBe('Bearer ghu_token')
+})
+
+test('the inbox answers with its items, empty lists and its reviews when the requested reviewers cannot be read', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const reviewRunStore = await createStoreWithRuns([
+    {pullRequestKey: 'test-user/widgets#1', startedAt: minutesAgo(1)},
+  ])
+
+  const {items} = await readInbox(
+    {
+      searches: {'user:@me': searchPage(searchItem())},
+      requestedReviewersByPullRequestKey: {'test-user/widgets#1': [{login: 'first-reviewer'}]},
+      graphQLStatus: 502,
+    },
+    {reviewRunStore},
+  )
+
+  expect(items).toMatchObject([
+    {
+      number: 1,
+      requestedReviewerLogins: [],
+      requestedTeamCombinedSlugs: [],
+      latestReview: {status: 'in-progress'},
+    },
+  ])
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('Requested reviewers read failed'), {
+    error: 'Error: GitHub GraphQL answered 502',
+  })
+})
+
 test('the inbox reads and gives the runs of the pull requests of the visitor only', async () => {
   const reviewRunStore = await createStoreWithRuns([
     {
@@ -368,6 +495,33 @@ test('the inbox reads and gives the runs of the pull requests of the visitor onl
   }
 })
 
+test('the inbox reads the requested reviewers of the pull requests of the visitor only', async () => {
+  // The same number in a repository that the visitor cannot see.
+  const privatePullRequest = 'private-org/secrets#1'
+  const fetchImpl = stubGitHubFetch({
+    searches: {'review-requested:@me': searchPage(searchItem())},
+    requestedReviewersByPullRequestKey: {
+      'test-user/widgets#1': [{login: 'first-reviewer'}],
+      [privatePullRequest]: [{login: 'secret-reviewer'}],
+    },
+  })
+
+  const response = await requestInbox(fetchImpl, {
+    url: `${INBOX_URL}?owner=private-org&repo=secrets&number=1&pullRequest=${encodeURIComponent(privatePullRequest)}`,
+    headers: {'X-Pull-Request': privatePullRequest},
+  })
+
+  expect(response.status).toBe(200)
+  expect(
+    callsTo(fetchImpl, '/graphql').map(([, init]) => readAskedPullRequests(init)),
+  ).toStrictEqual([['test-user/widgets#1']])
+  const bodyText = await response.text()
+  expect(bodyText).toContain('first-reviewer')
+  for (const leakedText of ['secrets', 'secret-reviewer']) {
+    expect(bodyText).not.toContain(leakedText)
+  }
+})
+
 test('a different letter case in the owner and the repository does not lose the review', async () => {
   const reviewRunStore = await createStoreWithRuns([
     {pullRequestKey: 'test-user/widgets#1', startedAt: minutesAgo(1)},
@@ -415,7 +569,18 @@ test.each<{name: string; stub: GitHubStub; isTruncated: boolean}>([
   expect((await readInbox(stub)).isTruncated).toBe(isTruncated)
 })
 
-test('a load with every search at its limit does 8 searches and is truncated', async () => {
+// A full page of pull requests in a repository of its own for each search.
+const fullSearchPage = (qualifiers: string) =>
+  searchPage(
+    ...Array.from({length: SEARCH_PAGE_SIZE}, (_, index) =>
+      searchItem({
+        number: index + 1,
+        repository_url: `https://api.github.com/repos/test-user/${qualifiers.replaceAll(/[^a-z0-9-]/g, '-')}`,
+      }),
+    ),
+  )
+
+test('a load with every search at its limit does 8 searches and 1 GraphQL request, and is truncated', async () => {
   const orgLogins = Array.from({length: 40}, (_, i) => `organization-number-${i}`)
   const watchedOwners = Array.from({length: 40}, (_, i) => `owner-${i}`)
   const fetchImpl = stubGitHubFetch({
@@ -426,12 +591,16 @@ test('a load with every search at its limit does 8 searches and is truncated', a
       account: {login},
       repository_selection: 'all',
     })),
+    answerOtherSearch: fullSearchPage,
   })
 
   const response = await requestInbox(fetchImpl)
 
   expect(searchCount(fetchImpl)).toBe(8)
-  expect(await response.json()).toEqual({items: [], isTruncated: true})
+  expect(callsTo(fetchImpl, '/graphql')).toHaveLength(1)
+  const body: InboxListJson = await response.json()
+  expect(body.items).toHaveLength(INBOX_REASONS.length * SEARCH_PAGE_SIZE)
+  expect(body.isTruncated).toBe(true)
 })
 
 test.each<{name: string; searchStatus: number; status: number; reason?: string; wait?: string}>([

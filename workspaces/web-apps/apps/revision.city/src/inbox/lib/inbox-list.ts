@@ -22,6 +22,11 @@ import {
   type InboxReview,
   type InboxReviewStatus,
 } from './inbox-item'
+import {
+  type ListRequestedReviewersParams,
+  listRequestedReviewers,
+  type RequestedReviewers,
+} from './requested-reviewers'
 
 export interface InboxListBody {
   items: InboxItem[]
@@ -36,9 +41,10 @@ export interface InboxListOptions extends GitHubAuthOptions {
   reviewRunStore?: ReviewRunStore
 }
 
-// Lists the open pull requests of the signed-in visitor, each one time with all its reasons, the
-// newest update first. A visitor with nothing to search gets an empty list, not an error. With a
-// review run store, each pull request that Revision City reviewed also has its latest review.
+// Lists the open pull requests of the signed-in visitor, each one time with all its reasons and its
+// requested reviewers, the newest update first. A visitor with nothing to search gets an empty
+// list, not an error. With a review run store, each pull request that Revision City reviewed also
+// has its latest review.
 export function handleInboxListRequest(
   request: Request,
   {reviewRunStore, ...options}: InboxListOptions = {},
@@ -55,7 +61,8 @@ interface ListInboxParams extends VisitorSearchParams {
 }
 
 // GitHub lets one user do 30 searches a minute. One inbox load does at most 8: at most 7 in
-// `searchPullRequestGroups`, and 1 for the review requests.
+// `searchPullRequestGroups`, and 1 for the review requests. The read of the requested reviewers
+// adds at most 1 GraphQL request, which GitHub counts against a different limit than search.
 async function listInbox({reviewRunStore, ...params}: ListInboxParams): Promise<InboxListBody> {
   const [groups, reviewRequested] = await Promise.all([
     searchPullRequestGroups(params),
@@ -69,14 +76,24 @@ async function listInbox({reviewRunStore, ...params}: ListInboxParams): Promise<
   ])
   const searches: InboxSearches = {'review-requested': reviewRequested, ...groups}
   const pullRequests = mergeSearchesByPullRequestKey(searches)
-  // The keys come only from the pull requests that GitHub gave for the token of the visitor. So the
-  // review of a private pull request goes only to a visitor who can see that pull request.
-  const latestReviews = await readLatestReviews({
-    pullRequestKeys: [...pullRequests.keys()],
-    reviewRunStore,
-  })
+  // The keys and the pull requests come only from what GitHub gave for the token of the visitor. So
+  // the review and the requested reviewers of a private pull request go only to a visitor who can
+  // see that pull request.
+  const [latestReviews, requestedReviewers] = await Promise.all([
+    readLatestReviews({pullRequestKeys: [...pullRequests.keys()], reviewRunStore}),
+    readRequestedReviewers({
+      fetcher: params.fetcher,
+      token: params.token,
+      pullRequests: [...pullRequests.values()].map(({pullRequest}) => pullRequest),
+    }),
+  ])
   const items = [...pullRequests].map(([key, {pullRequest, reasons}]) =>
-    createInboxItem({pullRequest, reasons, latestReview: latestReviews.get(key)}),
+    createInboxItem({
+      pullRequest,
+      reasons,
+      latestReview: latestReviews.get(key),
+      requestedReviewers: requestedReviewers.get(key),
+    }),
   )
   return {
     items: items.toSorted((a, b) => readSortTime(b) - readSortTime(a)),
@@ -110,9 +127,15 @@ function mergeSearchesByPullRequestKey(
 
 interface CreateInboxItemParams extends PullRequestWithReasons {
   latestReview: InboxReview | undefined
+  requestedReviewers: RequestedReviewers | undefined
 }
 
-function createInboxItem({pullRequest, reasons, latestReview}: CreateInboxItemParams): InboxItem {
+function createInboxItem({
+  pullRequest,
+  reasons,
+  latestReview,
+  requestedReviewers,
+}: CreateInboxItemParams): InboxItem {
   return {
     owner: pullRequest.owner,
     repo: pullRequest.repo,
@@ -122,8 +145,8 @@ function createInboxItem({pullRequest, reasons, latestReview}: CreateInboxItemPa
     updatedAt: readOptionalDate(pullRequest.updatedAt),
     draft: pullRequest.draft,
     assigneeLogins: pullRequest.assigneeLogins,
-    requestedReviewerLogins: [],
-    requestedTeamCombinedSlugs: [],
+    requestedReviewerLogins: requestedReviewers?.logins ?? [],
+    requestedTeamCombinedSlugs: requestedReviewers?.teamCombinedSlugs ?? [],
     reasons,
     latestReview,
   }
@@ -195,4 +218,20 @@ function createInboxReview({run, readAt}: CreateInboxReviewParams): InboxReview 
 
 function isInboxReviewStatus(status: ReviewRunStatus): status is InboxReviewStatus {
   return INBOX_REVIEW_STATUSES.some((inboxStatus) => inboxStatus === status)
+}
+
+const REQUESTED_REVIEWERS_READ_FAILURE_LOG_MESSAGE =
+  'Requested reviewers read failed; the inbox answers without requested reviewers'
+
+// The requested reviewers are an addition to the list. A failed read gives empty lists, not a
+// failed inbox.
+async function readRequestedReviewers(
+  params: ListRequestedReviewersParams,
+): Promise<ReadonlyMap<string, RequestedReviewers>> {
+  try {
+    return await listRequestedReviewers(params)
+  } catch (error) {
+    console.warn(REQUESTED_REVIEWERS_READ_FAILURE_LOG_MESSAGE, {error: String(error)})
+    return new Map()
+  }
 }

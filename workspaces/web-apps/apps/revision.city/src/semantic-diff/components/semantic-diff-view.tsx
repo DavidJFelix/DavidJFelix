@@ -14,6 +14,7 @@ import {SemanticDiffPageView} from './semantic-diff-page'
 
 interface SemanticDiffViewProps {
   canReadSymbols: boolean
+  isDiffStreaming: boolean
   items: readonly CodeViewItem<unknown>[]
   onSelectItem: (itemId: string) => void
   onSelectSymbol: (selection: SymbolSelection) => void
@@ -22,6 +23,7 @@ interface SemanticDiffViewProps {
 
 export function SemanticDiffView({
   canReadSymbols,
+  isDiffStreaming,
   items,
   onSelectItem,
   onSelectSymbol,
@@ -59,6 +61,7 @@ export function SemanticDiffView({
       >
         {canReadSymbols ? (
           <SemanticDiffBody
+            isDiffStreaming={isDiffStreaming}
             onRetry={symbolDiffs.retry}
             onSelectItem={onSelectItem}
             onSelectSymbol={onSelectSymbol}
@@ -76,17 +79,31 @@ export function SemanticDiffView({
 }
 
 interface SemanticDiffBodyProps {
+  isDiffStreaming: boolean
   onRetry: () => void
   onSelectItem: (itemId: string) => void
   onSelectSymbol: (selection: SymbolSelection) => void
   page: SemanticDiffPage
 }
 
-function SemanticDiffBody({onRetry, onSelectItem, onSelectSymbol, page}: SemanticDiffBodyProps) {
+function SemanticDiffBody({
+  isDiffStreaming,
+  onRetry,
+  onSelectItem,
+  onSelectSymbol,
+  page,
+}: SemanticDiffBodyProps) {
   const {fileCount} = page.lead
   const {pendingFileCount, failedFiles} = page.notAnalyzed
   const codeFileCount =
     fileCount - Object.values(page.testsDocsAndConfig).reduce((sum, {length}) => sum + length, 0)
+  if (isDiffStreaming) {
+    return (
+      <EmptyState title="Loading the diff">
+        <span aria-live="polite">The page shows when every file has loaded.</span>
+      </EmptyState>
+    )
+  }
   if (fileCount === 0) {
     return <EmptyState title="No changed files">This diff changes no file.</EmptyState>
   }

@@ -133,6 +133,7 @@ const DELETED_FILE_PATH = 'src/legacy.ts'
 interface RenderViewParams {
   canReadSymbols?: boolean
   entries?: readonly SymbolDiffEntry[]
+  isDiffStreaming?: boolean
   items?: readonly CodeViewItem<unknown>[]
 }
 
@@ -143,6 +144,7 @@ const NO_ITEMS: readonly CodeViewItem<unknown>[] = []
 function renderView({
   canReadSymbols = true,
   entries = NO_ENTRIES,
+  isDiffStreaming = false,
   items = NO_ITEMS,
 }: RenderViewParams) {
   const onSelectItem = vi.fn<(itemId: string) => void>()
@@ -150,6 +152,7 @@ function renderView({
   const retry = vi.fn<() => void>()
   const props: ComponentProps<typeof SemanticDiffView> = {
     canReadSymbols,
+    isDiffStreaming,
     items,
     onSelectItem,
     onSelectSymbol,
@@ -551,6 +554,13 @@ test('a diff with no files says so', () => {
   renderView({})
 
   expect(screen.getByText('No changed files')).toBeInTheDocument()
+})
+
+test('a diff that still streams shows no page until it ends', () => {
+  renderView({isDiffStreaming: true})
+
+  expect(screen.getByText('Loading the diff')).toBeInTheDocument()
+  expect(screen.queryByText('No changed files')).not.toBeInTheDocument()
 })
 
 test('a diff source without symbols says why', () => {

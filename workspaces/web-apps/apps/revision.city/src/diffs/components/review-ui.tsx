@@ -412,6 +412,7 @@ function ReviewUIInner({domain, path}: ReviewUIProps) {
                 <DiffViewPanel view="semantic">
                   <SemanticDiffView
                     canReadSymbols={symbolsAvailable}
+                    isDiffStreaming={streaming}
                     items={allItems}
                     onSelectItem={handleSelectTreeItem}
                     onSelectSymbol={handleSelectSymbol}

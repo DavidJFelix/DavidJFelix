@@ -7,6 +7,7 @@ import {expect, onTestFinished, test, vi} from 'vitest'
 import type {SymbolSelection} from '@/symbols/components/symbol-changes-list'
 import type {SymbolDiffEntry} from '@/symbols/components/use-symbol-diffs'
 import type {SymbolChange, SymbolDiff} from '@/symbols/lib/code-symbol'
+import {diffSymbols} from '@/symbols/lib/diff-symbols'
 import {SemanticDiffView} from './semantic-diff-view'
 
 const HEADER_LINES: Readonly<Record<ChangeTypes, (path: string) => string[]>> = {
@@ -257,6 +258,108 @@ test.each([
   expect(within(row).getByText((_, element) => element?.textContent === text)).toBeInTheDocument()
 })
 
+interface FileRevisions {
+  path: string
+  oldSource?: string
+  newSource?: string
+}
+
+async function diffRevisions({path, oldSource, newSource}: FileRevisions) {
+  const diff = await diffSymbols({path, oldSource: oldSource ?? '', newSource: newSource ?? ''})
+  const entry: SymbolDiffEntry = {itemId: path, name: path, status: 'ready', diff}
+  if (oldSource === undefined) {
+    return {item: diffItem({path, type: 'new'}), entry}
+  }
+  return {item: diffItem({path, type: newSource === undefined ? 'deleted' : 'change'}), entry}
+}
+
+async function renderRevisions(files: readonly FileRevisions[]) {
+  const diffs = await Promise.all(files.map(diffRevisions))
+  return renderView({
+    items: diffs.map(({item}) => item),
+    entries: diffs.map(({entry}) => entry),
+  })
+}
+
+const SUM_FUNCTION = ['function sum(a, b) {', '  return a + b', '}'].join('\n')
+
+const RUN_METHOD = ['  run(x) {', '    return x * 2 + 1', '  }'].join('\n')
+
+function goLoader(name: string): string {
+  return ['package loader', `func ${name}(path string) error {`, '\treturn nil', '}'].join('\n')
+}
+
+const EXPORT_CHANGES: readonly FileRevisions[] = [
+  {path: 'src/sum.ts', oldSource: `export ${SUM_FUNCTION}`, newSource: SUM_FUNCTION},
+  {path: 'src/total.ts', oldSource: SUM_FUNCTION, newSource: `export ${SUM_FUNCTION}`},
+  {path: 'loader.go', oldSource: goLoader('load'), newSource: goLoader('Load')},
+  {
+    path: 'loader.py',
+    oldSource: ['def load(path):', '    return path'].join('\n'),
+    newSource: ['def _load(path):', '    return path'].join('\n'),
+  },
+  {
+    path: 'src/runner.ts',
+    oldSource: ['export class A {', RUN_METHOD, '}', 'class B {}'].join('\n'),
+    newSource: ['export class A {}', 'class B {', RUN_METHOD, '}'].join('\n'),
+  },
+]
+
+test.each([
+  {
+    name: 'sum fn src/sum.ts',
+    effect: 'Breaking',
+    text: 'The symbol is no longer exported, so code in another file that names it stops working.',
+    declaration: 'function sum(a, b)',
+  },
+  {
+    name: 'sum fn src/total.ts',
+    effect: 'Additive',
+    text: 'The symbol is now exported. No other file could name it before.',
+    declaration: 'function sum(a, b)',
+  },
+  {
+    name: /^Load/,
+    effect: 'Additive',
+    text: 'Renamed from load and now exported. No other file could name load before.',
+    declaration: 'func Load(path string) error',
+  },
+  {
+    name: /^_load/,
+    effect: 'Breaking',
+    text: 'Renamed from load and no longer exported, so code in another file that names load stops working.',
+    declaration: 'def _load(path)',
+  },
+  {
+    name: /^B\.run/,
+    effect: 'Breaking',
+    text: 'Moved from A.run and no longer exported, so code in another file that names A.run stops working.',
+    declaration: 'run(x)',
+  },
+])(
+  'the row of $name says that it gained or lost its export, with one declaration',
+  async ({name, effect, text, declaration}) => {
+    await renderRevisions(EXPORT_CHANGES)
+
+    const row = within(rowOf(name))
+    expect(rowOf(name).closest('ul')).toHaveAccessibleName(new RegExp(`^${effect}`))
+    expect(row.getByText((_, element) => element?.textContent === text)).toBeInTheDocument()
+    expect(row.getByText(declaration)).toBeInTheDocument()
+    expect(row.queryByText('Before')).not.toBeInTheDocument()
+  },
+)
+
+test('the lead counts a gained or lost export by its own effect, not as compatible', async () => {
+  await renderRevisions(EXPORT_CHANGES)
+
+  const effectCounts = screen.getByRole('list', {name: 'Public surface changes by effect'})
+  expect(
+    within(effectCounts)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent),
+  ).toEqual(['Breaking3', 'Unknown0', 'Additive2', 'Compatible0'])
+})
+
 test('a row shows the declaration, and a changed declaration shows both', () => {
   renderPublicSurface()
 
@@ -452,6 +555,25 @@ test('inside files splits changes no other file sees from changes in a language 
     within(hiddenList).getByText('It has 2 symbols that no other file can name.'),
   ).toBeInTheDocument()
   expect(within(unmarkedList).getByRole('button', {name: /^slug/})).toBeInTheDocument()
+  expect(
+    screen.getByText('No change to a symbol that is known to be exported.'),
+  ).toBeInTheDocument()
+})
+
+test('a new or deleted file in a language with no export rule makes no claim about other files', async () => {
+  const phpFunctions = ['<?php', 'function slug($text) {', '  return $text;', '}']
+  await renderRevisions([
+    {path: 'lib/slug.php', newSource: [...phpFunctions, 'function title($text) {}'].join('\n')},
+    {path: 'lib/legacy.php', oldSource: phpFunctions.join('\n')},
+  ])
+  const unmarkedList = screen.getByRole('list', {name: /^No export rule for this language yet/})
+
+  expect(within(rowOf('lib/slug.php')).getByText('It has 2 symbols.')).toBeInTheDocument()
+  expect(within(rowOf('lib/legacy.php')).getByText('It had 1 symbol.')).toBeInTheDocument()
+  expect(unmarkedList).toContainElement(rowOf('lib/slug.php'))
+  expect(unmarkedList).toContainElement(rowOf('lib/legacy.php'))
+  expect(screen.queryByText(/no other file/)).not.toBeInTheDocument()
+  expect(screen.queryByRole('list', {name: /^Not visible to other files/})).not.toBeInTheDocument()
   expect(
     screen.getByText('No change to a symbol that is known to be exported.'),
   ).toBeInTheDocument()

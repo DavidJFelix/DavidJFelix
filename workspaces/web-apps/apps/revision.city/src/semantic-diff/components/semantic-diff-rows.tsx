@@ -277,11 +277,33 @@ interface SymbolReasonProps {
 
 function SymbolReason({change, reason}: SymbolReasonProps) {
   const previousName = <Code>{change.previousQualifiedName}</Code>
+  const hasOldName = change.type === 'renamed' || change.type === 'moved'
+  const exportChangeStart = hasOldName ? (
+    <>
+      {change.type === 'renamed' ? 'Renamed' : 'Moved'} from {previousName} and
+    </>
+  ) : (
+    'The symbol is'
+  )
+  const nameBefore = hasOldName ? previousName : 'it'
   switch (reason) {
     case 'symbolIsNew':
       return 'The symbol is new.'
     case 'symbolIsGone':
       return 'The symbol was removed, so code that names it stops working.'
+    case 'nowExported':
+      return (
+        <>
+          {exportChangeStart} now exported. No other file could name {nameBefore} before.
+        </>
+      )
+    case 'noLongerExported':
+      return (
+        <>
+          {exportChangeStart} no longer exported, so code in another file that names {nameBefore}{' '}
+          stops working.
+        </>
+      )
     case 'oldNameIsGone':
       return (
         <>
@@ -470,7 +492,8 @@ interface InsideFileRowProps {
 
 export function InsideFileRow({entry, onSelectItem}: InsideFileRowProps) {
   const isNew = entry.subject === 'newFile'
-  const count = entry.unexportedSymbolCount
+  const isUnmarked = entry.unmarkedSymbolCount > 0
+  const count = isUnmarked ? entry.unmarkedSymbolCount : entry.unexportedSymbolCount
   const symbols = count === 1 ? '1 symbol' : `${count} symbols`
   return (
     <RowItem>
@@ -480,13 +503,24 @@ export function InsideFileRow({entry, onSelectItem}: InsideFileRowProps) {
           <Code>{entry.file.path}</Code>
         </OpenItemButton>
       </RowHead>
-      <Detail>
-        {isNew
-          ? `It has ${symbols} that no other file can name.`
-          : `It had ${symbols} that no other file could name.`}
-      </Detail>
+      <Detail>{describeFileSymbols({isNew, isUnmarked, symbols})}</Detail>
     </RowItem>
   )
+}
+
+interface DescribeFileSymbolsParams {
+  isNew: boolean
+  isUnmarked: boolean
+  symbols: string
+}
+
+function describeFileSymbols({isNew, isUnmarked, symbols}: DescribeFileSymbolsParams): string {
+  if (isUnmarked) {
+    return isNew ? `It has ${symbols}.` : `It had ${symbols}.`
+  }
+  return isNew
+    ? `It has ${symbols} that no other file can name.`
+    : `It had ${symbols} that no other file could name.`
 }
 
 const LINE_COUNTS_CLASS = css({

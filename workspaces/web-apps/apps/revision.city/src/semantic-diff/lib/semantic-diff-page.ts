@@ -30,6 +30,8 @@ export type EffectReason =
   | 'fileIsNew'
   | 'symbolIsGone'
   | 'fileIsGone'
+  | 'nowExported'
+  | 'noLongerExported'
   | 'oldNameIsGone'
   | 'noRuleForMove'
   | 'declarationIsSame'
@@ -48,6 +50,15 @@ const EFFECT_BY_CHANGE_TYPE: Readonly<
   deleted: {effect: 'breaking', reason: 'symbolIsGone'},
   renamed: {effect: 'breaking', reason: 'oldNameIsGone'},
   moved: {effect: 'unknown', reason: 'noRuleForMove'},
+}
+
+// Code in another file can name the symbol on the exported side only, so this rule wins over the
+// rule of the change type.
+const EFFECT_BY_EXPORT_CHANGE: Readonly<
+  Record<NonNullable<SymbolChange['exportChange']>, EffectWithReason>
+> = {
+  gained: {effect: 'additive', reason: 'nowExported'},
+  lost: {effect: 'breaking', reason: 'noLongerExported'},
 }
 
 const EFFECT_BY_FILE_SUBJECT: Readonly<
@@ -77,6 +88,7 @@ export interface InsideNewOrDeletedFileEntry {
   readonly subject: NarrativeNewOrDeletedFileEntry['subject']
   readonly file: NarrativeFile
   readonly unexportedSymbolCount: number
+  readonly unmarkedSymbolCount: number
 }
 
 export type InsideFilesEntry = NarrativeSymbolChangeEntry | InsideNewOrDeletedFileEntry
@@ -250,6 +262,9 @@ function listPublicSurfaceRows({
 }
 
 function findEffect(change: SymbolChange): EffectWithReason {
+  if (change.exportChange !== undefined) {
+    return EFFECT_BY_EXPORT_CHANGE[change.exportChange]
+  }
   return change.type === 'modified'
     ? findCodeChangeEffect(change)
     : EFFECT_BY_CHANGE_TYPE[change.type]
@@ -280,11 +295,11 @@ function listInsideNewOrDeletedFiles(
 ): readonly InsideNewOrDeletedFileEntry[] {
   return codeFileDiffs.flatMap((fileDiff) => {
     const subject = FILE_SUBJECT_BY_CHANGE_TYPE[fileDiff.changeType]
-    const unexportedSymbolCount = listReadChanges(fileDiff).filter(
-      (change) => change.isExported !== true,
-    ).length
-    return subject !== undefined && unexportedSymbolCount > 0
-      ? [{subject, file: toNarrativeFile(fileDiff), unexportedSymbolCount}]
+    const changes = listReadChanges(fileDiff)
+    const unexportedSymbolCount = changes.filter((change) => change.isExported === false).length
+    const unmarkedSymbolCount = changes.filter((change) => change.isExported === undefined).length
+    return subject !== undefined && unexportedSymbolCount + unmarkedSymbolCount > 0
+      ? [{subject, file: toNarrativeFile(fileDiff), unexportedSymbolCount, unmarkedSymbolCount}]
       : []
   })
 }

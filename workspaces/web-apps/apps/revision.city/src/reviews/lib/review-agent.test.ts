@@ -49,19 +49,34 @@ const answering = (value: unknown = answer) => ({
   ask: vi.fn<ReviewAgent['ask']>(async () => value),
 })
 
+const ENDED_BY_CALLER = 'ended by the caller'
+
 // Runs the calls of each step through the callback of the request, the calls
-// of one step at the same time, as the harness can, and then answers.
-function runningSteps(steps: readonly ReviewToolCall[][], value: object = answer) {
+// of one step at the same time, as the harness can. Like the harness, it stops
+// after a tool result with `endTurn`.
+function runningSteps(steps: readonly ReviewToolCall[][], value: object = {}) {
   const results: string[][] = []
   const agent = {
     ask: vi.fn<ReviewAgent['ask']>(async ({runTool}) => {
       assert.isDefined(runTool)
+      let toolCalls = 0
+      let ended = false
       await steps.reduce(async (earlier, calls) => {
         await earlier
+        if (ended) {
+          return
+        }
         const outputs = await Promise.all(calls.map(runTool))
+        toolCalls += calls.length
         results.push(outputs.map(({content}) => content))
+        ended = outputs.some(({endTurn}) => endTurn === true)
       }, Promise.resolve())
-      return {...answer, ...value, toolCalls: steps.flat().length}
+      return {
+        ...answer,
+        ...(ended ? {reason: ENDED_BY_CALLER, text: ''} : {}),
+        ...value,
+        toolCalls,
+      }
     }),
   }
   return {agent, results}
@@ -80,7 +95,7 @@ test('createReviewAgentAsk sends the tools and submit_answer with a callback and
     ...params,
     tools: [...tools.definitions, SUBMIT_ANSWER_TOOL],
     runTool: expect.any(Function),
-    maxSteps: 15,
+    maxSteps: 16,
   })
   expect(result).toEqual({text: findings, usage, reads: [{path: 'a.ts', sha: 'sha-a.ts'}]})
 })
@@ -94,7 +109,7 @@ test('createReviewAgentAsk sends only submit_answer for an ask without tools, an
     ...params,
     tools: [SUBMIT_ANSWER_TOOL],
     runTool: expect.any(Function),
-    maxSteps: 15,
+    maxSteps: 16,
   })
   expect(results).toEqual([[NOT_RUN_OVER_BUDGET], [ANSWER_IN]])
   expect(result).toEqual({text: findings, usage, reads: []})
@@ -135,14 +150,13 @@ test('createReviewAgentAsk puts the error of a failed tool in the content, so th
 test('createReviewAgentAsk keeps the first submit_answer call with an answer, and runs no tool after it', async () => {
   const log = vi.fn<LogWideEvent>()
   const {agent, results} = runningSteps([
-    [submitCall(findings)],
-    [submitCall('{"findings":[]}'), readCall('a.ts')],
+    [submitCall(findings), submitCall('{"findings":[]}'), readCall('a.ts')],
   ])
   const tools = fakeTools()
 
   const result = await ask(agent, log)({...params, tools})
 
-  expect(results).toEqual([[ANSWER_IN], [ANSWER_IN, `Not run: ${ANSWER_IN}`]])
+  expect(results).toEqual([[ANSWER_IN, ANSWER_IN, `Not run: ${ANSWER_IN}`]])
   expect(tools.run).not.toHaveBeenCalled()
   expect(result).toMatchObject({text: findings})
   expect(log).toHaveBeenCalledExactlyOnceWith(
@@ -219,6 +233,103 @@ test('createReviewAgentAsk runs no read past the tool call budget, and tells the
   )
 })
 
+// As runningSteps, and also records whether each tool result ends the turn.
+function recordingSteps(steps: readonly ReviewToolCall[][]) {
+  const endTurns: boolean[] = []
+  const {agent, results} = runningSteps(steps)
+  const runSteps = agent.ask
+  agent.ask = vi.fn<ReviewAgent['ask']>(async (request) => {
+    const {runTool} = request
+    assert.isDefined(runTool)
+    return runSteps({
+      ...request,
+      runTool: async (call) => {
+        const result = await runTool(call)
+        endTurns.push(result.endTurn === true)
+        return result
+      },
+    })
+  })
+  return {agent, results, endTurns}
+}
+
+test('createReviewAgentAsk ends the turn at the tool result of the answer', async () => {
+  const log = vi.fn<LogWideEvent>()
+  const {agent, results, endTurns} = recordingSteps([
+    [readCall('a.ts')],
+    [submitCall(findings)],
+    [readCall('b.ts')],
+  ])
+
+  const result = await ask(agent, log)({...params, tools: fakeTools()})
+
+  expect(endTurns).toEqual([false, true])
+  expect(results).toEqual([['text of a.ts'], [ANSWER_IN]])
+  expect(result).toMatchObject({text: findings})
+  expect(log).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({outcome: 'success', answerSource: 'submit', endedBy: 'answer'}),
+  )
+})
+
+test.each([
+  {
+    name: 'the third tool call that the budget refuses',
+    steps: [
+      ...Array.from({length: 13}, (_, index) => [readCall(`${index}.ts`)]),
+      [submitCall(findings)],
+    ],
+    endedBy: 'budget',
+    error: 'The review ended with no answer because the tool budget refused 3 tool calls',
+  },
+  {
+    name: 'the third submit_answer call with no answer',
+    steps: [[submitCall('{}')], [submitCall('{}')], [submitCall(' ')], [submitCall(findings)]],
+    endedBy: 'empty-submits',
+    error: 'The review ended with no answer because 3 submit_answer calls had no answer',
+  },
+])(
+  'createReviewAgentAsk ends the turn at $name, and the ask fails with no answer',
+  async ({steps, endedBy, error}) => {
+    const log = vi.fn<LogWideEvent>()
+    const {agent, endTurns} = recordingSteps(steps)
+
+    const result = await ask(agent, log)({...params, tools: fakeTools()})
+
+    expect(endTurns).toEqual([...Array.from({length: steps.length - 2}, () => false), true])
+    assert('error' in result)
+    expect(String(result.error)).toContain(error)
+    expect(isRetryable(result.error)).toBe(false)
+    expect(result.usage).toEqual(usage)
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({outcome: 'unanswered', answerSource: 'none', endedBy}),
+    )
+  },
+)
+
+test('createReviewAgentAsk says that the harness ignored the end of the turn when it went on after endTurn', async () => {
+  const log = vi.fn<LogWideEvent>()
+  const agent = {
+    ask: vi.fn<ReviewAgent['ask']>(async ({runTool}) => {
+      assert.isDefined(runTool)
+      await Array.from({length: 15}, (_, index) => readCall(`${index}.ts`)).reduce(
+        async (earlier, call) => {
+          await earlier
+          await runTool(call)
+        },
+        Promise.resolve(),
+      )
+      return {...answer, text: 'MAXIMUM STEPS REACHED', toolCalls: 15}
+    }),
+  }
+
+  const result = await ask(agent, log)({...params, tools: fakeTools()})
+
+  assert('error' in result)
+  expect(log).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({outcome: 'unanswered', endedBy: 'end-ignored'}),
+  )
+})
+
 test('createReviewAgentAsk takes a final text with a JSON object as the answer when no submit_answer call had one', async () => {
   const log = vi.fn<LogWideEvent>()
   const {agent} = runningSteps([[submitCall('{}')]], {text: `Done.\n${findings}`})
@@ -227,7 +338,12 @@ test('createReviewAgentAsk takes a final text with a JSON object as the answer w
 
   expect(result).toEqual({text: `Done.\n${findings}`, usage, reads: []})
   expect(log).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({outcome: 'success', answerSource: 'text', emptySubmits: 1}),
+    expect.objectContaining({
+      outcome: 'success',
+      answerSource: 'text',
+      endedBy: 'model',
+      emptySubmits: 1,
+    }),
   )
 })
 
@@ -246,6 +362,7 @@ test('createReviewAgentAsk takes a submitted answer also when the harness did no
       outcome: 'success',
       reason: 'Provider returned error',
       answerSource: 'submit',
+      endedBy: 'harness',
     }),
   )
 })
@@ -265,8 +382,9 @@ test('createReviewAgentAsk logs one agent call event with the run, the review, t
     reviewer: 'security',
     path: 'a.ts',
     outcome: 'success',
-    reason: undefined,
+    reason: ENDED_BY_CALLER,
     answerSource: 'submit',
+    endedBy: 'answer',
     finalText: undefined,
     durationMs: expect.any(Number),
     emptySubmits: 0,
@@ -313,6 +431,7 @@ test.each([
     retryable: false,
     usage,
     outcome: 'unanswered',
+    endedBy: 'harness',
   },
   {
     name: 'an unanswered answer without a reason',
@@ -321,6 +440,7 @@ test.each([
     retryable: false,
     usage,
     outcome: 'unanswered',
+    endedBy: 'harness',
   },
   {
     name: 'an answer without text',
@@ -329,6 +449,7 @@ test.each([
     retryable: false,
     usage,
     outcome: 'unanswered',
+    endedBy: 'model',
   },
   {
     name: 'an answer of another shape',
@@ -337,6 +458,7 @@ test.each([
     retryable: false,
     usage: NO_USAGE,
     outcome: 'error',
+    endedBy: 'error',
   },
   {
     name: 'a call that fails',
@@ -349,10 +471,11 @@ test.each([
     retryable: true,
     usage: NO_USAGE,
     outcome: 'error',
+    endedBy: 'error',
   },
 ])(
   'createReviewAgentAsk fails on $name, and only a failed call can succeed on a new attempt',
-  async ({agent, error, retryable, usage: billed, outcome}) => {
+  async ({agent, error, retryable, usage: billed, outcome, endedBy}) => {
     const log = vi.fn<LogWideEvent>()
 
     const result = await ask(agent, log)(params)
@@ -367,6 +490,7 @@ test.each([
         outcome,
         reason: expect.stringContaining(error),
         answerSource: 'none',
+        endedBy,
       }),
     )
   },
@@ -398,7 +522,12 @@ test('createReviewAgentAsk fails after its time limit and then refuses each tool
   await expect(lateToolCall.promise).rejects.toThrow('The time limit of the review agent is over.')
   expect(tools.run).not.toHaveBeenCalled()
   expect(log).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({outcome: 'error', answerSource: 'none', toolCalls: 0}),
+    expect.objectContaining({
+      outcome: 'error',
+      answerSource: 'none',
+      endedBy: 'time-limit',
+      toolCalls: 0,
+    }),
   )
 })
 

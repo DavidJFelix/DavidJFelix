@@ -6,6 +6,7 @@ import type {
   SymbolDiff,
   SymbolRange,
 } from '@/symbols/lib/code-symbol'
+import {diffSymbols} from '@/symbols/lib/diff-symbols'
 import type {NarrativeSymbolChangeEntry, NarrativeSymbolDiffState} from './narrative'
 import {
   buildSemanticDiffPage,
@@ -200,6 +201,136 @@ test.each<[string, `${Effect} ${EffectReason}`, SymbolChange]>([
   ])
 })
 
+interface FileRevisions {
+  readonly path: string
+  readonly oldSource?: string
+  readonly newSource?: string
+}
+
+async function diffRevisions(revisions: FileRevisions): Promise<SemanticDiffFileDiff> {
+  const {path, oldSource = '', newSource = ''} = revisions
+  const diff = await diffSymbols({path, oldSource, newSource})
+  const symbolDiffState: NarrativeSymbolDiffState = {status: 'read', diff}
+  if (revisions.oldSource === undefined) {
+    return fileDiffWithState({path, symbolDiffState, changeType: 'new'})
+  }
+  const changeType = revisions.newSource === undefined ? 'deleted' : 'change'
+  return fileDiffWithState({path, symbolDiffState, changeType})
+}
+
+async function buildPageFromRevisions(files: readonly FileRevisions[]): Promise<SemanticDiffPage> {
+  return buildSemanticDiffPage({fileDiffs: await Promise.all(files.map(diffRevisions))})
+}
+
+const SUM_FUNCTION = ['function sum(a, b) {', '  return a + b', '}'].join('\n')
+
+const SUM_FUNCTION_WITH_NEW_BODY = ['function sum(a, b) {', '  return b + a', '}'].join('\n')
+
+test.each<[string, `${Effect} ${EffectReason}`, FileRevisions]>([
+  [
+    'a function that only lost its export',
+    'breaking noLongerExported',
+    {path: 'src/a.ts', oldSource: `export ${SUM_FUNCTION}`, newSource: SUM_FUNCTION},
+  ],
+  [
+    'a function that only gained its export',
+    'additive nowExported',
+    {path: 'src/a.ts', oldSource: SUM_FUNCTION, newSource: `export ${SUM_FUNCTION}`},
+  ],
+  [
+    'a function that lost its export and changed its body',
+    'breaking noLongerExported',
+    {path: 'src/a.ts', oldSource: `export ${SUM_FUNCTION}`, newSource: SUM_FUNCTION_WITH_NEW_BODY},
+  ],
+  [
+    'a function that gained its export and changed its body',
+    'additive nowExported',
+    {path: 'src/a.ts', oldSource: SUM_FUNCTION, newSource: `export ${SUM_FUNCTION_WITH_NEW_BODY}`},
+  ],
+])('the effect of %s is %s, not the effect of its declaration', async (_case, effect, file) => {
+  const page = await buildPageFromRevisions([file])
+  expect(page.publicSurface.map(describeRow)).toEqual([`${effect}: src/a.ts modified sum`])
+})
+
+test('a class that gained its export is one additive row', async () => {
+  const methodLines = ['  get(key) {', '    return key', '  }', '}']
+  const page = await buildPageFromRevisions([
+    {
+      path: 'src/store.ts',
+      oldSource: ['class Store {', ...methodLines].join('\n'),
+      newSource: ['export class Store {', ...methodLines].join('\n'),
+    },
+  ])
+  expect(page.publicSurface.map(describeRow)).toEqual([
+    'additive nowExported: src/store.ts modified Store',
+  ])
+})
+
+const RUN_METHOD = ['  run(x) {', '    return x * 2 + 1', '  }'].join('\n')
+
+function goLoader(name: string): string {
+  return ['package loader', `func ${name}(path string) error {`, '\treturn nil', '}'].join('\n')
+}
+
+test.each([
+  {
+    name: 'Go load to Load',
+    description: 'additive nowExported: loader.go renamed Load',
+    previousQualifiedName: 'load',
+    file: {path: 'loader.go', oldSource: goLoader('load'), newSource: goLoader('Load')},
+  },
+  {
+    name: 'Python load to _load',
+    description: 'breaking noLongerExported: loader.py renamed _load',
+    previousQualifiedName: 'load',
+    file: {
+      path: 'loader.py',
+      oldSource: ['def load(path):', '    return path'].join('\n'),
+      newSource: ['def _load(path):', '    return path'].join('\n'),
+    },
+  },
+  {
+    name: 'a method from an exported class to a class that is not exported',
+    description: 'breaking noLongerExported: src/a.ts moved B.run',
+    previousQualifiedName: 'A.run',
+    file: {
+      path: 'src/a.ts',
+      oldSource: ['export class A {', RUN_METHOD, '}', 'class B {}'].join('\n'),
+      newSource: ['export class A {}', 'class B {', RUN_METHOD, '}'].join('\n'),
+    },
+  },
+])(
+  'the rename or move of $name is one row that keeps the old name',
+  async ({description, previousQualifiedName, file}) => {
+    const {publicSurface} = await buildPageFromRevisions([file])
+    expect(publicSurface.map(describeRow)).toEqual([description])
+    expect(publicSurface[0]).toMatchObject({change: {previousQualifiedName}})
+  },
+)
+
+test('the lead counts the rows of an export change by their own effect', async () => {
+  const page = await buildPageFromRevisions([
+    {path: 'src/a.ts', oldSource: `export ${SUM_FUNCTION}`, newSource: SUM_FUNCTION},
+    {path: 'src/b.ts', oldSource: SUM_FUNCTION, newSource: `export ${SUM_FUNCTION}`},
+    {
+      path: 'src/c.ts',
+      oldSource: `export ${SUM_FUNCTION}`,
+      newSource: `export ${SUM_FUNCTION_WITH_NEW_BODY}`,
+    },
+  ])
+  expect(page.publicSurface.map(describeRow)).toEqual([
+    'breaking noLongerExported: src/a.ts modified sum',
+    'additive nowExported: src/b.ts modified sum',
+    'compatible declarationIsSame: src/c.ts modified sum',
+  ])
+  expect(page.lead.publicSurfaceRowCountByEffect).toEqual({
+    breaking: 1,
+    unknown: 0,
+    additive: 1,
+    compatible: 1,
+  })
+})
+
 test('a row holds its change, with the declarations that the page shows', () => {
   const change = modified('run', {...EXPORTED, ...CHANGED_DECLARATIONS})
   const fileDiffs = [readFileDiff({path: 'src/a.ts', changes: [change]})]
@@ -270,7 +401,7 @@ test('a new or deleted file counts its symbols that are not exported inside file
     readFileDiff({
       path: 'src/private.ts',
       changeType: 'deleted',
-      changes: [deleted('a'), deleted('b', {isExported: false})],
+      changes: [deleted('a', {isExported: false}), deleted('b', {isExported: false})],
     }),
   ]
   const page = buildSemanticDiffPage({fileDiffs})
@@ -282,6 +413,36 @@ test('a new or deleted file counts its symbols that are not exported inside file
     'additive fileIsNew: src/widget.ts newFile [Widget]',
     'additive fileIsNew: src/only-exports.ts newFile [run]',
   ])
+})
+
+test('a new or deleted file in a language with no export rule counts its symbols as unmarked', async () => {
+  const phpFunctions = ['<?php', 'function slug($text) {', '  return $text;', '}']
+  const page = await buildPageFromRevisions([
+    {path: 'lib/slug.php', newSource: [...phpFunctions, 'function title($text) {}'].join('\n')},
+    {path: 'lib/legacy.php', oldSource: phpFunctions.join('\n')},
+    {path: 'src/helpers.ts', newSource: ['function a() {}', 'function b() {}'].join('\n')},
+  ])
+  expect(page.insideFiles).toEqual([
+    {
+      subject: 'newFile',
+      file: {itemId: 'item-lib/slug.php', path: 'lib/slug.php'},
+      unexportedSymbolCount: 0,
+      unmarkedSymbolCount: 2,
+    },
+    {
+      subject: 'deletedFile',
+      file: {itemId: 'item-lib/legacy.php', path: 'lib/legacy.php'},
+      unexportedSymbolCount: 0,
+      unmarkedSymbolCount: 1,
+    },
+    {
+      subject: 'newFile',
+      file: {itemId: 'item-src/helpers.ts', path: 'src/helpers.ts'},
+      unexportedSymbolCount: 2,
+      unmarkedSymbolCount: 0,
+    },
+  ])
+  expect(page.publicSurface).toEqual([])
 })
 
 test('public surface rows are breaking, unknown, additive, compatible, and then in diff order', () => {

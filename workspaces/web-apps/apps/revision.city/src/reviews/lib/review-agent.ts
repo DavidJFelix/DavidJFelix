@@ -21,10 +21,16 @@ export interface ReviewAgentRequest {
   model?: string
   tools?: readonly ToolDefinition[]
   // The harness calls this function through Workers RPC for each tool call. A
-  // rejection ends the turn, so a tool puts its errors in `content`.
-  runTool?: (call: ReviewToolCall) => Promise<{content: string}>
+  // rejection fails the turn, so a tool puts its errors in `content`.
+  runTool?: (call: ReviewToolCall) => Promise<ToolResult>
   // The most model calls for the request.
   maxSteps?: number
+}
+
+interface ToolResult {
+  content: string
+  // The harness then makes no more model calls.
+  endTurn?: true
 }
 
 // The method of the `ReviewAgent` Durable Object that a review calls.
@@ -67,13 +73,17 @@ export const REVIEW_AGENT_TIMEOUT_MS = 5 * 60_000
 // step limit made at most 10 tool calls.
 const TOOL_CALL_BUDGET = 10
 
-// A read that the budget refuses, an empty submit_answer call, the call with
-// the answer, and the last reply.
-const STEPS_AFTER_READS = 4
+// By the third, the model has ignored two notes.
+const REFUSALS_TO_END = 3
+const EMPTY_SUBMITS_TO_END = 3
 
-// OpenCode takes the tools away at the step limit, so a model that follows the
-// tool results ends before it.
-const MAX_STEPS = TOOL_CALL_BUDGET + STEPS_AFTER_READS + 1
+const MAX_CALLS_THAT_GO_ON = TOOL_CALL_BUDGET + REFUSALS_TO_END - 1 + EMPTY_SUBMITS_TO_END - 1
+
+// One step past the most that the tool results allow, so OpenCode never takes the tools away.
+const MAX_STEPS = MAX_CALLS_THAT_GO_ON + 2
+
+// The reason of a harness answer after `endTurn` (caller-tools.ts in the harness).
+const ENDED_BY_CALLER = 'ended by the caller'
 
 const BUDGET_USED_UP = 'the tool budget for this review is used up'
 
@@ -92,6 +102,13 @@ const ASK_FOR_ANSWER_AGAIN = `${EMPTY_SUBMIT_NOTE} ${SUBMIT_NOW_NOTE}`
 const FINAL_TEXT_CHARS = 200
 
 type AnswerSource = 'submit' | 'text' | 'none'
+
+// How the turn of an ask ended, for the `agent call` event.
+type EndedBy = RunnerEnd | 'end-ignored' | 'time-limit' | 'model' | 'harness' | 'error'
+
+type RunnerEnd = 'answer' | NoAnswerEnd
+
+type NoAnswerEnd = 'budget' | 'empty-submits'
 
 export interface CreateReviewAgentAskParams {
   agent: ReviewAgent
@@ -138,12 +155,14 @@ export function createReviewAgentAsk({
         answer,
         submitted: runner.submitted(),
         reads: runner.reads(),
+        endedWithoutAnswer: runner.endedWithoutAnswer(),
       })
       log({
         ...base,
         outcome: 'error' in result ? 'unanswered' : 'success',
         reason: 'error' in result ? String(result.error) : answer.reason,
         answerSource,
+        endedBy: describeEnd({answer, runnerEnd: runner.ended()}),
         finalText,
         ...runFields(),
         toolCalls: answer.toolCalls,
@@ -164,6 +183,7 @@ export function createReviewAgentAsk({
         outcome: submitted === undefined ? 'error' : 'success',
         reason: String(error),
         answerSource: submitted === undefined ? 'none' : 'submit',
+        endedBy: runner.timedOut() ? 'time-limit' : 'error',
         ...runFields(),
         toolCalls: runner.callCount(),
       })
@@ -179,6 +199,10 @@ interface ToolRunner {
   // After this, each tool call rejects, so the harness ends the turn and makes
   // no more model calls for it.
   stop: () => void
+  timedOut: () => boolean
+  // Set when a tool result ended the turn.
+  ended: () => RunnerEnd | undefined
+  endedWithoutAnswer: () => NoAnswerEnd | undefined
   // Every call that came to runTool, submit_answer calls included.
   callCount: () => number
   // Every path that a tool looked up, once per path.
@@ -199,7 +223,10 @@ function createToolRunner(tools: ReviewTools | undefined): ToolRunner {
   let stopped = false
   let submitted: string | undefined
   let emptySubmits = 0
+  let refusals = 0
   let budgetEnded = false
+  let endedWithoutAnswer: NoAnswerEnd | undefined
+  const ended = () => (submitted === undefined ? endedWithoutAnswer : 'answer')
   const reads = new Map<string, FileRead>()
 
   const submit = (call: ReviewToolCall): string => {
@@ -208,6 +235,9 @@ function createToolRunner(tools: ReviewTools | undefined): ToolRunner {
     }
     if (isEmptyObjectText(call.arguments)) {
       emptySubmits += 1
+      if (emptySubmits >= EMPTY_SUBMITS_TO_END) {
+        endedWithoutAnswer ??= 'empty-submits'
+      }
       return ASK_FOR_ANSWER_AGAIN
     }
     submitted = call.arguments
@@ -218,8 +248,17 @@ function createToolRunner(tools: ReviewTools | undefined): ToolRunner {
     if (submitted !== undefined) {
       return NOT_RUN_AFTER_ANSWER
     }
-    if (tools === undefined || readCount >= TOOL_CALL_BUDGET || outputBudget <= 0) {
+    if (
+      endedWithoutAnswer !== undefined ||
+      tools === undefined ||
+      readCount >= TOOL_CALL_BUDGET ||
+      outputBudget <= 0
+    ) {
       budgetEnded = true
+      refusals += 1
+      if (refusals >= REFUSALS_TO_END) {
+        endedWithoutAnswer ??= 'budget'
+      }
       return NOT_RUN_OVER_BUDGET
     }
     readCount += 1
@@ -244,11 +283,15 @@ function createToolRunner(tools: ReviewTools | undefined): ToolRunner {
         throw new Error('The time limit of the review agent is over.')
       }
       callCount += 1
-      return {content: call.name === SUBMIT_ANSWER_TOOL.name ? submit(call) : await read(call)}
+      const content = call.name === SUBMIT_ANSWER_TOOL.name ? submit(call) : await read(call)
+      return ended() === undefined ? {content} : {content, endTurn: true}
     },
     stop: () => {
       stopped = true
     },
+    timedOut: () => stopped,
+    ended,
+    endedWithoutAnswer: () => endedWithoutAnswer,
     callCount: () => callCount,
     reads: () => [...reads.values()],
     submitted: () => submitted,
@@ -304,6 +347,7 @@ interface ToResultParams {
   answer: ReviewAgentAnswer
   submitted?: string
   reads: FileRead[]
+  endedWithoutAnswer?: NoAnswerEnd
 }
 
 interface AskOutcome {
@@ -314,7 +358,7 @@ interface AskOutcome {
 
 // As the tool loop does, a final text with a JSON object counts as the answer
 // when no submit_answer call had one.
-function toResult({answer, submitted, reads}: ToResultParams): AskOutcome {
+function toResult({answer, submitted, reads, endedWithoutAnswer}: ToResultParams): AskOutcome {
   const usage = toCompletionUsage(answer)
   if (submitted !== undefined) {
     return {result: {text: submitted, usage, reads}, answerSource: 'submit'}
@@ -324,20 +368,50 @@ function toResult({answer, submitted, reads}: ToResultParams): AskOutcome {
     return {result: {text, usage, reads}, answerSource: 'text'}
   }
   return {
-    result: {error: describeMissingAnswer(answer), usage},
+    result: {error: describeMissingAnswer({answer, endedWithoutAnswer}), usage},
     answerSource: 'none',
     finalText: text === '' ? undefined : text.slice(0, FINAL_TEXT_CHARS),
   }
 }
 
-function describeMissingAnswer({status, text, reason}: ReviewAgentAnswer): ReviewAgentError {
+const NO_ANSWER_END_REASONS: Readonly<Record<NoAnswerEnd, string>> = {
+  budget: `the tool budget refused ${REFUSALS_TO_END} tool calls`,
+  'empty-submits': `${EMPTY_SUBMITS_TO_END} submit_answer calls had no answer`,
+}
+
+interface DescribeMissingAnswerParams {
+  answer: ReviewAgentAnswer
+  endedWithoutAnswer?: NoAnswerEnd
+}
+
+function describeMissingAnswer({
+  answer: {status, text, reason},
+  endedWithoutAnswer,
+}: DescribeMissingAnswerParams): ReviewAgentError {
   const message =
     status === 'unanswered'
       ? `The review agent did not answer: ${reason ?? 'no reason given'}`
-      : text
-        ? 'The review agent gave no JSON answer'
-        : 'The review agent gave an empty answer'
+      : endedWithoutAnswer !== undefined
+        ? `The review ended with no answer because ${NO_ANSWER_END_REASONS[endedWithoutAnswer]}`
+        : text
+          ? 'The review agent gave no JSON answer'
+          : 'The review agent gave an empty answer'
   return new ReviewAgentError(message, false)
+}
+
+interface DescribeEndParams {
+  answer: ReviewAgentAnswer
+  runnerEnd?: RunnerEnd
+}
+
+function describeEnd({answer, runnerEnd}: DescribeEndParams): EndedBy {
+  if (answer.status === 'unanswered') {
+    return 'harness'
+  }
+  if (runnerEnd === undefined) {
+    return 'model'
+  }
+  return answer.reason === ENDED_BY_CALLER ? runnerEnd : 'end-ignored'
 }
 
 // The cost table counts cached input as prompt tokens and reasoning as

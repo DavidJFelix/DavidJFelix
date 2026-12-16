@@ -24,8 +24,13 @@ const shared = {
   //   144 blob reads and 2 D1 queries: 254 subrequests.
   // 450 x 254 = 114,300, plus about 1,000 for the rest of the run. The
   // remainder, about 34,700, lets about 45 review steps (3 chunk reviews each)
-  // run again. The limit applies to the whole Worker, and the dev worker has
-  // it too, so the viewer routes get the same limit.
+  // run again. With REVIEW_ENGINE "shadow", the harness then reviews the same
+  // chunks. A harness ask makes 1 Durable Object call and at most 10 blob
+  // reads, so the shadow adds at most 450 x (6 x 11 + 2) = 30,600, plus one
+  // edit of the summary comment. The shadow runs after the posted review, so
+  // at the limit only the calls of the shadow fail. The limit applies to the
+  // whole Worker, and the dev worker has it too, so the viewer routes get the
+  // same limit.
   limits: {subrequests: 150_000},
   // Logs and traces go to Honeycomb through the observability destinations
   // that the account sets in the dashboard.
@@ -40,11 +45,6 @@ const sharedEnv = {
   // The deployed version's id, for the share card routes
   // (src/deployed-version.ts).
   CF_VERSION_METADATA: bindings.versionMetadata(),
-  // Which engine asks the model for a review: "tool-loop"
-  // (src/reviews/lib/tool-loop.ts) or "harness" (the `ReviewAgent` below). The
-  // dev worker has no `REVIEW_AGENT` binding, so it keeps "tool-loop": a review
-  // with "harness" and no binding fails.
-  REVIEW_ENGINE: bindings.text('tool-loop'),
 }
 
 // GitHub App sign-in (src/diffs/lib/github-auth.ts, served under
@@ -89,6 +89,9 @@ export default defineConfig(({mode}) => {
         previewUrls: true,
         env: {
           ...sharedEnv,
+          // The dev worker has no `REVIEW_AGENT` binding, so it keeps
+          // "tool-loop": a review with "harness" and no binding fails.
+          REVIEW_ENGINE: bindings.text('tool-loop'),
           // Where a per-PR preview (an uploaded version of this same worker)
           // proxies sign-in. Previews share this worker's GitHub App secrets,
           // so only the authorization code ever crosses origins. Only this
@@ -122,6 +125,12 @@ export default defineConfig(({mode}) => {
       exports: {ReviewWorkflow: exports.workflow({name: 'revision-city-review'})},
       env: {
         ...sharedEnv,
+        // Which engine asks the model for a review: "tool-loop"
+        // (src/reviews/lib/tool-loop.ts), "harness" (the `ReviewAgent` below),
+        // or "shadow": the tool loop reviews and posts, and then the harness
+        // reviews the same chunks. The shadow logs its result and adds one line
+        // to the summary comment (src/reviews/lib/shadow-review.ts).
+        REVIEW_ENGINE: bindings.text('shadow'),
         REVIEW_WORKFLOW: bindings.workflow({
           name: 'revision-city-review',
           worker: 'revision-city',
@@ -131,9 +140,9 @@ export default defineConfig(({mode}) => {
         // (workspaces/harnesses/opencode) has the `ReviewAgent` Durable
         // Object. With REVIEW_ENGINE "tool-loop", each review run sends it one
         // probe prompt (src/reviews/lib/review-agent-probe.ts). With
-        // "harness", each chunk review and each check of a finding asks it. A
-        // deploy of this Worker fails when that Worker or its class does not
-        // exist.
+        // "harness", each chunk review and each check of a finding asks it.
+        // With "shadow", the shadow review asks it. A deploy of this Worker
+        // fails when that Worker or its class does not exist.
         REVIEW_AGENT: bindings.durableObject({
           worker: 'revision-city-harness-opencode',
           exportName: 'ReviewAgent',

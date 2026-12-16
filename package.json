@@ -105,7 +105,7 @@
     "workerd"
   ],
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.11",
     "@cspell/cspell-junit-reporter": "10.7.0",
     "@earendil-works/pi-coding-agent": "1.10.0",
     "@types/bun": "catalog:",

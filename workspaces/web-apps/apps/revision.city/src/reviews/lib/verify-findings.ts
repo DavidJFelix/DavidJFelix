@@ -45,6 +45,9 @@ function usableText(value: unknown): string | undefined {
 const LINE_NUMBER = /^L?([1-9]\d{0,8})$/i
 
 function readLineNumber(value: unknown): number | undefined {
+  if (typeof value !== 'string' && typeof value !== 'number') {
+    return undefined
+  }
   const match = LINE_NUMBER.exec(String(value).trim())
   return match === null ? undefined : Number(match[1])
 }

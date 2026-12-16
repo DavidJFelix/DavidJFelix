@@ -335,6 +335,7 @@ test.each([
   {name: 'line zero', line: 0, endLine: 14, lines: undefined},
   {name: 'a fraction', line: 1.5, endLine: 14, lines: undefined},
   {name: 'a line range as text', line: 'L12-L14', endLine: null, lines: undefined},
+  {name: 'a value that cannot become text', line: [{toString: false}], lines: undefined},
 ])(
   'verifyFindings reads the line numbers of a quote from $name',
   async ({line, endLine, lines}) => {

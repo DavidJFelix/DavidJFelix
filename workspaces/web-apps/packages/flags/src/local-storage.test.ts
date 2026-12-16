@@ -20,3 +20,22 @@ test('localStorageOverrideStore removes the value from the storage and key that 
 
   expect(sessionStorage.getItem('mine')).toBeNull()
 })
+
+test('localStorageOverrideStore rejects when the storage throws', async () => {
+  const blocked: Storage = {
+    length: 0,
+    clear: () => undefined,
+    key: () => null,
+    removeItem: () => undefined,
+    getItem: () => {
+      throw new DOMException('blocked', 'SecurityError')
+    },
+    setItem: () => {
+      throw new DOMException('full', 'QuotaExceededError')
+    },
+  }
+  const store = localStorageOverrideStore({storage: blocked})
+
+  await expect(store.read()).rejects.toThrow('blocked')
+  await expect(store.write('abc')).rejects.toThrow('full')
+})

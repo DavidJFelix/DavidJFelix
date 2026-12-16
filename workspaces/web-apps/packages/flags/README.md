@@ -43,12 +43,12 @@ module, and the package has no side effects, so a bundler keeps only the parts t
 ## Pick a store
 
 - **A cookie** (`cookieOverrideStore`, or `flagOverridesSetCookie` when the server saves it): the
-  browser sends it with every request, page loads included, so a server render sees it. Reload the
-  page after a save.
+  browser sends it on page loads and on the site's own requests, so a server render sees it. Reload
+  the page after a save.
 - **Local storage or your own store**: the server never sees it. In a page that renders in the
-  browser only, give `readFlagOverrides` to `evaluateFlags`. To tell a server, send requests with
-  `createFlagFetch` and read them with `fromHeader`. A browser cannot add a header to a page load,
-  so the first server render of a page still uses the defaults.
+  browser only, await `readFlagOverrides` and give the result to `evaluateFlags`. To tell a server,
+  send requests with `createFlagFetch` and read them with `fromHeader`. A browser cannot add a
+  header to a page load, so the first server render of a page still uses the defaults.
 - **A WebSocket**: a browser cannot add headers to it, so the client sends
   `toFlagOverridesMessage(overrides)` after it connects, and the server reads each message with
   `readFlagOverridesMessage`.

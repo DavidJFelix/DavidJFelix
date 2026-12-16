@@ -13,17 +13,17 @@ interface LocalStorageOverrideStoreOptions {
  */
 export function localStorageOverrideStore({
   key = 'flag-overrides',
-  storage = globalThis.localStorage,
+  storage,
 }: LocalStorageOverrideStoreOptions = {}): FlagOverrideStore {
+  const getStorage = () => storage ?? globalThis.localStorage
   return {
-    read: () => Promise.resolve(storage.getItem(key) ?? undefined),
-    write: (value) => {
+    read: async () => getStorage().getItem(key) ?? undefined,
+    write: async (value) => {
       if (value === undefined) {
-        storage.removeItem(key)
+        getStorage().removeItem(key)
       } else {
-        storage.setItem(key, value)
+        getStorage().setItem(key, value)
       }
-      return Promise.resolve()
     },
   }
 }

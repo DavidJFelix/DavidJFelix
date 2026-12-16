@@ -16,7 +16,7 @@ export function fromCookie({name = FLAG_OVERRIDES_COOKIE}: CookieOptions = {}): 
 
 /**
  * Keeps flag overrides in a cookie for a year, by default `flag-overrides`, through the Cookie
- * Store API. The browser sends the cookie with each request to the site, page loads included.
+ * Store API. The browser sends the cookie on page loads and on the site's own requests.
  */
 export function cookieOverrideStore({
   name = FLAG_OVERRIDES_COOKIE,

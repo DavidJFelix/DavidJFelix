@@ -150,7 +150,12 @@ const OLD_FINGERPRINT = '0123456789abcdef'
 const appComment = (changes: Partial<Finding> = {}, line: number | null = 4) => {
   const earlier = finding({title: 'Old words', body: 'Old body.', ...changes})
   return {
-    body: formatFindingComment(earlier, OLD_FINGERPRINT),
+    body: formatFindingComment({
+      finding: earlier,
+      fingerprint: OLD_FINGERPRINT,
+      repository,
+      headSha: 'abc',
+    }),
     path: earlier.path,
     line,
     user: {login: 'revisioncity[bot]'},

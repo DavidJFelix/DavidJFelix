@@ -78,3 +78,36 @@ test('createSqliteChunkReviewStore treats a row that fails the schema as a miss 
   await store.put('key', result)
   expect(await store.get('key')).toEqual(result)
 })
+
+const savedFinding = {severity: 'high', title: 'Bug', body: 'Breaks', checked: true, label: 2}
+
+test.each([
+  {
+    name: 'with the proof of its check',
+    finding: {
+      ...savedFinding,
+      proof: {
+        quotes: [
+          {claim: 'It drops the value.', quote: 'drop()', file: {path: 'src/a.ts'}},
+          {quote: 'null', file: {path: 'src/b.ts', lines: {first: 1, last: 2}}},
+          {claim: 'Another file uses it.', unresolvedPath: 'lib/c.ts'},
+        ],
+        conclusion: 'So it breaks.',
+      },
+    },
+  },
+  {
+    name: 'from before the proof was a field',
+    finding: {...savedFinding, body: 'Breaks\n\nProof: a.ts line 2 drops the value.'},
+  },
+])('createSqliteChunkReviewStore reads a saved finding $name', async ({finding}) => {
+  const {db, sqlite} = await createMigratedDatabase()
+  sqlite
+    .prepare('INSERT INTO chunk_reviews (key, result) VALUES (?, ?)')
+    .run('key', JSON.stringify({...result, findings: [finding]}))
+
+  expect(await createSqliteChunkReviewStore(db).get('key')).toEqual({
+    ...result,
+    findings: [finding],
+  })
+})

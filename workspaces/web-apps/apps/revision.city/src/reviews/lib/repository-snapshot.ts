@@ -20,7 +20,7 @@ export interface FileRead {
 
 // The id that a read records for a path that does not exist, so that a later
 // file at that path counts as a change.
-const MISSING_PATH_SHA = ''
+export const MISSING_PATH_SHA = ''
 
 export interface RecordFileReadParams {
   snapshot: RepositorySnapshot

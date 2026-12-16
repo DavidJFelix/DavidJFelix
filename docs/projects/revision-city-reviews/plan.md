@@ -80,8 +80,16 @@ replaced Warden in this repository on 2026-12-03. This project started as part o
   link that shows its host. Links to github.com go through redirect.github.com, so they do not show
   in the timeline of the linked issue. The check run is not a security gate by itself.
 - **Posted comments.** Each comment starts with a fingerprint, and a run does not post a finding
-  again on a line where the app already posted it. The finding's body goes last, so a code block
-  that it leaves open cannot take in the suggestion.
+  again on a line where the app already posted it. The suggestion goes before the finding's body, so
+  a code block that the body leaves open cannot take in the suggestion. The proof from the check of
+  the finding goes after the body, in a folded `Proof` section. The section lists each quote with
+  its claim, its file, and the quoted lines, and then the conclusion. When the app knows the file at
+  the reviewed commit, the app writes a link to the file at that commit. Other paths show as text.
+  For a quote from the diff, the app finds the lines in the diff, and the link goes to them. For a
+  file that the check read, the link uses the line numbers from the check. When the body has three
+  or more backticks or tildes in a row, a closing fence in an HTML comment goes before the section.
+  Then an open code block of the body cannot take in the section. The same goes after the
+  conclusion, so its open code block cannot take in the end of the section.
 - **Clearing the check.** A check run that failed only on findings gets the external id
   `resolvable-findings`. When every Revision City thread on lines that the head still has is
   resolved by a user who can push, the check run passes, with `Resolved:` before its title. A thread

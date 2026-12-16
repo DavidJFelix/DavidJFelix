@@ -11,7 +11,7 @@
 // for every chunk.
 
 import {createMemoryChunkReviewStore} from '../src/reviews/lib/chunk-review-store'
-import {decideOutcome} from '../src/reviews/lib/findings'
+import {decideOutcome, type FindingProof} from '../src/reviews/lib/findings'
 import {
   createGitHubRequest,
   getPullRequest,
@@ -69,6 +69,17 @@ const review = await reviewPullRequest({
 })
 const outcome = decideOutcome(review.findings, {failedChunkReviewCount: review.failures.length})
 
+function proofText({quotes, conclusion}: FindingProof): string {
+  const items = quotes.map(({claim, quote, file, unresolvedPath}) => {
+    const lines = file?.lines ? `:${file.lines.first}-${file.lines.last}` : ''
+    const place = file ? `${file.path}${lines}` : unresolvedPath
+    return [claim, place, quote].filter((part) => part !== undefined).join('\n  ')
+  })
+  return ['Proof:', ...items.map((item) => `- ${item}`), ...(conclusion ? [conclusion] : [])].join(
+    '\n',
+  )
+}
+
 for (const finding of outcome.reported) {
   const lines =
     finding.startLine === finding.endLine
@@ -76,6 +87,9 @@ for (const finding of outcome.reported) {
       : `${finding.startLine}-${finding.endLine}`
   console.log(`\n[${finding.severity}] ${finding.path}:${lines} (${finding.reviewerId})`)
   console.log(`${finding.title}\n${finding.body}`)
+  if (finding.proof) {
+    console.log(proofText(finding.proof))
+  }
 }
 for (const failure of review.failures) {
   console.error(`\nFailed: ${failure.path} (${failure.reviewerId}): ${failure.error}`)

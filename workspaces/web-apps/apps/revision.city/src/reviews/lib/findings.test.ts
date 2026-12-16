@@ -6,6 +6,7 @@ import {
   isAtLeast,
   type ModelFinding,
   modelFindingSchema,
+  reviewerFindingSchema,
 } from './findings'
 import {chunkPullRequestFiles, renderChunk} from './review-chunks'
 
@@ -282,4 +283,97 @@ test('anchorFindings keeps the 20 most severe findings of one answer', () => {
 
   expect(anchored).toHaveLength(20)
   expect(anchored[0]).toMatchObject({severity: 'critical', title: 'Worst'})
+})
+
+const proof = {
+  quotes: [
+    {claim: 'It drops the value.', quote: 'drop(value)', file: {path: 'a.ts'}},
+    {claim: 'The helper gives null.', file: {path: 'src/b.ts', lines: {first: 3, last: 4}}},
+    {quote: 'call(value)', unresolvedPath: 'lib/c.ts'},
+  ],
+  conclusion: 'So the value is lost.',
+}
+
+test.each([
+  {name: 'with a conclusion', checked: proof},
+  {name: 'without a conclusion', checked: {quotes: proof.quotes}},
+])('anchorFindings carries the proof of a finding over: $name', ({checked}) => {
+  const [anchored] = anchorFindings({
+    reviewerId: 'correctness',
+    chunk,
+    rendered,
+    findings: [modelFinding({proof: checked})],
+  })
+
+  expect(anchored.proof).toEqual(checked)
+  expect(anchored.body).toBe('Details')
+})
+
+test('anchorFindings gives a quote of the chunk the file lines where the chunk has it', () => {
+  const quotes = [
+    {quote: 'new\nnext', file: {path: 'a.ts'}},
+    {quote: 'new', file: {path: 'a.ts', lines: {first: 2, last: 2}}},
+    {quote: 'in another part of the file', file: {path: 'a.ts', lines: {first: 7, last: 7}}},
+    {quote: 'new', file: {path: 'src/b.ts'}},
+  ]
+  const [anchored] = anchorFindings({
+    reviewerId: 'correctness',
+    chunk,
+    rendered,
+    findings: [modelFinding({proof: {quotes}})],
+  })
+
+  expect(anchored.proof?.quotes).toStrictEqual([
+    {quote: 'new\nnext', file: {path: 'a.ts', lines: {first: 21, last: 22}}},
+    {quote: 'new', file: {path: 'a.ts', lines: {first: 21, last: 21}}},
+    ...quotes.slice(2),
+  ])
+})
+
+test('anchorFindings clips a long proof', () => {
+  const longPath = `${'d/'.repeat(100)}a.ts`
+  const [anchored] = anchorFindings({
+    reviewerId: 'correctness',
+    chunk,
+    rendered,
+    findings: [
+      modelFinding({
+        proof: {
+          quotes: [
+            {claim: 'c'.repeat(250), quote: 'q'.repeat(450), unresolvedPath: 'p'.repeat(250)},
+            {claim: 'Its path is too long to show.', file: {path: longPath}},
+            ...Array.from({length: 4}, () => ({claim: 'One more.'})),
+          ],
+          conclusion: 'e'.repeat(1400),
+        },
+      }),
+    ],
+  })
+
+  expect(anchored.proof).toEqual({
+    quotes: [
+      {
+        claim: `${'c'.repeat(197)}...`,
+        quote: `${'q'.repeat(397)}...`,
+        unresolvedPath: `${'p'.repeat(197)}...`,
+      },
+      {claim: 'Its path is too long to show.'},
+      ...Array.from({length: 2}, () => ({claim: 'One more.'})),
+    ],
+    conclusion: `${'e'.repeat(1297)}...`,
+  })
+})
+
+const savedFinding = {severity: 'high', title: 'Problem', body: 'Details', checked: true, label: 1}
+
+test('modelFindingSchema reads a saved finding with the proof of its check and one from before the proof', () => {
+  expect(modelFindingSchema.parse({...savedFinding, proof})).toEqual({...savedFinding, proof})
+  expect(modelFindingSchema.parse(savedFinding)).toEqual(savedFinding)
+})
+
+test.each([
+  {name: 'a proof in the saved shape', proof},
+  {name: 'a proof as text', proof: 'a.ts line 2 drops the value.'},
+])('reviewerFindingSchema takes no proof from a reviewer: $name', ({proof: fromReviewer}) => {
+  expect(reviewerFindingSchema.parse({...savedFinding, proof: fromReviewer})).toEqual(savedFinding)
 })

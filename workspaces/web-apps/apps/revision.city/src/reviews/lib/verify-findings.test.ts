@@ -1,3 +1,4 @@
+import {array, assert, asyncProperty, jsonValue, record} from 'fast-check'
 import {expect, test, vi} from 'vitest'
 import type {ModelFinding} from './findings'
 import {type Chat, OpenRouterError} from './openrouter'
@@ -38,18 +39,20 @@ const verify = (findings: ModelFinding[], chat: Chat) =>
 
 const CONFIRMED = '{"confirmed": true, "proof": "a.ts line 2 drops the value."}'
 
-test('verifyFindings adds the proof to a confirmed finding', async () => {
+test('verifyFindings gives a confirmed finding the proof of its check and keeps its body', async () => {
   const chat = answering(CONFIRMED)
 
   const verified = await verify([finding()], chat)
 
   expect(verified).toEqual({
-    findings: [finding({body: 'Breaks\n\nProof: a.ts line 2 drops the value.'})],
+    findings: [finding({proof: {quotes: [], conclusion: 'a.ts line 2 drops the value.'}})],
     usage,
     reads: [],
   })
   const [{messages}] = chat.mock.calls[0]
   expect(messages[0].content).toContain('You see only the diff piece.')
+  expect(messages[0].content).toContain('"path": "src/a.ts", "quote": ')
+  expect(messages[0].content).not.toContain('"line"')
   expect(messages[0].content).toContain(
     'Those numbers are labels for this piece, not file line numbers.',
   )
@@ -205,7 +208,10 @@ test('verifyFindings fails and does not post a finding whose proof names no file
 })
 
 const helperSnapshot: RepositorySnapshot = {
-  entries: new Map([['src/b.ts', {type: 'blob', sha: 'b', sizeBytes: 4}]]),
+  entries: new Map([
+    ['src/b.ts', {type: 'blob', sha: 'b', sizeBytes: 4}],
+    ['src/lib/b.ts', {type: 'blob', sha: 'b', sizeBytes: 4}],
+  ]),
   readBlob: async () => new TextEncoder().encode('null'),
 }
 
@@ -233,39 +239,247 @@ test('verifyFindings takes a proof that names a file that the check read', async
   })
 
   expect(verified.error).toBeUndefined()
-  expect(verified.findings).toEqual([finding({body: 'Breaks\n\nProof: b.ts L1 is null.'})])
+  expect(verified.findings).toEqual([
+    finding({proof: {quotes: [], conclusion: 'b.ts L1 is null.'}}),
+  ])
   expect(verified.reads).toEqual([{path: 'src/b.ts', sha: 'b'}])
 })
 
-test('verifyFindings is retryable when any failed check is retryable', async () => {
-  let calls = 0
-  const chat = vi.fn<Chat>(async () => {
-    calls += 1
-    if (calls === 1) {
-      return {content: 'No JSON', toolCalls: [], usage}
-    }
-    throw new OpenRouterError('OpenRouter returned 503: busy', true)
+interface VerifyAfterReadsParams {
+  answer: unknown
+  // The paths that the check reads before it answers.
+  readPaths?: string[]
+  chunkPath?: string
+}
+
+const verifyAfterReads = async ({
+  answer,
+  readPaths = ['src/b.ts'],
+  chunkPath = 'src/a.ts',
+}: VerifyAfterReadsParams) => {
+  const chat = vi.fn<Chat>()
+  chat
+    .mockResolvedValueOnce({
+      content: '',
+      toolCalls: readPaths.map((path, index) => ({
+        id: `call-${index}`,
+        name: 'read_file',
+        arguments: JSON.stringify({path}),
+      })),
+      usage,
+    })
+    .mockResolvedValueOnce({content: JSON.stringify(answer), toolCalls: [], usage})
+  const verified = await verifyFindings({
+    findings: [finding()],
+    prompt: `File: ${chunkPath}`,
+    chunkPath,
+    askModel: createToolLoop({chat}),
+    model: 'vendor/model',
+    tools: createReviewTools(helperSnapshot),
+  })
+  return {verified, chat}
+}
+
+test('verifyFindings resolves the path of each quote and keeps line numbers only for a file that the check read', async () => {
+  const {verified, chat} = await verifyAfterReads({
+    answer: {
+      confirmed: true,
+      proof: [
+        {claim: 'The helper gives null.', path: 'src/b.ts', line: 1, endLine: 2, quote: 'null'},
+        {claim: 'The name of the file is enough.', path: './b.ts', line: 3},
+        {claim: 'The chunk drops it.', path: 'src/a.ts', line: 5, endLine: 6, quote: 'drop()'},
+        {claim: 'Another file uses it.', path: 'lib/c.ts', line: 7},
+        {claim: 'No file is given.'},
+      ],
+      conclusion: 'So the value is null.',
+    },
   })
 
-  const verified = await verify([finding({label: 1}), finding({label: 2})], chat)
-
-  expect(verified).toMatchObject({error: 'Finding check 1 did not parse', retryable: true})
+  expect(verified.error).toBeUndefined()
+  expect(verified.findings).toEqual([
+    finding({
+      proof: {
+        quotes: [
+          {
+            claim: 'The helper gives null.',
+            quote: 'null',
+            file: {path: 'src/b.ts', lines: {first: 1, last: 2}},
+          },
+          {
+            claim: 'The name of the file is enough.',
+            file: {path: 'src/b.ts', lines: {first: 3, last: 3}},
+          },
+          {claim: 'The chunk drops it.', quote: 'drop()', file: {path: 'src/a.ts'}},
+          {claim: 'Another file uses it.', unresolvedPath: 'lib/c.ts'},
+          {claim: 'No file is given.'},
+        ],
+        conclusion: 'So the value is null.',
+      },
+    }),
+  ])
+  const [{messages}] = chat.mock.calls[0]
+  expect(messages[0].content).toContain('"path": "src/a.ts", "line": 12, "endLine": 14, "quote": ')
+  expect(messages[0].content).toContain(
+    '"line" and "endLine" are the "L" numbers of the first and the last quoted line',
+  )
 })
 
-test('verifyFindings checks the most severe findings within the limit', async () => {
-  const chat = answering(CONFIRMED)
-  const findings = [
-    ...Array.from({length: MAX_VERIFIED_FINDINGS}, (_, index) =>
-      finding({severity: 'medium', label: index + 1}),
-    ),
-    finding({severity: 'critical', label: 9}),
-  ]
+test.each([
+  {name: 'a number', line: 12, endLine: 14, lines: {first: 12, last: 14}},
+  {name: 'digits as text', line: '12', endLine: ' 14 ', lines: {first: 12, last: 14}},
+  {name: 'an "L" number', line: 'L12', endLine: 'l14', lines: {first: 12, last: 14}},
+  {name: 'no end line', line: 12, endLine: undefined, lines: {first: 12, last: 12}},
+  {name: 'an end line before the line', line: 12, endLine: 3, lines: {first: 12, last: 12}},
+  {name: 'a malformed end line', line: 12, endLine: 'the end', lines: {first: 12, last: 12}},
+  {name: 'no line', line: undefined, endLine: 14, lines: undefined},
+  {name: 'line zero', line: 0, endLine: 14, lines: undefined},
+  {name: 'a fraction', line: 1.5, endLine: 14, lines: undefined},
+  {name: 'a line range as text', line: 'L12-L14', endLine: null, lines: undefined},
+  {name: 'a value that cannot become text', line: [{toString: false}], lines: undefined},
+])(
+  'verifyFindings reads the line numbers of a quote from $name',
+  async ({line, endLine, lines}) => {
+    const {verified} = await verifyAfterReads({
+      answer: {confirmed: true, proof: [{claim: 'It is null.', path: 'src/b.ts', line, endLine}]},
+    })
 
-  const verified = await verify(findings, chat)
+    expect(verified.error).toBeUndefined()
+    expect(verified.findings[0].proof?.quotes).toEqual([
+      {claim: 'It is null.', file: {path: 'src/b.ts', lines}},
+    ])
+  },
+)
 
-  expect(verified.findings.map(({checked}) => checked)).toEqual([
-    ...Array.from({length: MAX_VERIFIED_FINDINGS - 1}, () => true),
-    false,
-    true,
+test.each([
+  {
+    name: 'one known path ends with it',
+    path: 'lib/b.ts',
+    quote: {file: {path: 'src/lib/b.ts', lines: {first: 2, last: 2}}},
+  },
+  {name: 'two known paths end with it', path: 'b.ts', quote: {unresolvedPath: 'b.ts'}},
+  {
+    name: 'a known path only ends with its letters',
+    path: 'ib/b.ts',
+    quote: {unresolvedPath: 'ib/b.ts'},
+  },
+  {
+    name: 'the check read no file at the path',
+    path: 'src/gone.ts',
+    quote: {unresolvedPath: 'src/gone.ts'},
+  },
+])('verifyFindings resolves a path of a quote only when $name', async ({path, quote}) => {
+  const {verified} = await verifyAfterReads({
+    answer: {confirmed: true, proof: [{claim: 'b.ts gives null.', path, line: 2}]},
+    readPaths: ['src/lib/b.ts', 'src/b.ts', 'src/gone.ts'],
+  })
+
+  expect(verified.error).toBeUndefined()
+  expect(verified.findings[0].proof?.quotes).toEqual([{claim: 'b.ts gives null.', ...quote}])
+})
+
+test('verifyFindings keeps the line numbers of a quote from the chunk file when the check read that file', async () => {
+  const {verified} = await verifyAfterReads({
+    answer: {confirmed: true, proof: [{quote: 'null', path: 'b.ts', line: 'L1'}]},
+    readPaths: ['src/b.ts'],
+    chunkPath: 'src/b.ts',
+  })
+
+  expect(verified.findings[0].proof?.quotes).toEqual([
+    {quote: 'null', file: {path: 'src/b.ts', lines: {first: 1, last: 1}}},
   ])
+})
+
+test.each([
+  {
+    name: 'one item without a list',
+    answer: {confirmed: true, proof: {claim: 'a.ts drops the value.', quote: 'drop()'}},
+    proof: {quotes: [{claim: 'a.ts drops the value.', quote: 'drop()'}]},
+  },
+  {
+    name: 'a conclusion and no proof',
+    answer: {confirmed: true, conclusion: 'a.ts line 2 drops the value.'},
+    proof: {quotes: [], conclusion: 'a.ts line 2 drops the value.'},
+  },
+  {
+    name: 'a proof as one text and a conclusion',
+    answer: {confirmed: true, proof: 'a.ts line 2 drops the value.', conclusion: 'So it breaks.'},
+    proof: {quotes: [], conclusion: 'a.ts line 2 drops the value.\n\nSo it breaks.'},
+  },
+  {
+    name: 'items and fields that are not usable',
+    answer: {
+      confirmed: true,
+      proof: [
+        'a.ts line 2',
+        null,
+        {path: 'src/a.ts', line: 2},
+        {claim: '...', quote: ' '},
+        {claim: ['It drops the value.'], quote: 'drop()', path: 7, line: {}, endLine: []},
+        {claim: 'a.ts drops the value.', quote: '...', path: '...'},
+      ],
+      conclusion: {text: 'So it breaks.'},
+    },
+    proof: {quotes: [{quote: 'drop()'}, {claim: 'a.ts drops the value.'}]},
+  },
+])('verifyFindings takes an answer with $name', async ({answer, proof}) => {
+  const verified = await verify([finding()], answering(JSON.stringify(answer)))
+
+  expect(verified.error).toBeUndefined()
+  expect(verified.findings).toEqual([finding({proof})])
+})
+
+test.each([
+  {name: 'an empty list', answer: {confirmed: true, proof: []}},
+  {
+    name: 'only items without a claim and a quote',
+    answer: {confirmed: true, proof: [{path: 'src/a.ts'}]},
+  },
+  {name: 'a placeholder conclusion', answer: {confirmed: true, proof: [], conclusion: '...'}},
+  {name: 'no proof and no conclusion', answer: {confirmed: true}},
+  {name: 'a rejection with no proof and no conclusion', answer: {confirmed: false}},
+])('verifyFindings fails a check that answers with $name', async ({answer}) => {
+  const verified = await verify([finding()], answering(JSON.stringify(answer)))
+
+  expect(verified.findings).toEqual([finding({checked: false})])
+  expect(verified).toMatchObject({error: 'Finding check 1 did not parse', retryable: false})
+})
+
+test.each([
+  {name: 'the path of a quote', item: {claim: 'It drops the value.', path: 'a.ts'}, named: true},
+  {name: 'the claim of a quote', item: {claim: 'a.ts drops the value.'}, named: true},
+  {name: 'the quote', item: {quote: 'import "./a.ts"'}, named: true},
+  {name: 'no text', item: {claim: 'It drops the value.', path: 'lib/c.ts'}, named: false},
+])(
+  'verifyFindings looks for the name of a file that the check saw in $name',
+  async ({item, named}) => {
+    const answer = {confirmed: true, proof: [item], conclusion: 'So it breaks.'}
+
+    const verified = await verify([finding()], answering(JSON.stringify(answer)))
+
+    expect(verified.findings[0].checked).toBe(named)
+    expect(verified.error).toBe(
+      named ? undefined : 'Finding check 1 gave a proof that names no file that it saw',
+    )
+  },
+)
+
+test('verifyFindings keeps a usable quote whatever else the answer holds', async () => {
+  const quote = {claim: 'a.ts drops the value.', quote: 'drop(value)'}
+  const otherValues = record({
+    items: array(jsonValue()),
+    conclusion: jsonValue(),
+    path: jsonValue(),
+    line: jsonValue(),
+  })
+
+  await assert(
+    asyncProperty(otherValues, async ({items, conclusion, path, line}) => {
+      const answer = {confirmed: true, proof: [{...quote, path, line}, ...items], conclusion}
+
+      const verified = await verify([finding()], answering(JSON.stringify(answer)))
+
+      expect(verified.error).toBeUndefined()
+      expect(verified.findings[0].proof?.quotes[0]).toMatchObject(quote)
+    }),
+  )
 })

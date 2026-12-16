@@ -1,4 +1,13 @@
-import {type Finding, type ReviewOutcome, SEVERITIES, type Severity} from './findings'
+import {
+  type Finding,
+  type FindingProof,
+  hasLetterOrDigit,
+  type ProofQuote,
+  type ReviewOutcome,
+  SEVERITIES,
+  type Severity,
+} from './findings'
+import type {GitHubRepository} from './github-api'
 import type {ChunkReviewCost, PullRequestReview} from './review-pull-request'
 import {sha256Hex} from './sha256'
 
@@ -79,15 +88,138 @@ export function readFindingHead(commentBody: string): FindingHead | undefined {
   return match === null || severity === undefined ? undefined : {severity, reviewerId: match[2]}
 }
 
-// The body goes last, so that a code block that it leaves open cannot take in
-// the suggestion.
-export function formatFindingComment(finding: Finding, fingerprint: string): string {
+export interface FormatFindingCommentParams {
+  finding: Finding
+  fingerprint: string
+  repository: GitHubRepository
+  headSha: string
+}
+
+// The suggestion goes before the body, so that a code block that the body
+// leaves open cannot take it in.
+export function formatFindingComment({
+  finding,
+  fingerprint,
+  repository,
+  headSha,
+}: FormatFindingCommentParams): string {
+  const body = neutralizeMarkdown(finding.body)
   return [
     `<!-- revision-city:${fingerprint} -->`,
     `**${finding.severity}** (${finding.reviewerId}): ${neutralizeMarkdown(oneLine(finding.title))}`,
     ...(finding.suggestion === undefined ? [] : [suggestionBlock(finding.suggestion)]),
-    neutralizeMarkdown(finding.body),
+    body,
+    ...(finding.proof === undefined
+      ? []
+      : [...hiddenFenceClosers(body), proofSection({proof: finding.proof, repository, headSha})]),
   ].join('\n\n')
+}
+
+const FENCES = [
+  {character: '`', runs: /`+/g},
+  {character: '~', runs: /~+/g},
+] as const
+
+const MIN_FENCE_LENGTH = 3
+
+// GitHub hides an HTML comment. In an open code block, the first line of the
+// comment is code, and the fence of the same kind closes the block.
+function hiddenFenceClosers(text: string): string[] {
+  return FENCES.flatMap(({character, runs}) => {
+    const longest = longestRun(text, runs)
+    return longest < MIN_FENCE_LENGTH ? [] : [`<!--\n${character.repeat(longest + 1)}\n<!-- -->`]
+  })
+}
+
+interface ProofSectionParams {
+  proof: FindingProof
+  repository: GitHubRepository
+  headSha: string
+}
+
+function proofSection({proof, repository, headSha}: ProofSectionParams): string {
+  const headFilesUrl = [
+    'https://github.com',
+    ...[repository.owner, repository.name, 'blob', headSha].map(encodePathSegment),
+  ].join('/')
+  const items = proof.quotes.map((quote) => proofItem({quote, headFilesUrl}))
+  const conclusion =
+    proof.conclusion === undefined ? undefined : neutralizeMarkdown(proof.conclusion.trim())
+  return [
+    '<details>\n<summary>Proof</summary>',
+    ...(items.length === 0 ? [] : [items.join('\n')]),
+    ...(conclusion === undefined ? [] : [conclusion, ...hiddenFenceClosers(conclusion)]),
+    '</details>',
+  ].join('\n\n')
+}
+
+const QUOTE_WITHOUT_CLAIM = 'Quoted lines'
+
+interface ProofItemParams {
+  quote: ProofQuote
+  headFilesUrl: string
+}
+
+function proofItem({
+  quote: {claim, quote, file, unresolvedPath},
+  headFilesUrl,
+}: ProofItemParams): string {
+  const shownFile =
+    file !== undefined
+      ? fileLink({file, headFilesUrl})
+      : unresolvedPath !== undefined
+        ? neutralizeMarkdown(codeSpan(oneLine(unresolvedPath)))
+        : undefined
+  const shownClaim =
+    claim !== undefined && hasLetterOrDigit(claim)
+      ? neutralizeMarkdown(oneLine(claim).trim())
+      : QUOTE_WITHOUT_CLAIM
+  return [
+    `- **${shownClaim}**`,
+    ...(shownFile === undefined ? [] : [`  - File: ${shownFile}`]),
+    ...(quote === undefined ? [] : ['  - Quote:', quoteBlock(quote)]),
+  ].join('\n')
+}
+
+// GitHub goes to a line of a rendered file, such as Markdown, only in the plain view.
+const PLAIN_VIEW = '?plain=1'
+
+interface FileLinkParams {
+  file: NonNullable<ProofQuote['file']>
+  headFilesUrl: string
+}
+
+function fileLink({file: {path, lines}, headFilesUrl}: FileLinkParams): string {
+  const shownPath = neutralizeMarkdown(codeSpan(oneLine(path)))
+  const address = `${headFilesUrl}/${path.split('/').map(encodePathSegment).join('/')}`
+  if (lines === undefined) {
+    return `[${shownPath}](${address})`
+  }
+  const range = lines.first === lines.last ? `L${lines.first}` : `L${lines.first}-L${lines.last}`
+  return `[${shownPath} ${range}](${address}${PLAIN_VIEW}#${range})`
+}
+
+const LONE_SURROGATE = /\p{Surrogate}/gu
+const REPLACEMENT_CHARACTER = String.fromCodePoint(0xfffd)
+
+// `encodeURIComponent` keeps "(" and ")", which can end a Markdown link, and
+// throws on half of a surrogate pair.
+function encodePathSegment(segment: string): string {
+  return encodeURIComponent(segment.replaceAll(LONE_SURROGATE, REPLACEMENT_CHARACTER))
+    .replaceAll('(', '%28')
+    .replaceAll(')', '%29')
+}
+
+const QUOTE_INDENT = '    '
+
+// Markdown also ends a line at a carriage return.
+const LINE_BREAK = /\r\n?|\n/
+
+// The longer fence and the indent of the list item keep the quote in its code block.
+function quoteBlock(quote: string): string {
+  const lines = neutralizeMarkdown(quote.trimEnd()).split(LINE_BREAK)
+  const fence = '`'.repeat(Math.max(2, longestBacktickRun(quote)) + 1)
+  return [fence, ...lines, fence].map((line) => `${QUOTE_INDENT}${line}`).join('\n')
 }
 
 // The fence is longer than each run of backticks in the suggestion, so that the
@@ -108,7 +240,11 @@ function codeSpan(text: string): string {
 }
 
 function longestBacktickRun(text: string): number {
-  return Math.max(0, ...Array.from(text.matchAll(/`+/g), ([run]) => run.length))
+  return longestRun(text, /`+/g)
+}
+
+function longestRun(text: string, runs: RegExp): number {
+  return Math.max(0, ...Array.from(text.matchAll(runs), ([run]) => run.length))
 }
 
 // One line: severity, place, reviewer, and title. The model text in it is not

@@ -1,5 +1,7 @@
+import {GFM, parser} from '@lezer/markdown'
+import {array, assert, constantFrom, property} from 'fast-check'
 import {expect, test} from 'vitest'
-import type {Finding} from './findings'
+import type {Finding, FindingProof} from './findings'
 import {
   fingerprintFinding,
   formatCheckRunOutput,
@@ -23,6 +25,18 @@ const finding: Finding = {
   startLine: 4,
   endLine: 4,
 }
+
+const FINGERPRINT = '0123456789abcdef'
+const HEAD_SHA = 'abc123'
+const HEAD_FILES_URL = `https://github.com/acme/repo/blob/${HEAD_SHA}`
+
+const formatComment = (changes: Partial<Finding> = {}) =>
+  formatFindingComment({
+    finding: {...finding, ...changes},
+    fingerprint: FINGERPRINT,
+    repository: {owner: 'acme', name: 'repo'},
+    headSha: HEAD_SHA,
+  })
 
 test.each([
   {text: 'ask @someone', expected: `ask @${ZERO_WIDTH_SPACE}someone`},
@@ -81,10 +95,7 @@ test.each([
 )
 
 test('formatFindingComment starts with the fingerprint and puts the text after it', () => {
-  const comment = formatFindingComment(
-    {...finding, title: 'Leak\r\nfor\r@someone', body: 'Ask @someone.'},
-    '0123456789abcdef',
-  )
+  const comment = formatComment({title: 'Leak\r\nfor\r@someone', body: 'Ask @someone.'})
 
   expect(comment).toBe(
     [
@@ -97,25 +108,19 @@ test('formatFindingComment starts with the fingerprint and puts the text after i
 })
 
 test('formatFindingComment fences a suggestion so that its backticks cannot close the fence', () => {
-  const comment = formatFindingComment(
-    {...finding, suggestion: 'const fence = "````"\n'},
-    '0123456789abcdef',
-  )
+  const comment = formatComment({suggestion: 'const fence = "````"\n'})
 
   expect(comment).toContain('\n\n`````suggestion\nconst fence = "````"\n`````\n\n')
 })
 
 test('formatFindingComment keeps an empty suggestion, which deletes the lines', () => {
-  const comment = formatFindingComment({...finding, suggestion: ''}, '0123456789abcdef')
+  const comment = formatComment({suggestion: ''})
 
   expect(comment).toContain('\n\n```suggestion\n```\n\n')
 })
 
-test('formatFindingComment puts the body last, so that a fence it leaves open cannot take in the suggestion', () => {
-  const comment = formatFindingComment(
-    {...finding, body: '```ts\nopen', suggestion: 'fixed()'},
-    '0123456789abcdef',
-  )
+test('formatFindingComment puts the body after the suggestion, so that a fence it leaves open cannot take in the suggestion', () => {
+  const comment = formatComment({body: '```ts\nopen', suggestion: 'fixed()'})
 
   expect(comment).toBe(
     [
@@ -124,6 +129,326 @@ test('formatFindingComment puts the body last, so that a fence it leaves open ca
       '```suggestion\nfixed()\n```',
       '```ts\nopen',
     ].join('\n\n'),
+  )
+})
+
+const HEAD = ['<!-- revision-city:0123456789abcdef -->', '**high** (security): Token leaks']
+const PROOF_OPEN = '<details>\n<summary>Proof</summary>'
+const PROOF_CLOSE = '</details>'
+
+const proof: FindingProof = {
+  quotes: [
+    {
+      claim: 'The comment says that a new attempt pays again.',
+      quote: 'A new attempt pays again\nfor a result that nobody posts.',
+      file: {path: 'src/a.ts', lines: {first: 61, last: 62}},
+    },
+    {claim: 'The step returns at once.', quote: 'return early()', unresolvedPath: 'lib/b.ts'},
+  ],
+  conclusion: 'So the comment contradicts the code.',
+}
+
+test('formatFindingComment folds the proof into a section after the body', () => {
+  const comment = formatComment({suggestion: 'fixed()', proof})
+
+  expect(comment).toBe(
+    [
+      ...HEAD,
+      '```suggestion\nfixed()\n```',
+      'The token reaches the log.',
+      PROOF_OPEN,
+      [
+        '- **The comment says that a new attempt pays again.**',
+        `  - File: [\`src/a.ts\` L61-L62](${HEAD_FILES_URL}/src/a.ts?plain=1#L61-L62)`,
+        '  - Quote:',
+        '    ```',
+        '    A new attempt pays again',
+        '    for a result that nobody posts.',
+        '    ```',
+        '- **The step returns at once.**',
+        '  - File: `lib/b.ts`',
+        '  - Quote:',
+        '    ```',
+        '    return early()',
+        '    ```',
+      ].join('\n'),
+      'So the comment contradicts the code.',
+      PROOF_CLOSE,
+    ].join('\n\n'),
+  )
+  expect(readFingerprint(comment)).toBe(FINGERPRINT)
+  expect(readFindingHead(comment)).toEqual({severity: 'high', reviewerId: 'security'})
+})
+
+test('formatFindingComment shows a proof without quotes as its text only', () => {
+  const comment = formatComment({
+    proof: {quotes: [], conclusion: ' a.ts line 2 drops the value.\n'},
+  })
+
+  expect(comment).toBe(
+    [
+      ...HEAD,
+      'The token reaches the log.',
+      PROOF_OPEN,
+      'a.ts line 2 drops the value.',
+      PROOF_CLOSE,
+    ].join('\n\n'),
+  )
+})
+
+test.each([
+  {
+    name: 'one line',
+    lines: {first: 61, last: 61},
+    link: `L61](${HEAD_FILES_URL}/src/a.ts?plain=1#L61)`,
+  },
+  {
+    name: 'a line range',
+    lines: {first: 61, last: 62},
+    link: `L61-L62](${HEAD_FILES_URL}/src/a.ts?plain=1#L61-L62)`,
+  },
+  {name: 'no line numbers', lines: undefined, link: `](${HEAD_FILES_URL}/src/a.ts)`},
+])('formatFindingComment links a quoted file with $name', ({lines, link}) => {
+  const comment = formatComment({
+    proof: {quotes: [{claim: 'It drops the value.', file: {path: 'src/a.ts', lines}}]},
+  })
+
+  expect(comment).toContain(
+    `\n\n- **It drops the value.**\n  - File: [\`src/a.ts\`${lines === undefined ? '' : ' '}${link}\n\n${PROOF_CLOSE}`,
+  )
+})
+
+test('formatFindingComment gives a quote without a usable claim a fixed label', () => {
+  const comment = formatComment({
+    proof: {quotes: [{quote: 'drop(value)'}, {claim: '...', unresolvedPath: 'b.ts'}]},
+  })
+
+  expect(comment).toContain(
+    [
+      PROOF_OPEN,
+      '- **Quoted lines**\n  - Quote:\n    ```\n    drop(value)\n    ```\n- **Quoted lines**\n  - File: `b.ts`',
+      PROOF_CLOSE,
+    ].join('\n\n'),
+  )
+})
+
+test('formatFindingComment neutralizes each model text of the proof, but not its own markup', () => {
+  const comment = formatComment({
+    proof: {
+      quotes: [
+        {
+          claim: ' Ask @someone\r\nnow </details> ',
+          quote: '<img src=x> for @someone',
+          unresolvedPath: 'lib/@scope\n/b.ts',
+        },
+        {claim: 'See [x](https://example.com/a).', file: {path: 'src/@scope/a.ts'}},
+      ],
+      conclusion: 'See #12 and </details>.',
+    },
+  })
+
+  expect(comment).toBe(
+    [
+      ...HEAD,
+      'The token reaches the log.',
+      PROOF_OPEN,
+      [
+        `- **Ask @${ZERO_WIDTH_SPACE}someone now <${ZERO_WIDTH_SPACE}/details>**`,
+        `  - File: \`lib/@${ZERO_WIDTH_SPACE}scope /b.ts\``,
+        '  - Quote:',
+        '    ```',
+        `    <${ZERO_WIDTH_SPACE}img src=x> for @${ZERO_WIDTH_SPACE}someone`,
+        '    ```',
+        `- **See [x]${ZERO_WIDTH_SPACE}(https://example.com/a).**`,
+        `  - File: [\`src/@${ZERO_WIDTH_SPACE}scope/a.ts\`](${HEAD_FILES_URL}/src/%40scope/a.ts)`,
+      ].join('\n'),
+      `See #${ZERO_WIDTH_SPACE}12 and <${ZERO_WIDTH_SPACE}/details>.`,
+      PROOF_CLOSE,
+    ].join('\n\n'),
+  )
+})
+
+test('formatFindingComment fences and indents a quote so that it cannot close its code block', () => {
+  const comment = formatComment({
+    proof: {quotes: [{claim: 'It has fences.', quote: 'first\r```\rsecond\r\n\n````ts\nlast\n'}]},
+  })
+
+  expect(comment).toContain(
+    [
+      '  - Quote:',
+      '    `````',
+      '    first',
+      '    ```',
+      '    second',
+      '    ',
+      '    ````ts',
+      '    last',
+      '    `````',
+      '',
+      PROOF_CLOSE,
+    ].join('\n'),
+  )
+})
+
+const HALF_SURROGATE_PAIR = String.fromCodePoint(0xd800)
+
+test.each([
+  {
+    name: 'Markdown and address characters',
+    path: 'src/a (b)#c?d%e`f]g\nh [i]/j.ts',
+    shown: '``src/a (b)#c?d%e`f]g h [i]/j.ts``',
+    address: 'src/a%20%28b%29%23c%3Fd%25e%60f%5Dg%0Ah%20%5Bi%5D/j.ts',
+  },
+  {
+    name: 'half of a surrogate pair',
+    path: `a${HALF_SURROGATE_PAIR}.ts`,
+    shown: `\`a${HALF_SURROGATE_PAIR}.ts\``,
+    address: 'a%EF%BF%BD.ts',
+  },
+])(
+  'formatFindingComment encodes a path with $name, so that it cannot change the link',
+  ({path, shown, address}) => {
+    const comment = formatComment({
+      proof: {quotes: [{claim: 'It drops the value.', file: {path, lines: {first: 2, last: 2}}}]},
+    })
+
+    expect(comment).toContain(
+      `\n  - File: [${shown} L2](${HEAD_FILES_URL}/${address}?plain=1#L2)\n\n${PROOF_CLOSE}`,
+    )
+  },
+)
+
+const BACKTICK_CLOSER = '<!--\n`````\n<!-- -->'
+const TILDE_CLOSER = '<!--\n~~~~\n<!-- -->'
+
+test.each([
+  {name: 'has no fence', body: 'Plain ``code`` and ~~old~~ text.', closers: []},
+  {name: 'closes its code block', body: '````ts\ncode\n````', closers: [BACKTICK_CLOSER]},
+  {name: 'leaves a code block open', body: '````ts\nopen', closers: [BACKTICK_CLOSER]},
+  {name: 'leaves a code block with tildes open', body: '~~~\nopen', closers: [TILDE_CLOSER]},
+  {
+    name: 'has fences of both kinds',
+    body: '~~~\n````\nopen',
+    closers: [BACKTICK_CLOSER, TILDE_CLOSER],
+  },
+])(
+  'formatFindingComment puts a hidden closing fence before the proof when the body $name',
+  ({body, closers}) => {
+    const comment = formatComment({body, proof: {quotes: [], conclusion: 'It drops the value.'}})
+
+    expect(comment).toBe(
+      [...HEAD, body, ...closers, PROOF_OPEN, 'It drops the value.', PROOF_CLOSE].join('\n\n'),
+    )
+  },
+)
+
+test('formatFindingComment puts a hidden closing fence after a conclusion that leaves a code block open', () => {
+  const comment = formatComment({proof: {quotes: [], conclusion: '````ts\nopen'}})
+
+  expect(comment).toBe(
+    [
+      ...HEAD,
+      'The token reaches the log.',
+      PROOF_OPEN,
+      '````ts\nopen',
+      BACKTICK_CLOSER,
+      PROOF_CLOSE,
+    ].join('\n\n'),
+  )
+})
+
+const gfmParser = parser.configure(GFM)
+
+function blocksAround(markdown: string, text: string): string[] {
+  const blocks: string[] = []
+  let node = gfmParser.parse(markdown).resolveInner(markdown.lastIndexOf(text), 1)
+  while (node.parent !== null) {
+    blocks.push(node.name)
+    node = node.parent
+  }
+  return blocks
+}
+
+const HOSTILE_PARTS = [
+  '```',
+  '````',
+  '~~~',
+  '~~~~',
+  '`',
+  '- ',
+  '1. ',
+  '> ',
+  '  ',
+  '    ',
+  '\t',
+  '\n',
+  '\n\n',
+  '\r',
+  'text',
+  '<!--',
+  '-->',
+  '</details>',
+  '|a|b|',
+  '|-|-|',
+  '[x]: /url',
+  '\\',
+  '***',
+]
+
+const hostileMarkdown = array(constantFrom(...HOSTILE_PARTS), {maxLength: 20}).map((parts) =>
+  parts.join(''),
+)
+
+test('formatFindingComment keeps the proof section out of each code block that the body opens', () => {
+  assert(
+    property(hostileMarkdown, (body) => {
+      const comment = formatComment({body, proof})
+
+      expect(blocksAround(comment, PROOF_OPEN)).toEqual(['HTMLBlock'])
+    }),
+  )
+})
+
+test('formatFindingComment keeps the end of the proof section out of each code block that the conclusion opens', () => {
+  assert(
+    property(hostileMarkdown, (conclusion) => {
+      const comment = formatComment({proof: {quotes: proof.quotes, conclusion}})
+
+      expect(blocksAround(comment, PROOF_CLOSE)).toEqual(['HTMLBlock'])
+    }),
+  )
+})
+
+test('formatFindingComment keeps each text of a quote in its place in the list', () => {
+  assert(
+    property(hostileMarkdown, hostileMarkdown, hostileMarkdown, (quote, claim, unresolvedPath) => {
+      const comment = formatComment({
+        proof: {
+          quotes: [
+            {claim, quote, unresolvedPath},
+            {claim: 'The next claim.', quote: 'next()'},
+          ],
+          conclusion: 'The conclusion.',
+        },
+      })
+
+      expect(blocksAround(comment, 'The next claim.')).toEqual([
+        'StrongEmphasis',
+        'Paragraph',
+        'ListItem',
+        'BulletList',
+      ])
+      expect(blocksAround(comment, 'next()')).toEqual([
+        'CodeText',
+        'FencedCode',
+        'ListItem',
+        'BulletList',
+        'ListItem',
+        'BulletList',
+      ])
+      expect(blocksAround(comment, 'The conclusion.')).toEqual(['Paragraph'])
+      expect(blocksAround(comment, PROOF_CLOSE)).toEqual(['HTMLBlock'])
+    }),
   )
 })
 
@@ -142,10 +467,10 @@ test('fingerprintFinding changes with the end line and the text, but not with th
 })
 
 test('readFindingHead reads the severity and the reviewer that the app wrote, not ones in the title', () => {
-  const comment = formatFindingComment(
-    {...finding, title: '**low** (comments): Leak', body: '**low** (comments): Leak'},
-    '0123456789abcdef',
-  )
+  const comment = formatComment({
+    title: '**low** (comments): Leak',
+    body: '**low** (comments): Leak',
+  })
 
   expect(readFindingHead(comment)).toEqual({severity: 'high', reviewerId: 'security'})
 })

@@ -104,7 +104,7 @@ const FINAL_TEXT_CHARS = 200
 type AnswerSource = 'submit' | 'text' | 'none'
 
 // How the turn of an ask ended, for the `agent call` event.
-type EndedBy = RunnerEnd | 'time-limit' | 'step-limit' | 'model' | 'harness' | 'error'
+type EndedBy = RunnerEnd | 'end-ignored' | 'time-limit' | 'model' | 'harness' | 'error'
 
 type RunnerEnd = 'answer' | NoAnswerEnd
 
@@ -162,7 +162,7 @@ export function createReviewAgentAsk({
         outcome: 'error' in result ? 'unanswered' : 'success',
         reason: 'error' in result ? String(result.error) : answer.reason,
         answerSource,
-        endedBy: describeEnd({answer, runnerEnd: runner.ended(), callCount: runner.callCount()}),
+        endedBy: describeEnd({answer, runnerEnd: runner.ended()}),
         finalText,
         ...runFields(),
         toolCalls: answer.toolCalls,
@@ -402,18 +402,16 @@ function describeMissingAnswer({
 interface DescribeEndParams {
   answer: ReviewAgentAnswer
   runnerEnd?: RunnerEnd
-  callCount: number
 }
 
-// Each step before OpenCode's limit makes a tool call, so fewer calls mean the model ended it.
-function describeEnd({answer, runnerEnd, callCount}: DescribeEndParams): EndedBy {
+function describeEnd({answer, runnerEnd}: DescribeEndParams): EndedBy {
   if (answer.status === 'unanswered') {
     return 'harness'
   }
-  if (runnerEnd !== undefined && answer.reason === ENDED_BY_CALLER) {
-    return runnerEnd
+  if (runnerEnd === undefined) {
+    return 'model'
   }
-  return callCount >= MAX_STEPS - 1 ? 'step-limit' : 'model'
+  return answer.reason === ENDED_BY_CALLER ? runnerEnd : 'end-ignored'
 }
 
 // The cost table counts cached input as prompt tokens and reasoning as

@@ -306,7 +306,7 @@ test.each([
   },
 )
 
-test('createReviewAgentAsk says that an ask reached the step limit when the harness did not end the turn', async () => {
+test('createReviewAgentAsk says that the harness ignored the end of the turn when it went on after endTurn', async () => {
   const log = vi.fn<LogWideEvent>()
   const agent = {
     ask: vi.fn<ReviewAgent['ask']>(async ({runTool}) => {
@@ -326,7 +326,7 @@ test('createReviewAgentAsk says that an ask reached the step limit when the harn
 
   assert('error' in result)
   expect(log).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({outcome: 'unanswered', endedBy: 'step-limit'}),
+    expect.objectContaining({outcome: 'unanswered', endedBy: 'end-ignored'}),
   )
 })
 

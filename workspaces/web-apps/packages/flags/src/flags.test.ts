@@ -196,6 +196,18 @@ test('readFlagOverrides lets the first store that sets a flag win', async () => 
   )
 })
 
+test('readFlagOverrides gives no overrides for a store that fails to read', async () => {
+  const failing: FlagOverrideStore = {
+    read: () => Promise.reject(new DOMException('blocked', 'SecurityError')),
+    write: () => Promise.resolve(),
+  }
+  const stores = [failing, memoryStore(encode({nowhere: true}))]
+
+  expect(await readFlagOverrides({definitions: DEFINITIONS, stores})).toEqual(
+    new Map([['nowhere', true]]),
+  )
+})
+
 test('saveFlagOverride keeps a value that differs from the default, beside the others', async () => {
   const store = memoryStore(encode({nowhere: true}))
 

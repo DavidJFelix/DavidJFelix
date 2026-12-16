@@ -91,3 +91,20 @@ test('createFlagFetch adds the header to a bare URL', async () => {
 
   expect(sentOverrides(send)).toEqual(new Map([['first', false]]))
 })
+
+test('createFlagFetch still sends the request when a store fails to read', async () => {
+  const send = recordingFetch()
+  const failing: FlagOverrideStore = {
+    read: () => Promise.reject(new ReferenceError('cookieStore is not defined')),
+    write: () => Promise.resolve(),
+  }
+  const flagFetch = createFlagFetch({
+    definitions: DEFINITIONS,
+    stores: [failing, storeOf(encodeFlagOverrides<Name>({second: true}))],
+    fetch: send,
+  })
+
+  await flagFetch('https://example.com/api')
+
+  expect(sentOverrides(send)).toEqual(new Map([['second', true]]))
+})

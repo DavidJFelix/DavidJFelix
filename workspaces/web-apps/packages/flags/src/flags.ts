@@ -182,15 +182,24 @@ interface ReadFlagOverridesParams<Name extends string> {
   stores: readonly FlagOverrideStore[]
 }
 
+async function readOrNothing(store: FlagOverrideStore): Promise<string | undefined> {
+  try {
+    return await store.read()
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * Reads the overrides of this visitor from the stores. When two stores set the same flag, the first
- * store wins. Give the result to `evaluateFlags` in a page that renders in the browser only.
+ * store wins. A store that fails to read gives no overrides. Give the result to `evaluateFlags` in a
+ * page that renders in the browser only.
  */
 export async function readFlagOverrides<Name extends string>({
   definitions,
   stores,
 }: ReadFlagOverridesParams<Name>): Promise<ReadonlyMap<Name, boolean>> {
-  const values = await Promise.all(stores.map((store) => store.read()))
+  const values = await Promise.all(stores.map(readOrNothing))
   return mergeFlagOverrides(values.map((value) => decodeFlagOverrides({value, definitions})))
 }
 

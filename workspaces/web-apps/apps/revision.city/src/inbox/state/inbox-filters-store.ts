@@ -13,6 +13,7 @@ const inboxFiltersEventSchemas = {
   repositoryToggled: z.object({repositoryFullName: z.string()}),
   authorToggled: z.object({authorLogin: z.string()}),
   assigneeToggled: z.object({assigneeLogin: z.string()}),
+  requestedReviewerToggled: z.object({requestedReviewer: z.string()}),
   reasonToggled: z.object({reason: inboxReasonSchema}),
   draftsHiddenChanged: z.object({areDraftsHidden: z.boolean()}),
   cleared: z.object({}),
@@ -40,6 +41,10 @@ export const inboxFiltersLogic = createStoreLogic({
     assigneeToggled: (context, {assigneeLogin}) => ({
       ...context,
       assigneeLogins: toggled(context.assigneeLogins, assigneeLogin),
+    }),
+    requestedReviewerToggled: (context, {requestedReviewer}) => ({
+      ...context,
+      requestedReviewers: toggled(context.requestedReviewers, requestedReviewer),
     }),
     reasonToggled: (context, {reason}) => ({...context, reasons: toggled(context.reasons, reason)}),
     draftsHiddenChanged: (context, {areDraftsHidden}) => ({...context, areDraftsHidden}),

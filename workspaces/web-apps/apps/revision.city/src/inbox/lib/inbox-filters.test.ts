@@ -16,6 +16,8 @@ function inboxItem(fields: Partial<InboxItem> & Pick<InboxItem, 'number'>): Inbo
     title: `Pull request ${fields.number}`,
     draft: false,
     assigneeLogins: [],
+    requestedReviewerLogins: [],
+    requestedTeamCombinedSlugs: [],
     reasons: ['watched'],
     ...fields,
   }
@@ -31,6 +33,8 @@ const ITEMS = [
     title: 'Fix the login redirect',
     authorLogin: 'Alice',
     assigneeLogins: ['bob'],
+    requestedReviewerLogins: ['dave'],
+    requestedTeamCombinedSlugs: ['acme/core'],
     reasons: ['review-requested'],
   }),
   inboxItem({
@@ -39,6 +43,7 @@ const ITEMS = [
     title: 'Add a dark mode',
     authorLogin: 'bob',
     draft: true,
+    requestedReviewerLogins: ['carol'],
     reasons: ['assigned', 'owned'],
   }),
   inboxItem({
@@ -48,6 +53,8 @@ const ITEMS = [
     title: 'Bump zod',
     authorLogin: 'renovate[bot]',
     assigneeLogins: ['Alice', 'carol'],
+    requestedReviewerLogins: ['Dave'],
+    requestedTeamCombinedSlugs: ['labs/platform'],
     reasons: ['member'],
   }),
   inboxItem({number: 30, title: 'Move the sessions table', draft: true}),
@@ -94,6 +101,23 @@ test.each<FilterRow>([
   {name: 'one assignee', fields: {assigneeLogins: ['carol']}, expected: [12]},
   {name: 'two assignees', fields: {assigneeLogins: ['bob', 'carol']}, expected: [1, 12]},
   {name: 'an assignee in another letter case', fields: {assigneeLogins: ['ALICE']}, expected: [12]},
+  {name: 'one requested reviewer', fields: {requestedReviewers: ['carol']}, expected: [2]},
+  {
+    name: 'a requested reviewer in another letter case',
+    fields: {requestedReviewers: ['DAVE']},
+    expected: [1, 12],
+  },
+  {name: 'a requested team', fields: {requestedReviewers: ['labs/platform']}, expected: [12]},
+  {
+    name: 'a requested team in another letter case',
+    fields: {requestedReviewers: ['ACME/Core']},
+    expected: [1],
+  },
+  {
+    name: 'a requested reviewer and a requested team',
+    fields: {requestedReviewers: ['carol', 'labs/platform']},
+    expected: [2, 12],
+  },
   {name: 'one reason', fields: {reasons: ['owned']}, expected: [2]},
   {name: 'two reasons', fields: {reasons: ['review-requested', 'watched']}, expected: [1, 30]},
   {name: 'drafts hidden', fields: {areDraftsHidden: true}, expected: [1, 12]},
@@ -110,12 +134,18 @@ test.each<FilterRow>([
   },
   {name: 'a query and a reason', fields: {query: 'acme', reasons: ['assigned']}, expected: [2]},
   {
+    name: 'a requested reviewer and a repository',
+    fields: {requestedReviewers: ['dave'], repositoryFullNames: ['labs/api']},
+    expected: [12],
+  },
+  {
     name: 'every filter',
     fields: {
       query: 'bump',
       repositoryFullNames: ['labs/api'],
       authorLogins: ['renovate[bot]'],
       assigneeLogins: ['carol'],
+      requestedReviewers: ['labs/platform'],
       reasons: ['member'],
       areDraftsHidden: true,
     },
@@ -125,14 +155,25 @@ test.each<FilterRow>([
   expect(filteredNumbers(fields)).toEqual(expected)
 })
 
+test.each(['dave', 'labs/platform'])(
+  'a query of the requested reviewer %s finds nothing',
+  (query) => {
+    expect(filteredNumbers({query})).toEqual([])
+  },
+)
+
 test.each([
   {name: 'an author', fields: {authorLogins: ['alice']}},
   {name: 'an assignee', fields: {assigneeLogins: ['alice']}},
-])('a filter by $name drops an item with no author and no assignees', ({fields}) => {
-  const item = inboxItem({number: 30})
+  {name: 'a requested reviewer', fields: {requestedReviewers: ['alice']}},
+])(
+  'a filter by $name drops an item with no author, assignees or requested reviewers',
+  ({fields}) => {
+    const item = inboxItem({number: 30})
 
-  expect(filterInboxItems({items: [item], filters: filters(fields)})).toEqual([])
-})
+    expect(filterInboxItems({items: [item], filters: filters(fields)})).toEqual([])
+  },
+)
 
 test('the options count the pull requests for each value and sort by that number, then by name', () => {
   const items = [
@@ -169,6 +210,7 @@ test('the options count the pull requests for each value and sort by that number
       {value: 'Carol', count: 2},
       {value: 'dave', count: 1},
     ],
+    requestedReviewers: [],
     reasons: [
       {value: 'review-requested', count: 1},
       {value: 'owned', count: 2},
@@ -177,11 +219,36 @@ test('the options count the pull requests for each value and sort by that number
   })
 })
 
+test('the requested reviewer options hold people and teams, each counted one time for each pull request', () => {
+  const items = [
+    inboxItem({
+      number: 1,
+      requestedReviewerLogins: ['dave'],
+      requestedTeamCombinedSlugs: ['acme/core'],
+    }),
+    inboxItem({number: 2, requestedReviewerLogins: ['Dave', 'dave']}),
+    inboxItem({number: 3, requestedTeamCombinedSlugs: ['Labs/Platform']}),
+    inboxItem({
+      number: 4,
+      requestedReviewerLogins: ['dave'],
+      requestedTeamCombinedSlugs: ['labs/platform'],
+    }),
+    inboxItem({number: 5}),
+  ]
+
+  expect(listInboxFilterOptions(items).requestedReviewers).toEqual([
+    {value: 'dave', count: 3},
+    {value: 'Labs/Platform', count: 2},
+    {value: 'acme/core', count: 1},
+  ])
+})
+
 test('an empty inbox has no options', () => {
   expect(listInboxFilterOptions([])).toEqual({
     repositoryFullNames: [],
     authorLogins: [],
     assigneeLogins: [],
+    requestedReviewers: [],
     reasons: [],
   })
 })
@@ -199,6 +266,7 @@ test.each<CountRow>([
   {name: 'repositories', fields: {repositoryFullNames: ['acme/app', 'acme/web']}, expected: 1},
   {name: 'an author', fields: {authorLogins: ['alice']}, expected: 1},
   {name: 'an assignee', fields: {assigneeLogins: ['bob']}, expected: 1},
+  {name: 'requested reviewers', fields: {requestedReviewers: ['dave', 'acme/core']}, expected: 1},
   {name: 'a reason', fields: {reasons: ['owned']}, expected: 1},
   {name: 'hidden drafts', fields: {areDraftsHidden: true}, expected: 1},
   {
@@ -208,10 +276,11 @@ test.each<CountRow>([
       repositoryFullNames: ['acme/app'],
       authorLogins: ['alice'],
       assigneeLogins: ['bob'],
+      requestedReviewers: ['acme/core'],
       reasons: ['owned'],
       areDraftsHidden: true,
     },
-    expected: 6,
+    expected: 7,
   },
 ])('$name counts as $expected active filters', ({fields, expected}) => {
   expect(countActiveInboxFilters(filters(fields))).toBe(expected)

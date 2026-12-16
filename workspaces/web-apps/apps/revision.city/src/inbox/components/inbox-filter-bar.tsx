@@ -124,6 +124,12 @@ export function InboxFilterBar({filters, options, store, searchInputRef}: InboxF
     },
     [store],
   )
+  const toggleRequestedReviewer = useCallback(
+    (requestedReviewer: string) => {
+      store.trigger.requestedReviewerToggled({requestedReviewer})
+    },
+    [store],
+  )
   const toggleReason = useCallback(
     (reason: InboxReason) => {
       store.trigger.reasonToggled({reason})
@@ -170,6 +176,12 @@ export function InboxFilterBar({filters, options, store, searchInputRef}: InboxF
           options={options.assigneeLogins}
           picked={filters.assigneeLogins}
           onToggle={toggleAssignee}
+        />
+        <PickList
+          label="Reviewer"
+          options={options.requestedReviewers}
+          picked={filters.requestedReviewers}
+          onToggle={toggleRequestedReviewer}
         />
         <PickList
           label="Reason"

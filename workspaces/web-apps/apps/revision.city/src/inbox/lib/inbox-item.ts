@@ -35,6 +35,8 @@ export interface InboxItem {
   updatedAt?: Date
   draft: boolean
   assigneeLogins: string[]
+  requestedReviewerLogins: string[]
+  requestedTeamCombinedSlugs: string[]
   // At least one reason, in the order of INBOX_REASONS.
   reasons: InboxReason[]
   latestReview?: InboxReview

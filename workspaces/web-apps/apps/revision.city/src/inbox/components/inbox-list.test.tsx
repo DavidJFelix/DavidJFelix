@@ -24,6 +24,8 @@ function item(fields: Partial<InboxItem> = {}): InboxItem {
     title: 'Add the inbox page',
     draft: false,
     assigneeLogins: [],
+    requestedReviewerLogins: [],
+    requestedTeamCombinedSlugs: [],
     reasons: ['assigned'],
     ...fields,
   }

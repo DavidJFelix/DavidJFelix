@@ -34,6 +34,8 @@ function itemJson(fields: Record<string, unknown> = {}): Record<string, unknown>
     title: 'Change 1',
     draft: false,
     assigneeLogins: [],
+    requestedReviewerLogins: [],
+    requestedTeamCombinedSlugs: [],
     reasons: ['assigned'],
     ...fields,
   }
@@ -107,6 +109,8 @@ test('an item keeps the fields of the endpoint, and its time becomes a date', as
         updatedAt: '2026-11-18T10:00:00.000Z',
         draft: true,
         assigneeLogins: ['carol', 'dave'],
+        requestedReviewerLogins: ['erin'],
+        requestedTeamCombinedSlugs: ['acme/core'],
         reasons: ['review-requested', 'assigned', 'member'],
       }),
     ]),
@@ -124,6 +128,8 @@ test('an item keeps the fields of the endpoint, and its time becomes a date', as
       updatedAt: new Date('2026-11-18T10:00:00.000Z'),
       draft: true,
       assigneeLogins: ['carol', 'dave'],
+      requestedReviewerLogins: ['erin'],
+      requestedTeamCombinedSlugs: ['acme/core'],
       reasons: ['review-requested', 'assigned', 'member'],
     },
   ])
@@ -155,6 +161,31 @@ test.each([
   expect(inbox.status).toBe('loaded')
   expect(titles(inbox)).toEqual(['kept'])
 })
+
+test.each([
+  {name: 'missing', value: undefined},
+  {name: 'not a list', value: 'erin'},
+  {name: 'a list with an entry that is not text', value: ['erin', {}]},
+])(
+  'a requested reviewer list that is $name reads as empty, and its item stays',
+  async ({value}) => {
+    serveInbox(() =>
+      inboxBody([
+        itemJson({
+          title: 'kept',
+          requestedReviewerLogins: value,
+          requestedTeamCombinedSlugs: value,
+        }),
+      ]),
+    )
+
+    const inbox = await loadInbox()
+
+    expect(titles(inbox)).toEqual(['kept'])
+    expect(inbox.items[0]?.requestedReviewerLogins).toEqual([])
+    expect(inbox.items[0]?.requestedTeamCombinedSlugs).toEqual([])
+  },
+)
 
 test('an item drops a reason that the client does not know, and gives its reasons in order', async () => {
   serveInbox(() => inboxBody([itemJson({reasons: ['watched', 'other', 'review-requested']})]))

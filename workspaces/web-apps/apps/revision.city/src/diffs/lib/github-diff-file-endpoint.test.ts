@@ -20,9 +20,12 @@ const EXPIRED_SESSION_COOKIE = `diffs-github-auth=${encodeCookiePayload({
   login: 'reviewer',
 })}`
 const TOO_LARGE_ERROR = 'src/a.ts is larger than 5 MB, so the viewer cannot expand it.'
+const NOT_TEXT_ERROR = 'src/a.ts is not a text file, so the viewer cannot expand it.'
 const CHUNK_BYTES = 64 * 1024
 const BYTES_READ_BEFORE_STOP = MAX_EXPANDED_FILE_BYTES + CHUNK_BYTES
 const LARGE_FILE_BYTES = 2 * MAX_EXPANDED_FILE_BYTES
+const NUL = 0x00
+const NEWLINE = 0x0a
 
 function fileRequest(query: string, cookie?: string): Request {
   return new Request(`${ORIGIN}/api/diffs/github-diff-file?${query}`, {
@@ -35,12 +38,13 @@ function requestURL(input: Parameters<FetchLike>[0]): string {
 }
 
 interface FileBody {
+  byte?: number
   bytes: number
   declaredBytes?: number
 }
 
 // Makes each chunk only when a reader pulls it, so the test does not keep the whole file in memory.
-function createCountingFileBody({bytes, declaredBytes}: FileBody) {
+function createCountingFileBody({byte = 0x61, bytes, declaredBytes}: FileBody) {
   const counter = {pulledBytes: 0}
   const stream = new ReadableStream<Uint8Array>(
     {
@@ -51,7 +55,7 @@ function createCountingFileBody({bytes, declaredBytes}: FileBody) {
           return
         }
         counter.pulledBytes += chunkBytes
-        controller.enqueue(new Uint8Array(chunkBytes).fill(0x61))
+        controller.enqueue(new Uint8Array(chunkBytes).fill(byte))
       },
     },
     {highWaterMark: 0},
@@ -204,9 +208,13 @@ test.each([
   expect(largeFile.counter.pulledBytes).toBeLessThanOrEqual(maxPulledBytes)
 })
 
-test('expands a file of exactly the limit', async () => {
+test('expands a file of exactly the limit whose every byte JSON writes as two', async () => {
   clearGitHubDiffFileServerCache()
-  const fullFile = {bytes: MAX_EXPANDED_FILE_BYTES, declaredBytes: MAX_EXPANDED_FILE_BYTES}
+  const fullFile = {
+    byte: NEWLINE,
+    bytes: MAX_EXPANDED_FILE_BYTES,
+    declaredBytes: MAX_EXPANDED_FILE_BYTES,
+  }
   const fetcher = stubGitHub({
     readFile: (url) =>
       url.includes('ref=head-sha')
@@ -224,20 +232,61 @@ test('expands a file of exactly the limit', async () => {
   expect(files.newFile.contents).toHaveLength(MAX_EXPANDED_FILE_BYTES)
 })
 
-test('a 413 answer keeps the refreshed session cookie and the cache headers', async () => {
+test.each([
+  {status: 413, body: {bytes: LARGE_FILE_BYTES, declaredBytes: LARGE_FILE_BYTES}},
+  {status: 422, body: {byte: NUL, bytes: 2_000_000}},
+])(
+  'a $status answer keeps the refreshed session cookie and the cache headers',
+  async ({status, body}) => {
+    clearGitHubDiffFileServerCache()
+    const fetcher = stubGitHub({readFile: () => createCountingFileBody(body).response})
+
+    const response = await handleGitHubDiffFileRequest(
+      fileRequest(FILE_QUERY, EXPIRED_SESSION_COOKIE),
+      {credentials: CREDENTIALS, fetch: fetcher},
+    )
+
+    expect(response.status).toBe(status)
+    expect(response.headers.get('set-cookie')).toContain('diffs-github-auth=')
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(response.headers.get('Vary')).toBe('Cookie')
+  },
+)
+
+test.each([
+  {side: 'new', largeRef: 'head-sha'},
+  {side: 'old', largeRef: 'merge-base-sha'},
+])('answers 422 when the $side side is not text', async ({largeRef}) => {
   clearGitHubDiffFileServerCache()
   const fetcher = stubGitHub({
-    readFile: () =>
-      createCountingFileBody({bytes: LARGE_FILE_BYTES, declaredBytes: LARGE_FILE_BYTES}).response,
+    readFile: (url) =>
+      url.includes(`ref=${largeRef}`)
+        ? createCountingFileBody({byte: NUL, bytes: 2_000_000}).response
+        : new Response('small\n'),
   })
 
-  const response = await handleGitHubDiffFileRequest(
-    fileRequest(FILE_QUERY, EXPIRED_SESSION_COOKIE),
-    {credentials: CREDENTIALS, fetch: fetcher},
-  )
+  const response = await handleGitHubDiffFileRequest(fileRequest(FILE_QUERY, SESSION_COOKIE), {
+    credentials: CREDENTIALS,
+    fetch: fetcher,
+  })
 
-  expect(response.status).toBe(413)
-  expect(response.headers.get('set-cookie')).toContain('diffs-github-auth=')
-  expect(response.headers.get('Cache-Control')).toBe('no-store')
-  expect(response.headers.get('Vary')).toBe('Cookie')
+  expect(response.status).toBe(422)
+  expect(await response.json()).toEqual({error: NOT_TEXT_ERROR})
+})
+
+test('expands a file with a few control characters', async () => {
+  clearGitHubDiffFileServerCache()
+  const contents = `a${String.fromCodePoint(0x00)}b${String.fromCodePoint(0x1b)}c\n`
+  const fetcher = stubGitHub({
+    readFile: (url) =>
+      url.includes('ref=head-sha') ? new Response(contents) : new Response('small\n'),
+  })
+
+  const response = await handleGitHubDiffFileRequest(fileRequest(FILE_QUERY, SESSION_COOKIE), {
+    credentials: CREDENTIALS,
+    fetch: fetcher,
+  })
+
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({newFile: {contents}})
 })

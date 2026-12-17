@@ -4,7 +4,11 @@ import {
   type CodebergDiffFileServerOptions,
   loadCodebergDiffFiles,
 } from './codeberg-diff-file-server'
-import {getExpansionFailure, MAX_EXPANDED_FILE_BYTES} from './diff-file-expansion'
+import {
+  assertWithinJSONBound,
+  getExpansionFailure,
+  MAX_EXPANDED_FILE_BYTES,
+} from './diff-file-expansion'
 import {isNullish} from './nullish'
 
 const CHANGE_TYPES: readonly ChangeTypes[] = [
@@ -36,13 +40,12 @@ export async function handleCodebergDiffFileRequest(
   }
 
   try {
-    return createJSONResponse(
-      await loadCodebergDiffFiles(
-        {name, path, prevName, type},
-        {fetch: options.fetch, maxFileBytes: MAX_EXPANDED_FILE_BYTES},
-      ),
-      200,
+    const files = await loadCodebergDiffFiles(
+      {name, path, prevName, type},
+      {fetch: options.fetch, maxFileBytes: MAX_EXPANDED_FILE_BYTES},
     )
+    assertWithinJSONBound(files)
+    return createJSONResponse(files, 200)
   } catch (error) {
     const failure = getExpansionFailure({error, fileName: name})
     return createJSONResponse({error: failure.message}, failure.status)

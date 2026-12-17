@@ -3,12 +3,15 @@ import {type ColorMode} from '@pierre/theming'
 import {useThemeController} from '@pierre/theming/react'
 import {shallowEqual, useSelector, useStore} from '@xstate/store-react'
 import {type ReactNode, useCallback, useEffect, useMemo, useRef, useSyncExternalStore} from 'react'
+import {toast} from 'sonner'
 
 import {css, cx} from 'styled-system/css'
 import {CODEBERG_HOST, canReadCodebergFiles} from '@/diffs/lib/codeberg-diff-source'
+import {getDiffFileLoadErrorText} from '@/diffs/lib/diff-file-load-error'
 import {
   createCodebergDiffFileLoader,
   createGitHubDiffFileLoader,
+  type DiffFileLoadFailure,
 } from '@/diffs/lib/diff-file-loader'
 import {isNullish} from '@/diffs/lib/nullish'
 import type {DarkThemeName, LightThemeName} from '@/diffs/lib/theme-names'
@@ -147,11 +150,12 @@ function ReviewUIInner({domain, path}: ReviewUIProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const viewerRef = useRef<DiffsViewerHandle | null>(null)
   const loadDiffFiles = useMemo(() => {
+    const loaderOptions = {onFailure: showDiffFileLoadFailure}
     if (domain === CODEBERG_HOST) {
-      return createCodebergDiffFileLoader(path)
+      return createCodebergDiffFileLoader(path, loaderOptions)
     }
     return isNullish(domain) && githubSession.status === 'authenticated'
-      ? createGitHubDiffFileLoader(path)
+      ? createGitHubDiffFileLoader(path, loaderOptions)
       : undefined
   }, [domain, githubSession.status, path])
   const handleCloseFileTreeOverlay = useStableCallback(() => {
@@ -443,6 +447,11 @@ function ReviewUIInner({domain, path}: ReviewUIProps) {
       )}
     </ReviewGrid>
   )
+}
+
+// The id makes a second failure of the same file replace its toast.
+function showDiffFileLoadFailure({error, fileName}: DiffFileLoadFailure) {
+  toast.error(getDiffFileLoadErrorText(error), {id: `diff-file-load:${fileName}`})
 }
 
 function createViewSettingSetters(store: ViewSettingsStore) {

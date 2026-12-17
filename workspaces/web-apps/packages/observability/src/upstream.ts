@@ -3,7 +3,7 @@ export type RelayFetch = (input: RequestInfo | URL, init?: RequestInit) => Promi
 
 export const defaultFetch: RelayFetch = (input, init) => globalThis.fetch(input, init)
 
-// A stalled upstream must not hold the worker until the platform deadline.
+// Limits the wait for the start of the upstream answer, not for its body.
 export const UPSTREAM_TIME_LIMIT_MS = 10_000
 
 interface FetchWithinTimeLimitParams {

@@ -2,8 +2,8 @@ import {assert, asyncProperty, uint8Array} from 'fast-check'
 import {expect, test, vi} from 'vitest'
 import {
   answeringFetch,
-  controlledTimeLimit,
   failingRequest,
+  fakeTimeouts,
   stalledFetch,
   streamedRequest,
 } from './fake-upstream'
@@ -169,16 +169,29 @@ test('answers 413 to a body over the limit that has a false Content-Length', asy
   expect(fetch).not.toHaveBeenCalled()
 })
 
-test('answers 504 when Sentry stalls past the 10 second limit', async () => {
-  const timeLimit = controlledTimeLimit()
-  const fetch = stalledFetch()
+test('answers 504 when Sentry stalls for 10 seconds', async () => {
+  fakeTimeouts()
+  const upstream = stalledFetch()
+  const answered = vi.fn<() => void>()
 
-  const answer = relayToSentry(post(envelopeFor(DSN)), {dsn: DSN, fetch})
-  await expect.poll(() => fetch.mock.calls.length).toBe(1)
-  timeLimit.expire()
+  const answer = relayToSentry(post(envelopeFor(DSN)), {dsn: DSN, fetch: upstream.fetch})
+  void answer.then(answered)
+  await upstream.called
+  await vi.advanceTimersByTimeAsync(9999)
+  expect(answered).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
 
   expect((await answer).status).toBe(504)
-  expect(timeLimit.timeout).toHaveBeenCalledWith(10_000)
+})
+
+test('does not abort the call when Sentry answers inside the 10 second limit', async () => {
+  fakeTimeouts()
+  const fetch = answeringFetch()
+
+  await relayToSentry(post(envelopeFor(DSN)), {dsn: DSN, fetch})
+  await vi.advanceTimersByTimeAsync(10_000)
+
+  expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(false)
 })
 
 test('uses the global fetch when it gets no fetch', async () => {

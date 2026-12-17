@@ -1,4 +1,4 @@
-import {vi} from 'vitest'
+import {onTestFinished, vi} from 'vitest'
 import type {RelayFetch} from './upstream'
 
 export function answeringFetch(answer: Response = new Response('ok')) {
@@ -13,15 +13,21 @@ function abortOf(signal: AbortSignal | null | undefined): Promise<never> {
 }
 
 export function stalledFetch() {
-  return vi.fn<RelayFetch>((_input, init) => abortOf(init?.signal))
+  const fetch = vi.fn<RelayFetch>()
+  const called = new Promise<void>((resolve) => {
+    fetch.mockImplementation((_input, init) => {
+      resolve()
+      return abortOf(init?.signal)
+    })
+  })
+  return {fetch, called}
 }
 
-// Vitest fake timers do not drive `AbortSignal.timeout`, so the test fires the time limit itself.
-export function controlledTimeLimit() {
-  const controller = new AbortController()
-  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal)
-  const expire = () => controller.abort(new DOMException('The operation timed out', 'TimeoutError'))
-  return {timeout, expire}
+export function fakeTimeouts() {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
 }
 
 // A stream body has no Content-Length.

@@ -17,13 +17,18 @@ export async function fetchWithinTimeLimit({
   url,
   init,
 }: FetchWithinTimeLimitParams): Promise<Response> {
-  const signal = AbortSignal.timeout(UPSTREAM_TIME_LIMIT_MS)
+  const timeLimit = new AbortController()
+  const timer = setTimeout(() => {
+    timeLimit.abort()
+  }, UPSTREAM_TIME_LIMIT_MS)
   try {
-    return await fetch(url, {...init, signal})
+    return await fetch(url, {...init, signal: timeLimit.signal})
   } catch (error) {
-    if (signal.aborted) {
+    if (timeLimit.signal.aborted) {
       return new Response(null, {status: 504})
     }
     throw error
+  } finally {
+    clearTimeout(timer)
   }
 }

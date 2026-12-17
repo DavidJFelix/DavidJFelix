@@ -23,10 +23,11 @@ const sharedFields = {runId: 'review-run', step: 1, attempt: 1}
 const findings = '{"findings":[{"title":"Bug"}]}'
 
 const ANSWER_IN = 'Your answer is in. End your turn now, with no more tool calls and no text.'
-const NOT_RUN_OVER_BUDGET =
-  'Not run: the tool budget for this review is used up. Call submit_answer with the JSON answer that the instructions give. Leave out each finding that you could not check.'
-const CUT_OVER_BUDGET =
-  '\n(Cut: the tool budget for this review is used up.) Call submit_answer with the JSON answer that the instructions give. Leave out each finding that you could not check.'
+const ANSWER_NOW =
+  'The other tools are off now. Call submit_answer with the JSON answer that the instructions give. Leave out each finding that you could not check.'
+const NOT_RUN_OVER_BUDGET = `Not run: the tool budget for this review is used up. ${ANSWER_NOW}`
+const CUT_OVER_BUDGET = `\n(Cut: the tool budget for this review is used up.) ${ANSWER_NOW}`
+const LAST_READ = `\n\n${ANSWER_NOW}`
 
 const readCall = (path: string): ReviewToolCall => ({
   name: 'read_file',
@@ -329,7 +330,7 @@ test('createReviewAgentAsk goes on after two steps with refused reads, as on PR 
   const result = await ask(agent, log)({...params, tools: fakeTools()})
 
   expect(results.slice(4)).toEqual([
-    ['text of 9.ts', NOT_RUN_OVER_BUDGET],
+    [`text of 9.ts${LAST_READ}`, NOT_RUN_OVER_BUDGET],
     [NOT_RUN_OVER_BUDGET, NOT_RUN_OVER_BUDGET],
     [ANSWER_IN],
   ])
@@ -389,6 +390,119 @@ test('createReviewAgentAsk counts each refused read without a step as a step of 
   assert('error' in result)
   expect(log).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({outcome: 'unanswered', endedBy: 'budget', refusedSteps: 3}),
+  )
+})
+
+// As the harness on OpenCode: after a result that names the only tool, the
+// model makes the forced call in place of the calls of its step.
+function obeyingSteps(steps: readonly ReviewToolCall[][], forcedCall: ReviewToolCall) {
+  const results: {content: string; endTurn?: true; onlyTool?: string}[][] = []
+  const agent = {
+    ask: vi.fn<ReviewAgent['ask']>(async ({runTool}) => {
+      assert.isDefined(runTool)
+      let toolCalls = 0
+      let ended = false
+      let onlyTool: string | undefined
+      await steps.reduce(async (earlier, calls) => {
+        await earlier
+        if (ended) {
+          return
+        }
+        const made = onlyTool === undefined ? calls : [forcedCall]
+        const outputs = await Promise.all(made.map(runTool))
+        toolCalls += made.length
+        results.push(outputs)
+        ended = outputs.some(({endTurn}) => endTurn === true)
+        onlyTool ??= outputs.find((output) => output.onlyTool !== undefined)?.onlyTool
+      }, Promise.resolve())
+      return {...answer, ...(ended ? {reason: ENDED_BY_CALLER, text: ''} : {}), toolCalls}
+    }),
+  }
+  return {agent, results}
+}
+
+const outputBudgetTools = () =>
+  fakeTools((call) =>
+    call.arguments.includes('c.ts')
+      ? {content: 'c'.repeat(100)}
+      : {content: 'a'.repeat(MAX_TOOL_OUTPUT_CHARS / 2 - 10)},
+  )
+
+const PR_1320_STEPS = numbered([
+  reads('a.ts', 'b.ts'),
+  reads('c.ts'),
+  reads('d.ts'),
+  reads('e.ts'),
+  reads('f.ts'),
+])
+
+test('createReviewAgentAsk allows only submit_answer after the output budget, and takes the answer that the harness then forces, as on PR 1320', async () => {
+  const log = vi.fn<LogWideEvent>()
+  const {agent, results} = obeyingSteps(PR_1320_STEPS, submitCall(findings))
+
+  const result = await ask(agent, log)({...params, tools: outputBudgetTools()})
+
+  expect(results[0]?.map(({onlyTool}) => onlyTool)).toEqual([undefined, undefined])
+  expect(results[1]).toEqual([
+    {content: `${'c'.repeat(20)}${CUT_OVER_BUDGET}`, onlyTool: 'submit_answer'},
+  ])
+  expect(results[2]).toEqual([{content: ANSWER_IN, endTurn: true, onlyTool: 'submit_answer'}])
+  expect(result).toMatchObject({text: findings})
+  expect(log).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({outcome: 'success', endedBy: 'answer', answerOnly: true}),
+  )
+})
+
+test('createReviewAgentAsk ends as before when the harness ignores the only tool', async () => {
+  const log = vi.fn<LogWideEvent>()
+  const {agent} = runningSteps(PR_1320_STEPS)
+
+  const result = await ask(agent, log)({...params, tools: outputBudgetTools()})
+
+  assert('error' in result)
+  expect(log).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({outcome: 'unanswered', endedBy: 'budget', answerOnly: true}),
+  )
+})
+
+test('createReviewAgentAsk allows only submit_answer from the result of the last read that the budget allows', async () => {
+  const {agent, results} = obeyingSteps(
+    numbered([...Array.from({length: 10}, (_, index) => reads(`${index}.ts`)), reads('x.ts')]),
+    submitCall(findings),
+  )
+
+  const result = await ask(agent)({...params, tools: fakeTools()})
+
+  expect(results[8]).toEqual([{content: 'text of 8.ts'}])
+  expect(results[9]).toEqual([{content: `text of 9.ts${LAST_READ}`, onlyTool: 'submit_answer'}])
+  expect(result).toMatchObject({text: findings})
+})
+
+test('createReviewAgentAsk allows only submit_answer from a refused read on', async () => {
+  const {agent, results} = obeyingSteps(
+    numbered([reads('a.ts'), reads('b.ts')]),
+    submitCall(findings),
+  )
+
+  const result = await ask(agent)(params)
+
+  expect(results[0]).toEqual([{content: NOT_RUN_OVER_BUDGET, onlyTool: 'submit_answer'}])
+  expect(result).toMatchObject({text: findings})
+})
+
+test('createReviewAgentAsk says that the model ignored the only tool when it ended the turn with no answer after it', async () => {
+  const log = vi.fn<LogWideEvent>()
+  const {agent} = runningSteps([reads('a.ts')], {text: 'MAXIMUM STEPS REACHED'})
+
+  const result = await ask(agent, log)(params)
+
+  assert('error' in result)
+  expect(log).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      outcome: 'unanswered',
+      endedBy: 'answer-only-ignored',
+      answerOnly: true,
+    }),
   )
 })
 
@@ -476,6 +590,7 @@ test('createReviewAgentAsk logs one agent call event with the run, the review, t
     emptySubmits: 0,
     refusedSteps: 0,
     budgetEnded: false,
+    answerOnly: false,
     toolCalls: 2,
     agentModel: 'vendor/agent-model',
     inputTokens: 100,

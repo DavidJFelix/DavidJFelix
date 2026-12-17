@@ -26,6 +26,8 @@ const CUT_SYSTEM = 'You answer the smoke test. The cap cuts your reply.'
 // request with this system prompt, and one in the second.
 const STEPS_SYSTEM = 'You answer the smoke test. Call two tools at once.'
 
+const ONLY_TOOL_SYSTEM = 'You answer the smoke test. Read, then submit.'
+
 const CONCURRENT_REQUESTS = 10
 
 // Each case is one request with one tool, and all of them run at the same time
@@ -142,6 +144,26 @@ const askInSteps = (agent: Agent) =>
     content: 'a.ts',
   })
 
+// The result of the read names submit_answer as the only tool, so the next
+// model call must call it.
+async function askWithOnlyTool(agent: Agent) {
+  const calls: ToolCall[] = []
+  const tools = [smokeTool('read_file'), smokeTool('submit_answer')]
+  const answer = await agent.ask({
+    prompt: 'Read a file, then submit the answer.',
+    system: ONLY_TOOL_SYSTEM,
+    tools,
+    maxSteps: 4,
+    runTool: async (call) => {
+      calls.push(call)
+      return call.name === 'submit_answer'
+        ? {content: 'The answer is in.', endTurn: true}
+        : {content: 'L1 export {}', onlyTool: 'submit_answer'}
+    },
+  })
+  return {system: ONLY_TOOL_SYSTEM, calls, answer}
+}
+
 // The Worker has no public host, so only the smoke test reaches this handler.
 export default {
   async fetch(request, env) {
@@ -158,6 +180,8 @@ export default {
         return Response.json(await askWithModels(agent))
       case '/smoke/tools':
         return Response.json(await askWithTools(agent))
+      case '/smoke/only-tool':
+        return Response.json(await askWithOnlyTool(agent))
       case '/smoke/steps':
         return Response.json(await askInSteps(agent))
       case '/smoke/concurrent':

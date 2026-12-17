@@ -7,6 +7,7 @@ import {
   capModelCall,
   continuesCutReply,
   type ModelCallOptions,
+  requireToolCall,
 } from './model-call'
 
 type JsonSchema = Readonly<Record<string, unknown>>
@@ -30,6 +31,9 @@ export interface ToolResult {
   // OpenCode gets the content as the tool result. Then the request ends with no
   // more model calls, and its answer is `done` with the reason `ENDED_BY_CALLER`.
   endTurn?: true
+  // From the next model call on, the model can call only this tool, and must
+  // call it.
+  onlyTool?: string
 }
 
 export interface ReviewAgentRequest {
@@ -52,6 +56,7 @@ export interface ReviewAgentRequest {
 export type LiveRequest = Omit<ReviewAgentRequest, 'prompt' | 'model'> & {
   modelCalls: number
   isTurnEnded?: true
+  onlyTool?: string
 }
 
 interface ToolSet {
@@ -101,6 +106,17 @@ export interface ContextEvent {
   system: {type: 'text'; text: string}[]
   messages: readonly {role: string}[]
   options: ModelCallOptions
+  tools: Record<string, {description: string; input: unknown}>
+}
+
+export interface HttpRequestEvent {
+  readonly sessionID: string
+  request: Request
+}
+
+export interface SessionHookEvents {
+  context: ContextEvent
+  'http.request': HttpRequestEvent
 }
 
 // The part of the plugin context of OpenCode that the plugin uses.
@@ -108,7 +124,10 @@ export interface CallerToolsContext {
   tool: {transform: (edit: (editor: ToolEditor) => void) => Promise<unknown>}
   agent: {transform: (edit: (editor: AgentEditor) => void) => Promise<unknown>}
   session: {
-    hook: (name: 'context', callback: (event: ContextEvent) => void) => Promise<unknown>
+    hook: <Name extends keyof SessionHookEvents>(
+      name: Name,
+      callback: (event: SessionHookEvents[Name]) => Promise<void> | void,
+    ) => Promise<unknown>
   }
 }
 
@@ -121,7 +140,7 @@ export interface CallerToolsPluginParams {
   toolSetKey: string
   // The live requests by session id. The plugin counts the model calls of each
   // request, removes the request of a session whose callback fails, and marks
-  // the request whose callback ends the turn.
+  // the request whose callback ends the turn or names the only tool.
   requests: Map<string, LiveRequest>
 }
 
@@ -141,15 +160,19 @@ export function callerToolsPlugin({
         throw new Error(`The caller of session ${sessionID} is gone.`)
       }
       try {
-        const {content, endTurn} = await request.runTool({
+        const {content, endTurn, onlyTool} = await request.runTool({
           name,
           arguments: JSON.stringify(input),
           step: request.modelCalls,
         })
         // A tool call at the same time can fail and remove the request.
         const live = requests.get(sessionID)
-        if (endTurn === true && live !== undefined) {
-          requests.set(sessionID, {...live, isTurnEnded: true})
+        if (live !== undefined) {
+          requests.set(sessionID, {
+            ...live,
+            ...(endTurn === true ? {isTurnEnded: endTurn} : {}),
+            ...(onlyTool === undefined ? {} : {onlyTool}),
+          })
         }
         return {content}
       } catch (error) {
@@ -193,6 +216,17 @@ export function callerToolsPlugin({
         requests.set(event.sessionID, {...request, modelCalls: request.modelCalls + 1})
         event.system = [{type: 'text', text: request.system}]
         event.options = capModelCall(event.options)
+        const {onlyTool} = request
+        if (onlyTool !== undefined) {
+          event.tools = Object.fromEntries(
+            Object.entries(event.tools).filter(([name]) => name === onlyTool),
+          )
+        }
+      })
+      await session.hook('http.request', async (event) => {
+        if (requests.get(event.sessionID)?.onlyTool !== undefined) {
+          event.request = await requireToolCall(event.request)
+        }
       })
     },
   }

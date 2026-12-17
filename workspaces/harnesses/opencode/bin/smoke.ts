@@ -20,17 +20,20 @@
 //    callback fails must end without another model call. The request whose
 //    tool result ends the turn must also end without another model call, and
 //    its answer must be `done` with the reason "ended by the caller".
-// 5. `/smoke/steps` sends a request whose model makes two tool calls in its
+// 5. `/smoke/only-tool` sends a request whose tool result names submit_answer
+//    as the only tool. The next model call must have only that tool and the
+//    tool choice `required`, and the turn must end at the submit_answer call.
+// 6. `/smoke/steps` sends a request whose model makes two tool calls in its
 //    first model call and one in its second. The callback must get step 1
 //    with the first two calls and step 2 with the third.
-// 6. `/smoke/concurrent` sends many requests with the three read tools at the
+// 7. `/smoke/concurrent` sends many requests with the three read tools at the
 //    same time. Each must answer, each callback must get only the tool call of
 //    its request, and the first model calls of all requests must be open on
 //    the model server at the same time.
-// 7. `/smoke/storage` reads the database of the object after the first request
+// 8. `/smoke/storage` reads the database of the object after the first request
 //    and after all requests. OpenCode must have the same number of rows, so no
 //    request leaves its prompt, tool results or answer behind.
-// 8. Each model call of all requests must have the caps of a model call of the
+// 9. Each model call of all requests must have the caps of a model call of the
 //    tool loop in revision.city.
 //
 // The Worker serves these paths only when SMOKE_TEST is `true`, which only this
@@ -70,6 +73,7 @@ interface ModelCall {
   system: string
   tools: string[]
   earlierReplies: number
+  toolChoice: unknown
   last?: Record<string, unknown>
   caps: Record<string, unknown>
 }
@@ -98,6 +102,7 @@ function toModelCall(body: unknown): ModelCall {
       isRecord(tool.function) ? String(tool.function.name) : '',
     ),
     earlierReplies: messages.filter(({role}) => role === 'assistant').length,
+    toolChoice: request.tool_choice,
     last: messages.at(-1),
     caps: Object.fromEntries(Object.keys(CAPS).map((key) => [key, request[key]])),
   }
@@ -119,8 +124,12 @@ const toolCalls = (system: string, names: readonly (string | undefined)[]) => ({
 })
 
 // The model calls the first tool once, then answers with the tool result. A
-// request without tools gets the answer `ready`.
-function reply({system, tools, earlierReplies, last}: ModelCall): object {
+// request without tools gets the answer `ready`. A model call that must call a
+// tool calls the first tool.
+function reply({system, tools, earlierReplies, toolChoice, last}: ModelCall): object {
+  if (toolChoice === 'required') {
+    return toolCalls(system, [tools[0]])
+  }
   if (system.includes(STEPS_MARK) && earlierReplies < 2) {
     return toolCalls(system, earlierReplies === 0 ? tools.slice(0, 2) : tools.slice(2, 3))
   }
@@ -342,6 +351,24 @@ async function checkTools(): Promise<string | null> {
   return problems.length === 0 ? null : `/smoke/tools -> ${problems.join('; ')}`
 }
 
+async function checkOnlyTool(): Promise<string | null> {
+  const result = await get('/smoke/only-tool')
+  const {system, calls, answer} = isRecord(result) ? result : {}
+  const [first, second, ...others] = callsWithSystem(system)
+  const names = records(calls).map(({name, step}) => `${String(step)} ${String(name)}`)
+  const ended =
+    isRecord(answer) && answer.status === 'done' && answer.reason === 'ended by the caller'
+  return ended &&
+    others.length === 0 &&
+    first?.toolChoice === undefined &&
+    sameTools(first.tools, ['read_file', 'submit_answer']) &&
+    second?.toolChoice === 'required' &&
+    sameTools(second.tools, ['submit_answer']) &&
+    JSON.stringify(names) === JSON.stringify(['1 read_file', '2 submit_answer'])
+    ? null
+    : `/smoke/only-tool -> the model call after the read was not answer-only: ${JSON.stringify({result, first, second, others})}`
+}
+
 // The calls of one model call can reach the callback in any order.
 async function checkSteps(): Promise<string | null> {
   const result = await get('/smoke/steps')
@@ -415,6 +442,7 @@ async function check(): Promise<string | null> {
     (await checkCut()) ??
     (await checkModels()) ??
     (await checkTools()) ??
+    (await checkOnlyTool()) ??
     (await checkSteps()) ??
     (await checkConcurrent()) ??
     (await checkStorage(afterFirstRequest)) ??
@@ -428,7 +456,7 @@ try {
     const problem = await check()
     if (problem === null) {
       console.log(
-        'OK: the harness capped each model call, answered with two models, ran the tools of many requests with their steps, and kept no session',
+        'OK: the harness capped each model call, answered with two models, ran the tools of many requests with their steps, limited a request to one tool, and kept no session',
       )
     } else {
       console.error(`::error::smoke test failed — ${problem}`)

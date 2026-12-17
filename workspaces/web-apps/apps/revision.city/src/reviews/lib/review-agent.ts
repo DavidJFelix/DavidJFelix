@@ -4,6 +4,7 @@ import {type CompletionUsage, hasJsonObjectStart, NO_USAGE, type ToolDefinition}
 import type {FileRead} from './repository-snapshot'
 import {cutText, type ReviewToolCall, type ReviewTools, type ToolOutput} from './review-tools'
 import {
+  ANSWER_NOW_NOTE,
   EMPTY_SUBMIT_NOTE,
   isEmptyObjectText,
   MAX_TOOL_OUTPUT_CHARS,
@@ -37,6 +38,9 @@ interface ToolResult {
   content: string
   // The harness then makes no more model calls.
   endTurn?: true
+  // From the next model call on, the model can call only this tool, and must
+  // call it. An older harness ignores it.
+  onlyTool?: string
 }
 
 // The method of the `ReviewAgent` Durable Object that a review calls.
@@ -94,9 +98,13 @@ const ENDED_BY_CALLER = 'ended by the caller'
 
 const BUDGET_USED_UP = 'the tool budget for this review is used up'
 
-const NOT_RUN_OVER_BUDGET = `Not run: ${BUDGET_USED_UP}. ${SUBMIT_NOW_NOTE}`
+const NOT_RUN_OVER_BUDGET = `Not run: ${BUDGET_USED_UP}. ${ANSWER_NOW_NOTE}`
 
-const CUT_OVER_BUDGET = `\n(Cut: ${BUDGET_USED_UP}.) ${SUBMIT_NOW_NOTE}`
+const CUT_OVER_BUDGET = `\n(Cut: ${BUDGET_USED_UP}.) ${ANSWER_NOW_NOTE}`
+
+const LAST_READ = `\n\n${ANSWER_NOW_NOTE}`
+
+const ANSWER_ONLY: Pick<ToolResult, 'onlyTool'> = {onlyTool: SUBMIT_ANSWER_TOOL.name}
 
 const ANSWER_IN = 'Your answer is in. End your turn now, with no more tool calls and no text.'
 
@@ -111,7 +119,16 @@ const FINAL_TEXT_CHARS = 200
 type AnswerSource = 'submit' | 'text' | 'none'
 
 // How the turn of an ask ended, for the `agent call` event.
-type EndedBy = RunnerEnd | 'end-ignored' | 'time-limit' | 'model' | 'harness' | 'error'
+// `answer-only-ignored`: the model ended the turn with no answer after the
+// tools were only submit_answer.
+type EndedBy =
+  | RunnerEnd
+  | 'end-ignored'
+  | 'answer-only-ignored'
+  | 'time-limit'
+  | 'model'
+  | 'harness'
+  | 'error'
 
 type RunnerEnd = 'answer' | NoAnswerEnd
 
@@ -154,6 +171,7 @@ export function createReviewAgentAsk({
       emptySubmits: runner.emptySubmits(),
       refusedSteps: runner.refusedSteps(),
       budgetEnded: runner.budgetEnded(),
+      answerOnly: runner.answerOnly(),
     })
     try {
       const answer = parseAnswer(
@@ -170,7 +188,11 @@ export function createReviewAgentAsk({
         outcome: 'error' in result ? 'unanswered' : 'success',
         reason: 'error' in result ? String(result.error) : answer.reason,
         answerSource,
-        endedBy: describeEnd({answer, runnerEnd: runner.ended()}),
+        endedBy: describeEnd({
+          answer,
+          runnerEnd: runner.ended(),
+          answerOnly: runner.answerOnly(),
+        }),
         finalText,
         ...runFields(),
         toolCalls: answer.toolCalls,
@@ -221,6 +243,8 @@ interface ToolRunner {
   refusedSteps: () => number
   // True when a read tool call was cut or not run because a budget was used up.
   budgetEnded: () => boolean
+  // True when a tool result asked the harness to allow only submit_answer.
+  answerOnly: () => boolean
 }
 
 // Counts the steps that hold at least one call of a kind.
@@ -250,6 +274,7 @@ function createToolRunner(tools: ReviewTools | undefined): ToolRunner {
   const emptySubmitSteps = createStepCounter()
   const refusedSteps = createStepCounter()
   let budgetEnded = false
+  let answerOnly = false
   let endedWithoutAnswer: NoAnswerEnd | undefined
   const ended = () => (submitted === undefined ? endedWithoutAnswer : 'answer')
   const reads = new Map<string, FileRead>()
@@ -281,6 +306,7 @@ function createToolRunner(tools: ReviewTools | undefined): ToolRunner {
       outputBudget <= 0
     ) {
       budgetEnded = true
+      answerOnly = true
       refusedSteps.add(call.step)
       if (refusedSteps.count() >= REFUSED_STEPS_TO_END) {
         endedWithoutAnswer ??= 'budget'
@@ -300,7 +326,9 @@ function createToolRunner(tools: ReviewTools | undefined): ToolRunner {
       : `${cutText(output.content, Math.max(0, outputBudget))}${CUT_OVER_BUDGET}`
     outputBudget -= output.content.length
     budgetEnded ||= !fits
-    return content
+    const isLastRead = readCount >= TOOL_CALL_BUDGET || outputBudget <= 0
+    answerOnly ||= isLastRead
+    return fits && isLastRead ? `${content}${LAST_READ}` : content
   }
 
   return {
@@ -310,7 +338,11 @@ function createToolRunner(tools: ReviewTools | undefined): ToolRunner {
       }
       callCount += 1
       const content = call.name === SUBMIT_ANSWER_TOOL.name ? submit(call) : await read(call)
-      return ended() === undefined ? {content} : {content, endTurn: true}
+      return {
+        content,
+        ...(ended() === undefined ? {} : {endTurn: true}),
+        ...(answerOnly ? ANSWER_ONLY : {}),
+      }
     },
     stop: () => {
       stopped = true
@@ -324,6 +356,7 @@ function createToolRunner(tools: ReviewTools | undefined): ToolRunner {
     emptySubmits: () => emptySubmits,
     refusedSteps: refusedSteps.count,
     budgetEnded: () => budgetEnded,
+    answerOnly: () => answerOnly,
   }
 }
 
@@ -429,14 +462,15 @@ function describeMissingAnswer({
 interface DescribeEndParams {
   answer: ReviewAgentAnswer
   runnerEnd?: RunnerEnd
+  answerOnly: boolean
 }
 
-function describeEnd({answer, runnerEnd}: DescribeEndParams): EndedBy {
+function describeEnd({answer, runnerEnd, answerOnly}: DescribeEndParams): EndedBy {
   if (answer.status === 'unanswered') {
     return 'harness'
   }
   if (runnerEnd === undefined) {
-    return 'model'
+    return answerOnly ? 'answer-only-ignored' : 'model'
   }
   return answer.reason === ENDED_BY_CALLER ? runnerEnd : 'end-ignored'
 }

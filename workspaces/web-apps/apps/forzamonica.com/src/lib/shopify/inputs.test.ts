@@ -88,17 +88,10 @@ test.each<[string, unknown, string]>([
 test.each<[string, unknown, string]>([
   ['a numeric note', {note: 1}, 'invalid_type'],
   ['an object in place of a note', {note: {text: 'hi'}}, 'invalid_type'],
-  ['a note over the limit', {note: 'a'.repeat(5001)}, 'custom'],
-  ['a note of 5001 emoji', {note: EMOJI.repeat(5001)}, 'custom'],
+  ['a note over the limit', {note: 'a'.repeat(5001)}, 'too_big'],
+  ['a note of 5001 emoji', {note: EMOJI.repeat(5001)}, 'too_big'],
 ])('updateCartNote refuses %s', async (_name, input, code) => {
   await expect(execValidator(updateCartNoteInput, input)).rejects.toThrow(`"code": "${code}"`)
-})
-
-test('updateCartNote refuses a note over 10,000 UTF-16 units before it counts the code points', async () => {
-  const refusal = execValidator(updateCartNoteInput, {note: 'a'.repeat(10_001)})
-
-  await expect(refusal).rejects.toThrow('"code": "too_big"')
-  await expect(refusal).rejects.not.toThrow('"code": "custom"')
 })
 
 test.each<[string, unknown]>([

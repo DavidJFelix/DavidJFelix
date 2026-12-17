@@ -22,6 +22,10 @@ const UNKNOWN_MODEL = 'smoke/no-such-model'
 // The local model server cuts the reply to a request with this system prompt.
 const CUT_SYSTEM = 'You answer the smoke test. The cap cuts your reply.'
 
+// The local model server makes two tool calls in the first model call of a
+// request with this system prompt, and one in the second.
+const STEPS_SYSTEM = 'You answer the smoke test. Call two tools at once.'
+
 const CONCURRENT_REQUESTS = 10
 
 // Each case is one request with one tool, and all of them run at the same time
@@ -126,6 +130,18 @@ const askAtOnce = (agent: Agent) =>
     ),
   )
 
+const askInSteps = (agent: Agent) =>
+  askAndRecordCalls({
+    agent,
+    request: {
+      prompt: 'Call two tools, then one more, then answer.',
+      system: STEPS_SYSTEM,
+      tools: REVIEW_READ_TOOLS,
+      maxSteps: 4,
+    },
+    content: 'a.ts',
+  })
+
 // The Worker has no public host, so only the smoke test reaches this handler.
 export default {
   async fetch(request, env) {
@@ -142,6 +158,8 @@ export default {
         return Response.json(await askWithModels(agent))
       case '/smoke/tools':
         return Response.json(await askWithTools(agent))
+      case '/smoke/steps':
+        return Response.json(await askInSteps(agent))
       case '/smoke/concurrent':
         return Response.json(await askAtOnce(agent))
       case '/smoke/storage':

@@ -564,7 +564,7 @@ test('a new or deleted file in a language with no export rule makes no claim abo
   const phpFunctions = ['<?php', 'function slug($text) {', '  return $text;', '}']
   await renderRevisions([
     {path: 'lib/slug.php', newSource: [...phpFunctions, 'function title($text) {}'].join('\n')},
-    {path: 'lib/legacy.php', oldSource: phpFunctions.join('\n')},
+    {path: 'lib/legacy.php', oldSource: ['<?php', 'function trim_all($text) {}'].join('\n')},
   ])
   const unmarkedList = screen.getByRole('list', {name: /^No export rule for this language yet/})
 

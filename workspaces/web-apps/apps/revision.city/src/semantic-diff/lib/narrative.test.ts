@@ -271,6 +271,28 @@ test('an added symbol inside another added symbol folds into the outer entry', (
   })
 })
 
+const EARLY_OUTER = added('early', {newRange: lines(1, 10)})
+const LATE_OUTER = added('late', {newRange: lines(5, 15)})
+
+test.each([
+  {
+    outerChanges: [EARLY_OUTER, LATE_OUTER],
+    folded: ['a.ts added early [inner]', 'a.ts added late'],
+  },
+  {
+    outerChanges: [LATE_OUTER, EARLY_OUTER],
+    folded: ['a.ts added late [inner]', 'a.ts added early'],
+  },
+])(
+  'a symbol inside two overlapping symbols folds into the first of them: $folded.0',
+  ({outerChanges, folded}) => {
+    const changes = [...outerChanges, added('inner', {newRange: lines(6, 8)})]
+    expect(describeSections([readFileDiff({path: 'a.ts', changes})])).toEqual({
+      otherSymbolChanges: folded,
+    })
+  },
+)
+
 test('a deleted symbol inside another deleted symbol folds by its old range', () => {
   const changes = [
     deleted('Widget', {...EXPORTED, oldRange: lines(1, 10)}),

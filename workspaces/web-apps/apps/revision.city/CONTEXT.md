@@ -106,7 +106,8 @@ cookie. It wins over the default, for that visitor only. _Avoid_: flag setting, 
 semantic diff reads the symbols of code files only. _Avoid_: file type, file kind
 
 **Public surface**: The changes to exported symbols in a diff, one row for each change. A new or
-deleted file with exported symbols is one row. _Avoid_: public API, API changes
+deleted file with exported symbols is one row. A cross-file move is one row when the old file
+exported the symbol, or when only the new file exports it. _Avoid_: public API, API changes
 
 **Effect**: What a change to an exported symbol does to the code that uses the symbol: breaking,
 unknown, additive or compatible. A rule gives the effect and its reason. Compatible means that the
@@ -114,5 +115,6 @@ callers do not need to change, not that the behavior stays the same. _Avoid_: im
 
 **Cross-file move**: A symbol that a diff deletes from one file and adds to another file, with the
 same body hash. Its deleted and its added symbol change are one change, not a removal and a new
-symbol. The symbol can get a new name on the way. _Avoid_: moved symbol, which in a symbol diff is a
-symbol under another parent in the same file
+symbol. The symbol can get a new name on the way. When the old file exported the symbol, the effect
+is unknown, because the old file can export the symbol again from the new file. _Avoid_: moved
+symbol, which in a symbol diff is a symbol under another parent in the same file

@@ -1,12 +1,16 @@
 import {type CSSProperties, Fragment, memo, type ReactNode, useCallback} from 'react'
 
 import {css} from 'styled-system/css'
-import type {NarrativeFailedFile, NoSymbolChangesReason} from '@/semantic-diff/lib/narrative'
+import type {
+  NarrativeFailedFile,
+  NarrativeMovedFileEntry,
+  NarrativeSymbolChangeEntry,
+  NoSymbolChangesReason,
+} from '@/semantic-diff/lib/narrative'
 import type {
   Effect,
   EffectReason,
   InsideNewOrDeletedFileEntry,
-  MovesAndRenamesEntry,
   NotAnalyzedFile,
   PublicSurfaceFileRow,
 } from '@/semantic-diff/lib/semantic-diff-page'
@@ -57,7 +61,7 @@ export function EffectBadge({effect}: {effect: Effect}) {
   )
 }
 
-function ChangeBadge({label}: {label: string}) {
+export function ChangeBadge({label}: {label: string}) {
   return (
     <span className={BADGE_CLASS} style={CHANGE_BADGE_STYLE}>
       {label}
@@ -115,7 +119,7 @@ const NAME_CLASS = css({
   overflowWrap: 'anywhere',
 })
 
-const KIND_CLASS = css({color: 'diffs.muted.foreground', fontSize: 'xs'})
+export const KIND_CLASS = css({color: 'diffs.muted.foreground', fontSize: 'xs'})
 
 const PATH_CLASS = css({
   flexBasis: {base: 'full', md: 'auto'},
@@ -128,7 +132,7 @@ const PATH_CLASS = css({
 
 const DETAIL_CLASS = css({color: 'diffs.muted.foreground', overflowWrap: 'anywhere'})
 
-const DECLARATION_CLASS = css({
+export const DECLARATION_CLASS = css({
   m: '0',
   fontFamily: 'diffs.mono',
   fontSize: 'xs',
@@ -150,11 +154,11 @@ export function Code({children}: {children: ReactNode}) {
   return <code className={NAME_CLASS}>{children}</code>
 }
 
-function RowItem({children}: {children: ReactNode}) {
+export function RowItem({children}: {children: ReactNode}) {
   return <li className={ROW_CLASS}>{children}</li>
 }
 
-function RowHead({children}: {children: ReactNode}) {
+export function RowHead({children}: {children: ReactNode}) {
   return <div className={ROW_HEAD_CLASS}>{children}</div>
 }
 
@@ -162,7 +166,7 @@ function Path({path}: {path: string}) {
   return <span className={PATH_CLASS}>{path}</span>
 }
 
-function Detail({children}: {children: ReactNode}) {
+export function Detail({children}: {children: ReactNode}) {
   return <p className={DETAIL_CLASS}>{children}</p>
 }
 
@@ -194,7 +198,7 @@ interface OpenSymbolButtonProps extends RowNavigation {
   itemId: string
 }
 
-function OpenSymbolButton({
+export function OpenSymbolButton({
   change,
   children,
   itemId,
@@ -395,7 +399,7 @@ export function PublicSurfaceFileRowView({onSelectItem, row}: PublicSurfaceFileR
 }
 
 interface MoveOrRenameRowProps extends RowNavigation {
-  entry: MovesAndRenamesEntry
+  entry: NarrativeSymbolChangeEntry | NarrativeMovedFileEntry
 }
 
 export const MoveOrRenameRow = memo(function MoveOrRenameRow({
@@ -442,7 +446,7 @@ function describeMove({oldRange, newRange}: SymbolChange): string {
     : `It moved from line ${oldRange.startLine} to line ${newRange.startLine}, and its code is the same.`
 }
 
-function FromTo({from, to}: {from: string | undefined; to: string}) {
+export function FromTo({from, to}: {from: string | undefined; to: string}) {
   if (from === undefined) {
     return <Code>{to}</Code>
   }

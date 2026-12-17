@@ -254,43 +254,108 @@ interface FoldedChange {
 }
 
 // A new class with ten methods is one entry, not eleven. A change inside two outer changes
-// belongs to the first of them.
+// belongs to the first of them. Two symbols on the same lines do not fold, because a line range
+// cannot tell which one holds the other.
 export function foldNestedChanges(changes: readonly SymbolChange[]): readonly FoldedChange[] {
-  const outerChanges = changes.filter(
-    (change) => !changes.some((outer) => isNestedIn({inner: change, outer})),
-  )
-  const outerChangeSet = new Set(outerChanges)
+  const rangedChanges = changes.flatMap((change, order) => {
+    const range = findFoldRange(change)
+    return range === undefined ? [] : [{change, range, order}]
+  })
   const outerByNestedChange = new Map(
-    changes
-      .filter((change) => !outerChangeSet.has(change))
-      .map((inner) => [inner, outerChanges.find((outer) => isNestedIn({inner, outer}))]),
+    FOLDED_CHANGE_TYPES.flatMap((type) =>
+      pairNestedWithOuterChanges(rangedChanges.filter(({change}) => change.type === type)),
+    ),
   )
+  const outerChanges = changes.filter((change) => !outerByNestedChange.has(change))
+  const nestedChangesByOuter = new Map(
+    outerChanges.map((change): [SymbolChange, SymbolChange[]] => [change, []]),
+  )
+  for (const change of changes) {
+    const outer = outerByNestedChange.get(change)
+    if (outer !== undefined) {
+      nestedChangesByOuter.get(outer)?.push(change)
+    }
+  }
   return outerChanges.map((change) => ({
     change,
-    nestedChanges: [...outerByNestedChange]
-      .filter(([, outer]) => outer === change)
-      .map(([inner]) => inner),
+    nestedChanges: nestedChangesByOuter.get(change) ?? [],
   }))
 }
 
-interface IsNestedInParams {
-  readonly inner: SymbolChange
-  readonly outer: SymbolChange
+const FOLDED_CHANGE_TYPES = ['added', 'deleted'] as const
+
+interface RangedChange {
+  readonly change: SymbolChange
+  readonly range: SymbolRange
+  readonly order: number
 }
 
-// Two symbols on the same lines do not fold, because a line range cannot tell which one holds
-// the other.
-function isNestedIn({inner, outer}: IsNestedInParams): boolean {
-  const innerRange = findFoldRange(inner)
-  const outerRange = findFoldRange(outer)
-  if (inner.type !== outer.type || innerRange === undefined || outerRange === undefined) {
-    return false
+// One walk in line order, so that a file with thousands of changes stays fast.
+function pairNestedWithOuterChanges(
+  rangedChanges: readonly RangedChange[],
+): readonly (readonly [SymbolChange, SymbolChange])[] {
+  const inLineOrder = rangedChanges.toSorted(
+    (first, second) =>
+      first.range.startLine - second.range.startLine || second.range.endLine - first.range.endLine,
+  )
+  const outers: RangedChange[] = []
+  const inners: RangedChange[] = []
+  let lastEndLineOfEarlierStarts = Number.NEGATIVE_INFINITY
+  let lastEndLineOfSameStart = Number.NEGATIVE_INFINITY
+  for (const [index, rangedChange] of inLineOrder.entries()) {
+    const {startLine, endLine} = rangedChange.range
+    if (index === 0 || inLineOrder[index - 1].range.startLine !== startLine) {
+      lastEndLineOfEarlierStarts = Math.max(lastEndLineOfEarlierStarts, lastEndLineOfSameStart)
+      lastEndLineOfSameStart = endLine
+    }
+    const isNested = lastEndLineOfEarlierStarts >= endLine || lastEndLineOfSameStart > endLine
+    if (isNested) {
+      inners.push(rangedChange)
+    } else {
+      outers.push(rangedChange)
+    }
   }
-  const isInside =
-    outerRange.startLine <= innerRange.startLine && innerRange.endLine <= outerRange.endLine
-  const isSameRange =
-    outerRange.startLine === innerRange.startLine && outerRange.endLine === innerRange.endLine
-  return isInside && !isSameRange
+  return inners.map((inner) => [inner.change, findFirstOuter({outers, inner}).change])
+}
+
+interface FindFirstOuterParams {
+  // In line order. No outer holds another, so their end lines are in line order too.
+  readonly outers: readonly RangedChange[]
+  readonly inner: RangedChange
+}
+
+function findFirstOuter({outers, inner}: FindFirstOuterParams): RangedChange {
+  const lastIndex = findLastIndexStartingBy({outers, startLine: inner.range.startLine})
+  let first = outers[lastIndex]
+  for (
+    let index = lastIndex - 1;
+    index >= 0 && outers[index].range.endLine >= inner.range.endLine;
+    index--
+  ) {
+    if (outers[index].order < first.order) {
+      first = outers[index]
+    }
+  }
+  return first
+}
+
+interface FindLastIndexStartingByParams {
+  readonly outers: readonly RangedChange[]
+  readonly startLine: number
+}
+
+function findLastIndexStartingBy({outers, startLine}: FindLastIndexStartingByParams): number {
+  let low = 0
+  let high = outers.length
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2)
+    if (outers[middle].range.startLine <= startLine) {
+      low = middle + 1
+    } else {
+      high = middle
+    }
+  }
+  return low - 1
 }
 
 function findFoldRange(change: SymbolChange): SymbolRange | undefined {

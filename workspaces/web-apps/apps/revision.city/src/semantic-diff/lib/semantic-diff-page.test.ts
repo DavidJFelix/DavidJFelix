@@ -10,6 +10,7 @@ import {diffSymbols} from '@/symbols/lib/diff-symbols'
 import type {NarrativeSymbolChangeEntry, NarrativeSymbolDiffState} from './narrative'
 import {
   buildSemanticDiffPage,
+  type CrossFileMoveEntry,
   type Effect,
   type EffectReason,
   type InsideFilesEntry,
@@ -93,18 +94,35 @@ function describeChange({file, change, nestedChanges}: NarrativeSymbolChangeEntr
   return `${file.path} ${change.type} ${change.qualifiedName}${nested}`
 }
 
+function describeCrossFileMove(entry: CrossFileMoveEntry): string {
+  const from = `${entry.deleted.file.path} ${entry.deleted.change.qualifiedName}`
+  return `${from} -> ${entry.added.file.path} ${entry.added.change.qualifiedName}`
+}
+
 function describeRow(row: PublicSurfaceRow): string {
-  const subject =
-    row.subject === 'symbolChange'
-      ? describeChange(row)
-      : `${row.file.path} ${row.subject} [${row.exportedSymbolNames.join(', ')}]`
-  return `${row.effect} ${row.reason}: ${subject}`
+  return `${row.effect} ${row.reason}: ${describeRowSubject(row)}`
+}
+
+function describeRowSubject(row: PublicSurfaceRow): string {
+  switch (row.subject) {
+    case 'symbolChange':
+      return describeChange(row)
+    case 'crossFileMove':
+      return describeCrossFileMove(row)
+    default:
+      return `${row.file.path} ${row.subject} [${row.exportedSymbolNames.join(', ')}]`
+  }
 }
 
 function describeMoveOrRename(entry: MovesAndRenamesEntry): string {
-  return entry.subject === 'symbolChange'
-    ? describeChange(entry)
-    : `${entry.file.previousPath} -> ${entry.file.path}`
+  switch (entry.subject) {
+    case 'symbolChange':
+      return describeChange(entry)
+    case 'crossFileMove':
+      return describeCrossFileMove(entry)
+    default:
+      return `${entry.file.previousPath} -> ${entry.file.path}`
+  }
 }
 
 function describeInsideFilesEntry(entry: InsideFilesEntry): string {
@@ -419,7 +437,7 @@ test('a new or deleted file in a language with no export rule counts its symbols
   const phpFunctions = ['<?php', 'function slug($text) {', '  return $text;', '}']
   const page = await buildPageFromRevisions([
     {path: 'lib/slug.php', newSource: [...phpFunctions, 'function title($text) {}'].join('\n')},
-    {path: 'lib/legacy.php', oldSource: phpFunctions.join('\n')},
+    {path: 'lib/legacy.php', oldSource: ['<?php', 'function trim_all($text) {}'].join('\n')},
     {path: 'src/helpers.ts', newSource: ['function a() {}', 'function b() {}'].join('\n')},
   ])
   expect(page.insideFiles).toEqual([
@@ -520,6 +538,195 @@ test('moves and renames hold the symbols that are not exported and the files tha
     'breaking oldNameIsGone: src/a.ts renamed Client',
     'unknown noRuleForMove: src/a.ts moved Client.open',
   ])
+})
+
+const TOTAL_FUNCTION = [
+  'function total(items, rate) {',
+  '  const sum = items.reduce((subtotal, item) => subtotal + item.price, 0)',
+  '  return sum * rate',
+  '}',
+].join('\n')
+
+const CART_CLASS = [
+  'class Cart {',
+  '  add(item) {',
+  '    return [item]',
+  '  }',
+  '  remove(item) {',
+  '    return []',
+  '  }',
+  '}',
+].join('\n')
+
+interface MoveFilesParams {
+  readonly oldText: string
+  readonly newText?: string
+}
+
+// The symbol leaves src/cart.ts and arrives in src/price.ts. Both files keep `sum`.
+function moveFiles({oldText, newText = oldText}: MoveFilesParams): readonly FileRevisions[] {
+  return [
+    {path: 'src/cart.ts', oldSource: `${SUM_FUNCTION}\n${oldText}`, newSource: SUM_FUNCTION},
+    {path: 'src/price.ts', oldSource: SUM_FUNCTION, newSource: `${SUM_FUNCTION}\n${newText}`},
+  ]
+}
+
+test.each([
+  {name: 'its name', newText: `export ${TOTAL_FUNCTION}`, newName: 'total'},
+  {
+    name: 'a new name',
+    newText: `export ${TOTAL_FUNCTION.replace('total', 'grandTotal')}`,
+    newName: 'grandTotal',
+  },
+])(
+  'an exported function that moved to another file with $name is one unknown row',
+  async ({newText, newName}) => {
+    const page = await buildPageFromRevisions(
+      moveFiles({oldText: `export ${TOTAL_FUNCTION}`, newText}),
+    )
+    expect(page.publicSurface.map(describeRow)).toEqual([
+      `unknown movedToOtherFile: src/cart.ts total -> src/price.ts ${newName}`,
+    ])
+    expect(page.lead.publicSurfaceRowCountByEffect).toEqual({
+      breaking: 0,
+      unknown: 1,
+      additive: 0,
+      compatible: 0,
+    })
+    expect(page.movesAndRenames).toEqual([])
+    expect(page.insideFiles).toEqual([])
+    expect(page.notAnalyzed.files).toEqual([])
+  },
+)
+
+test('a cross-file move row holds the file and the change of each side', async () => {
+  const fileDiffs = await Promise.all(
+    moveFiles({oldText: `export ${TOTAL_FUNCTION}`}).map(diffRevisions),
+  )
+  const [cartChanges, priceChanges] = fileDiffs.map(({symbolDiffState}) =>
+    symbolDiffState.status === 'read' ? symbolDiffState.diff.changes : [],
+  )
+  expect(buildSemanticDiffPage({fileDiffs}).publicSurface).toEqual([
+    {
+      subject: 'crossFileMove',
+      deleted: {file: {itemId: 'item-src/cart.ts', path: 'src/cart.ts'}, change: cartChanges[0]},
+      added: {file: {itemId: 'item-src/price.ts', path: 'src/price.ts'}, change: priceChanges[0]},
+      effect: 'unknown',
+      reason: 'movedToOtherFile',
+    },
+  ])
+})
+
+test.each([
+  {
+    name: 'not exported before and exported after',
+    exportBefore: '',
+    exportAfter: 'export ',
+    publicSurface: ['additive movedAndNowExported: src/cart.ts total -> src/price.ts total'],
+    movesAndRenames: [],
+  },
+  {
+    name: 'exported before and not after',
+    exportBefore: 'export ',
+    exportAfter: '',
+    publicSurface: ['unknown movedToOtherFile: src/cart.ts total -> src/price.ts total'],
+    movesAndRenames: [],
+  },
+  {
+    name: 'exported on neither side',
+    exportBefore: '',
+    exportAfter: '',
+    publicSurface: [],
+    movesAndRenames: ['src/cart.ts total -> src/price.ts total'],
+  },
+])(
+  'a function that moved to another file and is $name',
+  async ({exportBefore, exportAfter, publicSurface, movesAndRenames}) => {
+    const page = await buildPageFromRevisions(
+      moveFiles({
+        oldText: `${exportBefore}${TOTAL_FUNCTION}`,
+        newText: `${exportAfter}${TOTAL_FUNCTION}`,
+      }),
+    )
+    expect(page.publicSurface.map(describeRow)).toEqual(publicSurface)
+    expect(page.movesAndRenames.map(describeMoveOrRename)).toEqual(movesAndRenames)
+    expect(page.insideFiles).toEqual([])
+  },
+)
+
+test('a cross-file move in a language with no export rule is in moves and renames', () => {
+  const range = lines(1, 3)
+  const fileDiffs = [
+    readFileDiff({path: 'src/a.c', changes: [deleted('run', {bodyHash: 'h', oldRange: range})]}),
+    readFileDiff({path: 'src/b.c', changes: [added('run', {bodyHash: 'h', newRange: range})]}),
+  ]
+  const page = buildSemanticDiffPage({fileDiffs})
+  expect(page.movesAndRenames.map(describeMoveOrRename)).toEqual(['src/a.c run -> src/b.c run'])
+  expect(page.publicSurface).toEqual([])
+  expect(page.insideFiles).toEqual([])
+})
+
+test('a class that moved to another file is one row with its methods', async () => {
+  const page = await buildPageFromRevisions(moveFiles({oldText: `export ${CART_CLASS}`}))
+  expect(page.publicSurface.map(describeRow)).toEqual([
+    'unknown movedToOtherFile: src/cart.ts Cart -> src/price.ts Cart',
+  ])
+  expect(page.movesAndRenames).toEqual([])
+  expect(page.insideFiles).toEqual([])
+})
+
+test.each([
+  {
+    name: 'a new file',
+    files: [
+      {path: 'src/cart.ts', oldSource: `export ${TOTAL_FUNCTION}\n${SUM_FUNCTION}`, newSource: ''},
+      {path: 'src/price.ts', newSource: `export ${TOTAL_FUNCTION}\n${SUM_FUNCTION}`},
+    ],
+  },
+  {
+    name: 'a deleted file',
+    files: [
+      {path: 'src/cart.ts', oldSource: `export ${TOTAL_FUNCTION}\n${SUM_FUNCTION}`},
+      {path: 'src/price.ts', oldSource: '', newSource: `export ${TOTAL_FUNCTION}\n${SUM_FUNCTION}`},
+    ],
+  },
+])('$name whose symbols all moved has no row of its own', async ({files}) => {
+  const page = await buildPageFromRevisions(files)
+  expect(page.publicSurface.map(describeRow)).toEqual([
+    'unknown movedToOtherFile: src/cart.ts total -> src/price.ts total',
+  ])
+  expect(page.movesAndRenames.map(describeMoveOrRename)).toEqual([
+    'src/cart.ts sum -> src/price.ts sum',
+  ])
+  expect(page.insideFiles).toEqual([])
+  expect(page.notAnalyzed.files).toEqual([])
+})
+
+test('a new file names only the exports that did not move into it', async () => {
+  const page = await buildPageFromRevisions([
+    {path: 'src/cart.ts', oldSource: `export ${TOTAL_FUNCTION}`, newSource: ''},
+    {
+      path: 'src/price.ts',
+      newSource: [`export ${TOTAL_FUNCTION}`, 'export const rate = 2', 'export const fee = 1'].join(
+        '\n',
+      ),
+    },
+  ])
+  expect(page.publicSurface.map(describeRow)).toEqual([
+    'unknown movedToOtherFile: src/cart.ts total -> src/price.ts total',
+    'additive fileIsNew: src/price.ts newFile [rate, fee]',
+  ])
+})
+
+test('a symbol whose other side is in a file that is still read shows as a removal', async () => {
+  const [cart] = await Promise.all(
+    moveFiles({oldText: `export ${TOTAL_FUNCTION}`}).map(diffRevisions),
+  )
+  const page = buildSemanticDiffPage({fileDiffs: [cart, pendingFileDiff('src/price.ts')]})
+  expect(page.publicSurface.map(describeRow)).toEqual([
+    'breaking symbolIsGone: src/cart.ts deleted total',
+  ])
+  expect(page.notAnalyzed.pendingFileCount).toBe(1)
 })
 
 test('inside files holds the other symbol changes of the code files', () => {

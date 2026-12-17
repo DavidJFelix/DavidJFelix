@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest'
-import {type ChangeTypes, type CodeViewItem, processFile} from '@pierre/diffs'
+import {type ChangeTypes, type CodeViewItem, DiffRowCursor, processFile} from '@pierre/diffs'
+import type * as DiffsReact from '@pierre/diffs/react'
 import {cleanup, fireEvent, render, screen, within} from '@testing-library/react'
 import type {ComponentProps} from 'react'
 import {expect, onTestFinished, test, vi} from 'vitest'
@@ -9,6 +10,40 @@ import type {SymbolDiffEntry} from '@/symbols/components/use-symbol-diffs'
 import type {SymbolChange, SymbolDiff} from '@/symbols/lib/code-symbol'
 import {diffSymbols} from '@/symbols/lib/diff-symbols'
 import {SemanticDiffView} from './semantic-diff-view'
+
+// The real diff draws into a shadow root, which the queries cannot read. This one draws each row
+// as the unified view does: the prefix, the line number and the text.
+vi.mock('@pierre/diffs/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof DiffsReact>()),
+  FileDiff: StubFileDiff,
+}))
+
+function StubFileDiff({
+  disableWorkerPool,
+  fileDiff,
+  options,
+}: DiffsReact.FileDiffProps<undefined, undefined>) {
+  const cursor = new DiffRowCursor({diff: fileDiff, diffStyle: 'unified'})
+  const rows: string[] = []
+  while (cursor.next()) {
+    if (cursor.hasDeletion && cursor.hasAddition) {
+      rows.push(` ${cursor.additionLineNumber} ${fileDiff.additionLines[cursor.additionLineIndex]}`)
+    } else if (cursor.hasDeletion) {
+      rows.push(`-${cursor.deletionLineNumber} ${fileDiff.deletionLines[cursor.deletionLineIndex]}`)
+    } else {
+      rows.push(`+${cursor.additionLineNumber} ${fileDiff.additionLines[cursor.additionLineIndex]}`)
+    }
+  }
+  return (
+    <pre
+      data-options={JSON.stringify(options)}
+      data-testid="file-diff"
+      data-worker-pool={disableWorkerPool === true ? 'off' : 'on'}
+    >
+      {rows.join('')}
+    </pre>
+  )
+}
 
 const HEADER_LINES: Readonly<Record<ChangeTypes, (path: string) => string[]>> = {
   change: (path) => [`--- a/${path}`, `+++ b/${path}`],
@@ -134,6 +169,7 @@ const DELETED_FILE_PATH = 'src/legacy.ts'
 interface RenderViewParams {
   canReadSymbols?: boolean
   entries?: readonly SymbolDiffEntry[]
+  hasWorkerPoolFailed?: boolean
   isDiffStreaming?: boolean
   items?: readonly CodeViewItem<unknown>[]
 }
@@ -142,26 +178,52 @@ const NO_ENTRIES: readonly SymbolDiffEntry[] = []
 
 const NO_ITEMS: readonly CodeViewItem<unknown>[] = []
 
-function renderView({
+interface ViewPropsParams extends RenderViewParams {
+  onSelectItem: (itemId: string) => void
+  onSelectSymbol: (selection: SymbolSelection) => void
+  retry: () => void
+}
+
+function viewPropsOf({
   canReadSymbols = true,
   entries = NO_ENTRIES,
+  hasWorkerPoolFailed = false,
   isDiffStreaming = false,
   items = NO_ITEMS,
-}: RenderViewParams) {
+  onSelectItem,
+  onSelectSymbol,
+  retry,
+}: ViewPropsParams): ComponentProps<typeof SemanticDiffView> {
+  return {
+    canReadSymbols,
+    diffIndicators: 'bars',
+    hasWorkerPoolFailed,
+    isDiffStreaming,
+    items,
+    lineNumbers: true,
+    onSelectItem,
+    onSelectSymbol,
+    overflow: 'wrap',
+    showBackgrounds: false,
+    symbolDiffs: {entries, retry},
+    themeType: 'dark',
+  }
+}
+
+function renderView(params: RenderViewParams) {
   const onSelectItem = vi.fn<(itemId: string) => void>()
   const onSelectSymbol = vi.fn<(selection: SymbolSelection) => void>()
   const retry = vi.fn<() => void>()
-  const props: ComponentProps<typeof SemanticDiffView> = {
-    canReadSymbols,
-    isDiffStreaming,
-    items,
+  const handlers = {onSelectItem, onSelectSymbol, retry}
+  const {rerender} = render(<SemanticDiffView {...viewPropsOf({...params, ...handlers})} />)
+  onTestFinished(cleanup)
+  return {
     onSelectItem,
     onSelectSymbol,
-    symbolDiffs: {entries, retry},
+    rerenderView: (nextParams: RenderViewParams) =>
+      rerender(<SemanticDiffView {...viewPropsOf({...nextParams, ...handlers})} />),
+    retry,
   }
-  render(<SemanticDiffView {...props} />)
-  onTestFinished(cleanup)
-  return {onSelectItem, onSelectSymbol, retry}
 }
 
 function renderPublicSurface() {
@@ -414,6 +476,198 @@ test('a click on a file row or on a symbol with no line selects the file', () =>
 
   expect(onSelectItem.mock.calls).toEqual([[CODE_PATH], [DELETED_FILE_PATH]])
   expect(onSelectSymbol).not.toHaveBeenCalled()
+})
+
+// Each line of the file changes, so a symbol on lines a to b has 2 * (b - a + 1) changed lines.
+function everyLineChangedItem(path: string, lineCount: number): CodeViewItem<unknown> {
+  const hunk = [
+    `@@ -1,${lineCount} +1,${lineCount} @@`,
+    ...Array.from({length: lineCount}, (_, index) => [
+      `-old line ${index + 1}`,
+      `+new line ${index + 1}`,
+    ]).flat(),
+  ]
+  const header = [`diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`]
+  const fileDiff = processFile([...header, ...hunk, ''].join('\n'))
+  if (fileDiff === undefined) {
+    throw new Error('The test diff text has no file diff')
+  }
+  return {id: path, type: 'diff', fileDiff}
+}
+
+const EFFECT_CHANGES = {
+  unknown: exported({type: 'modified', kind: 'class', qualifiedName: 'Store', ...both(1, 2)}),
+  breaking: exported({type: 'deleted', qualifiedName: 'legacyLogin', oldRange: lines(3, 3)}),
+  additive: exported({type: 'added', qualifiedName: 'openSession', newRange: lines(4, 4)}),
+  compatible: exported({
+    type: 'modified',
+    qualifiedName: 'readSession',
+    ...both(5, 5),
+    oldDeclaration: 'export function readSession()',
+    newDeclaration: 'export function readSession()',
+  }),
+}
+
+function both(startLine: number, endLine: number) {
+  return {oldRange: lines(startLine, endLine), newRange: lines(startLine, endLine)}
+}
+
+function renderEffectRows() {
+  return renderView({
+    items: [everyLineChangedItem(CODE_PATH, 6)],
+    entries: [readEntry(CODE_PATH, Object.values(EFFECT_CHANGES))],
+  })
+}
+
+test('an unknown row shows the diff of its symbol at first', () => {
+  renderEffectRows()
+  const row = within(rowOf(/^Store/))
+
+  expect(
+    row.getByRole('button', {name: 'Hide the diff 2 added and 2 deleted lines'}),
+  ).toHaveAttribute('aria-expanded', 'true')
+  expect(row.getByTestId('file-diff')).toHaveTextContent(
+    '-1 old line 1 -2 old line 2 +1 new line 1 +2 new line 2',
+  )
+})
+
+test.each([
+  {name: /^legacyLogin/, text: '-3 old line 3'},
+  {name: /^openSession/, text: '+4 new line 4'},
+  {name: /^readSession/, text: '-5 old line 5 +5 new line 5'},
+])(
+  'the breaking, additive and compatible row of $name starts folded and opens',
+  async ({name, text}) => {
+    renderEffectRows()
+    const row = within(rowOf(name))
+    const control = row.getByRole('button', {name: /^Show the diff/})
+    expect(control).toHaveAttribute('aria-expanded', 'false')
+    expect(row.queryByTestId('file-diff')).not.toBeInTheDocument()
+
+    fireEvent.click(control)
+
+    expect(await row.findByTestId('file-diff')).toHaveTextContent(text)
+    expect(control).toHaveAccessibleName(/^Hide the diff/)
+    fireEvent.click(control)
+    expect(await row.findByRole('button', {name: /^Show the diff/})).toBe(control)
+  },
+)
+
+test('only the first 6 unknown rows with at most 40 changed lines are open at first', () => {
+  const longChange = exported({
+    type: 'modified',
+    kind: 'class',
+    qualifiedName: 'Long',
+    ...both(1, 21),
+  })
+  const shortChanges = Array.from({length: 7}, (_, index) =>
+    exported({
+      type: 'modified',
+      kind: 'class',
+      qualifiedName: `Short${index}`,
+      ...both(22 + index, 22 + index),
+    }),
+  )
+  renderView({
+    items: [everyLineChangedItem(CODE_PATH, 30)],
+    entries: [readEntry(CODE_PATH, [longChange, ...shortChanges])],
+  })
+
+  expect(
+    within(rowOf(/^Long/)).getByRole('button', {name: /^Show the diff 21 added/}),
+  ).toBeInTheDocument()
+  expect(screen.getAllByTestId('file-diff')).toHaveLength(6)
+  expect(within(rowOf(/^Short6/)).queryByTestId('file-diff')).not.toBeInTheDocument()
+})
+
+test('a row that leaves the first 6 unknown rows after a later read starts folded', () => {
+  const items = [everyLineChangedItem('src/a.ts', 6), everyLineChangedItem('src/b.ts', 1)]
+  const firstFileChanges = Array.from({length: 6}, (_, index) =>
+    exported({
+      type: 'modified',
+      kind: 'class',
+      qualifiedName: `Early${index}`,
+      ...both(index + 1, index + 1),
+    }),
+  )
+  const lateEntry = readEntry('src/b.ts', [
+    exported({type: 'modified', kind: 'class', qualifiedName: 'Late', ...both(1, 1)}),
+  ])
+  const {rerenderView} = renderView({items, entries: [lateEntry]})
+  expect(within(rowOf(/^Late/)).getByTestId('file-diff')).toBeInTheDocument()
+
+  rerenderView({items, entries: [readEntry('src/a.ts', firstFileChanges), lateEntry]})
+
+  expect(within(rowOf(/^Late/)).getByRole('button', {name: /^Show the diff/})).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  )
+  expect(screen.getAllByTestId('file-diff')).toHaveLength(6)
+})
+
+test('a row with no changed line of its own has no control', () => {
+  renderView({
+    items: [everyLineChangedItem(CODE_PATH, 2)],
+    entries: [
+      readEntry(CODE_PATH, [
+        exported({type: 'modified', kind: 'class', qualifiedName: 'Store', ...both(20, 30)}),
+      ]),
+    ],
+  })
+
+  expect(within(rowOf(/^Store/)).queryByRole('button', {name: /the diff/})).not.toBeInTheDocument()
+})
+
+test('the rows of moves and renames and of inside files can show their diff', async () => {
+  renderView({
+    items: [everyLineChangedItem(CODE_PATH, 6)],
+    entries: [
+      readEntry(CODE_PATH, [
+        {...EFFECT_CHANGES.compatible, isExported: false},
+        {
+          type: 'renamed',
+          kind: 'function',
+          name: 'toAuthHeader',
+          qualifiedName: 'toAuthHeader',
+          previousQualifiedName: 'toHeader',
+          ...both(1, 1),
+          isExported: false,
+        },
+      ]),
+    ],
+  })
+  const renamedRow = within(rowOf(/^toHeader to toAuthHeader/))
+  expect(screen.queryByTestId('file-diff')).not.toBeInTheDocument()
+
+  fireEvent.click(renamedRow.getByRole('button', {name: /^Show the diff/}))
+
+  expect(await renamedRow.findByTestId('file-diff')).toHaveTextContent(
+    '-1 old line 1 +1 new line 1',
+  )
+  expect(
+    within(rowOf(/^readSession/)).getByRole('button', {name: /^Show the diff/}),
+  ).toBeInTheDocument()
+})
+
+test('the diff under a row takes the settings of the full diff in the unified view', () => {
+  renderView({
+    hasWorkerPoolFailed: true,
+    items: [everyLineChangedItem(CODE_PATH, 6)],
+    entries: [readEntry(CODE_PATH, [EFFECT_CHANGES.unknown])],
+  })
+  const fileDiff = screen.getByTestId('file-diff')
+
+  expect(JSON.parse(fileDiff.dataset.options ?? '{}')).toMatchObject({
+    themeType: 'dark',
+    diffStyle: 'unified',
+    diffIndicators: 'bars',
+    overflow: 'wrap',
+    disableBackground: true,
+    disableLineNumbers: false,
+    disableFileHeader: true,
+    hunkSeparators: 'simple',
+  })
+  expect(fileDiff.dataset.workerPool).toBe('off')
 })
 
 test('a group of more than 8 additive rows is closed at first and opens', async () => {

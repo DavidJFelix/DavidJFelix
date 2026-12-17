@@ -391,7 +391,8 @@ test('only a row with an unknown effect is open at first', () => {
 
 const CONSTANT_COUNT = 50
 
-// One changed line for each of CONSTANT_COUNT constants, at the line of the same number.
+// One deleted and one added line for each of CONSTANT_COUNT constants, at the line of the same
+// number.
 const CONSTANTS_PATCH = [
   `--- a/${SHAPES_PATH}`,
   `+++ b/${SHAPES_PATH}`,

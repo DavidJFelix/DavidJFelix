@@ -33,6 +33,7 @@ const liveRequest = (overrides: Partial<LiveRequest> = {}): LiveRequest => ({
   tools: [LIST_DIRECTORY],
   runTool: async () => ({content: 'a.ts\nb.ts'}),
   maxSteps: 3,
+  modelCalls: 0,
   ...overrides,
 })
 
@@ -131,12 +132,31 @@ test('the model sees only the tools of the caller, as direct tool calls', async 
 
 test('a tool call runs the callback of its session with the arguments as JSON text', async () => {
   const runTool = vi.fn<NonNullable<ReviewAgentRequest['runTool']>>(async () => ({content: 'a.ts'}))
-  const {callerTool} = await setUpPlugin(liveRequest({runTool}))
+  const {callerTool, runHooks} = await setUpPlugin(liveRequest({runTool}))
+  runHooks(contextEvent())
 
   const result = await callerTool('list_directory').execute({path: ''}, {sessionID: SESSION})
 
   expect(result).toEqual({content: 'a.ts'})
-  expect(runTool).toHaveBeenCalledWith({name: 'list_directory', arguments: '{"path":""}'})
+  expect(runTool).toHaveBeenCalledWith({name: 'list_directory', arguments: '{"path":""}', step: 1})
+})
+
+test('the tool calls of one model call carry its step, and the calls of the next model call carry the next step', async () => {
+  const runTool = vi.fn<NonNullable<ReviewAgentRequest['runTool']>>(async () => ({content: 'a.ts'}))
+  const {callerTool, runHooks} = await setUpPlugin(liveRequest({runTool}))
+  const callTool = (path: string) =>
+    callerTool('list_directory').execute({path}, {sessionID: SESSION})
+
+  runHooks(contextEvent())
+  await Promise.all([callTool('a'), callTool('b')])
+  runHooks(contextEvent())
+  await callTool('c')
+
+  expect(runTool.mock.calls.map(([{arguments: args, step}]) => [args, step])).toEqual([
+    ['{"path":"a"}', 1],
+    ['{"path":"b"}', 1],
+    ['{"path":"c"}', 2],
+  ])
 })
 
 test('a failed callback removes the live request of its session', async () => {

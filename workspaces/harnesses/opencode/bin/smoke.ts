@@ -20,14 +20,17 @@
 //    callback fails must end without another model call. The request whose
 //    tool result ends the turn must also end without another model call, and
 //    its answer must be `done` with the reason "ended by the caller".
-// 5. `/smoke/concurrent` sends many requests with the three read tools at the
+// 5. `/smoke/steps` sends a request whose model makes two tool calls in its
+//    first model call and one in its second. The callback must get step 1
+//    with the first two calls and step 2 with the third.
+// 6. `/smoke/concurrent` sends many requests with the three read tools at the
 //    same time. Each must answer, each callback must get only the tool call of
 //    its request, and the first model calls of all requests must be open on
 //    the model server at the same time.
-// 6. `/smoke/storage` reads the database of the object after the first request
+// 7. `/smoke/storage` reads the database of the object after the first request
 //    and after all requests. OpenCode must have the same number of rows, so no
 //    request leaves its prompt, tool results or answer behind.
-// 7. Each model call of all requests must have the caps of a model call of the
+// 8. Each model call of all requests must have the caps of a model call of the
 //    tool loop in revision.city.
 //
 // The Worker serves these paths only when SMOKE_TEST is `true`, which only this
@@ -48,6 +51,9 @@ const MODEL_DELAY_MS = 1_000
 const USAGE = {prompt_tokens: 1200, completion_tokens: 8, total_tokens: 1208, cost: 0.0001}
 // The model server cuts the reply to a request whose system prompt has this.
 const CUT_MARK = 'The cap cuts your reply.'
+// The model server makes two tool calls at once for a request whose system
+// prompt has this.
+const STEPS_MARK = 'Call two tools at once.'
 const CAPS = {
   max_completion_tokens: 32_000,
   reasoning: {effort: 'medium'},
@@ -63,6 +69,7 @@ interface ModelCall {
   model: string
   system: string
   tools: string[]
+  earlierReplies: number
   last?: Record<string, unknown>
   caps: Record<string, unknown>
 }
@@ -90,6 +97,7 @@ function toModelCall(body: unknown): ModelCall {
     tools: records(request.tools).map((tool) =>
       isRecord(tool.function) ? String(tool.function.name) : '',
     ),
+    earlierReplies: messages.filter(({role}) => role === 'assistant').length,
     last: messages.at(-1),
     caps: Object.fromEntries(Object.keys(CAPS).map((key) => [key, request[key]])),
   }
@@ -99,17 +107,25 @@ function toModelCall(body: unknown): ModelCall {
 // got only the tool call of its own request.
 const toolArguments = (system: string) => JSON.stringify({path: system})
 
+const toolCalls = (system: string, names: readonly (string | undefined)[]) => ({
+  role: 'assistant',
+  content: null,
+  tool_calls: names.map((name, index) => ({
+    index,
+    id: `call_smoke_${index}`,
+    type: 'function',
+    function: {name, arguments: toolArguments(system)},
+  })),
+})
+
 // The model calls the first tool once, then answers with the tool result. A
 // request without tools gets the answer `ready`.
-function reply({system, tools, last}: ModelCall): object {
+function reply({system, tools, earlierReplies, last}: ModelCall): object {
+  if (system.includes(STEPS_MARK) && earlierReplies < 2) {
+    return toolCalls(system, earlierReplies === 0 ? tools.slice(0, 2) : tools.slice(2, 3))
+  }
   if (last?.role === 'user' && tools.length > 0) {
-    const call = {
-      index: 0,
-      id: 'call_smoke',
-      type: 'function',
-      function: {name: tools[0], arguments: toolArguments(system)},
-    }
-    return {role: 'assistant', content: null, tool_calls: [call]}
+    return toolCalls(system, [tools[0]])
   }
   return {
     role: 'assistant',
@@ -285,7 +301,7 @@ function checkToolCase(result: Record<string, unknown>): string | null {
   if (wrongTools !== undefined) {
     return `${system} The model got the tools ${JSON.stringify(wrongTools.tools)}`
   }
-  const expectedCalls = [{name: tools.toSorted()[0], arguments: toolArguments(system)}]
+  const expectedCalls = [{name: tools.toSorted()[0], arguments: toolArguments(system), step: 1}]
   if (JSON.stringify(result.calls) !== JSON.stringify(expectedCalls)) {
     return `${system} The callback got ${JSON.stringify(result.calls)}`
   }
@@ -324,6 +340,23 @@ async function checkTools(): Promise<string | null> {
     problems.push('no request ran')
   }
   return problems.length === 0 ? null : `/smoke/tools -> ${problems.join('; ')}`
+}
+
+// The calls of one model call can reach the callback in any order.
+async function checkSteps(): Promise<string | null> {
+  const result = await get('/smoke/steps')
+  const {system, tools, calls, answer} = isRecord(result) ? result : {}
+  const [first, second, third] = Array.isArray(tools) ? tools.map(String).toSorted() : []
+  const steps = records(calls)
+    .map(({name, step}) => `${String(step)} ${String(name)}`)
+    .toSorted()
+  const expected = [`1 ${first}`, `1 ${second}`, `2 ${third}`]
+  const answered = isRecord(answer) && answer.status === 'done' && answer.toolCalls === 3
+  return answered &&
+    JSON.stringify(steps) === JSON.stringify(expected) &&
+    callsWithSystem(system).length === 3
+    ? null
+    : `/smoke/steps -> the tool calls did not carry the steps ${JSON.stringify(expected)}: ${JSON.stringify(result)}`
 }
 
 async function checkConcurrent(): Promise<string | null> {
@@ -382,6 +415,7 @@ async function check(): Promise<string | null> {
     (await checkCut()) ??
     (await checkModels()) ??
     (await checkTools()) ??
+    (await checkSteps()) ??
     (await checkConcurrent()) ??
     (await checkStorage(afterFirstRequest)) ??
     checkCaps()
@@ -394,7 +428,7 @@ try {
     const problem = await check()
     if (problem === null) {
       console.log(
-        'OK: the harness capped each model call, answered with two models, ran the tools of many requests, and kept no session',
+        'OK: the harness capped each model call, answered with two models, ran the tools of many requests with their steps, and kept no session',
       )
     } else {
       console.error(`::error::smoke test failed — ${problem}`)

@@ -21,6 +21,8 @@ export interface ToolCall {
   name: string
   // The arguments as JSON text.
   arguments: string
+  // The model call that made the tool call, from 1.
+  step: number
 }
 
 export interface ToolResult {
@@ -48,6 +50,7 @@ export interface ReviewAgentRequest {
 
 // A request while its caller waits for the answer.
 export type LiveRequest = Omit<ReviewAgentRequest, 'prompt' | 'model'> & {
+  modelCalls: number
   isTurnEnded?: true
 }
 
@@ -65,7 +68,7 @@ export function toLiveRequest({system, tools, runTool, maxSteps}: ReviewAgentReq
   if ((tools?.length ?? 0) > 0 && runTool === undefined) {
     throw new Error('The request has tools but no runTool, so the harness cannot run a tool call.')
   }
-  return {system, tools, runTool, maxSteps}
+  return {system, tools, runTool, maxSteps, modelCalls: 0}
 }
 
 // OpenCode sets up one instance for each key, and the sessions with the same
@@ -116,9 +119,9 @@ export interface CallerToolsPlugin {
 
 export interface CallerToolsPluginParams {
   toolSetKey: string
-  // The live requests by session id. The plugin removes the request of a
-  // session whose callback fails, and marks the request whose callback ends
-  // the turn.
+  // The live requests by session id. The plugin counts the model calls of each
+  // request, removes the request of a session whose callback fails, and marks
+  // the request whose callback ends the turn.
   requests: Map<string, LiveRequest>
 }
 
@@ -138,7 +141,11 @@ export function callerToolsPlugin({
         throw new Error(`The caller of session ${sessionID} is gone.`)
       }
       try {
-        const {content, endTurn} = await request.runTool({name, arguments: JSON.stringify(input)})
+        const {content, endTurn} = await request.runTool({
+          name,
+          arguments: JSON.stringify(input),
+          step: request.modelCalls,
+        })
         // A tool call at the same time can fail and remove the request.
         const live = requests.get(sessionID)
         if (endTurn === true && live !== undefined) {
@@ -183,6 +190,7 @@ export function callerToolsPlugin({
         if (continuesCutReply(event.messages)) {
           throw new Error(CUT_REPLY_REASON)
         }
+        requests.set(event.sessionID, {...request, modelCalls: request.modelCalls + 1})
         event.system = [{type: 'text', text: request.system}]
         event.options = capModelCall(event.options)
       })

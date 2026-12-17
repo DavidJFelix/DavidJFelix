@@ -22,9 +22,15 @@ export interface ReviewAgentRequest {
   tools?: readonly ToolDefinition[]
   // The harness calls this function through Workers RPC for each tool call. A
   // rejection fails the turn, so a tool puts its errors in `content`.
-  runTool?: (call: ReviewToolCall) => Promise<ToolResult>
+  runTool?: (call: AgentToolCall) => Promise<ToolResult>
   // The most model calls for the request.
   maxSteps?: number
+}
+
+interface AgentToolCall extends ReviewToolCall {
+  // The model call that made the tool call, from 1. An older harness sends
+  // none, and then each call counts as its own step.
+  step?: number
 }
 
 interface ToolResult {
@@ -74,13 +80,14 @@ export const REVIEW_AGENT_TIMEOUT_MS = 5 * 60_000
 const TOOL_CALL_BUDGET = 10
 
 // By the third, the model has ignored two notes.
-const REFUSALS_TO_END = 3
-const EMPTY_SUBMITS_TO_END = 3
+const REFUSED_STEPS_TO_END = 3
+const EMPTY_SUBMIT_STEPS_TO_END = 3
 
-const MAX_CALLS_THAT_GO_ON = TOOL_CALL_BUDGET + REFUSALS_TO_END - 1 + EMPTY_SUBMITS_TO_END - 1
+const MAX_STEPS_THAT_GO_ON =
+  TOOL_CALL_BUDGET + REFUSED_STEPS_TO_END - 1 + EMPTY_SUBMIT_STEPS_TO_END - 1
 
 // One step past the most that the tool results allow, so OpenCode never takes the tools away.
-const MAX_STEPS = MAX_CALLS_THAT_GO_ON + 2
+const MAX_STEPS = MAX_STEPS_THAT_GO_ON + 2
 
 // The reason of a harness answer after `endTurn` (caller-tools.ts in the harness).
 const ENDED_BY_CALLER = 'ended by the caller'
@@ -145,6 +152,7 @@ export function createReviewAgentAsk({
     const runFields = () => ({
       durationMs: Date.now() - startedAt,
       emptySubmits: runner.emptySubmits(),
+      refusedSteps: runner.refusedSteps(),
       budgetEnded: runner.budgetEnded(),
     })
     try {
@@ -210,8 +218,24 @@ interface ToolRunner {
   // The arguments of the first submit_answer call that had an answer.
   submitted: () => string | undefined
   emptySubmits: () => number
+  refusedSteps: () => number
   // True when a read tool call was cut or not run because a budget was used up.
   budgetEnded: () => boolean
+}
+
+// Counts the steps that hold at least one call of a kind.
+function createStepCounter() {
+  let count = 0
+  let lastStep: number | undefined
+  return {
+    add: (step: number | undefined) => {
+      if (step === undefined || step !== lastStep) {
+        count += 1
+        lastStep = step
+      }
+    },
+    count: () => count,
+  }
 }
 
 // The budgets end the review through the tool results, which tell the model
@@ -223,19 +247,21 @@ function createToolRunner(tools: ReviewTools | undefined): ToolRunner {
   let stopped = false
   let submitted: string | undefined
   let emptySubmits = 0
-  let refusals = 0
+  const emptySubmitSteps = createStepCounter()
+  const refusedSteps = createStepCounter()
   let budgetEnded = false
   let endedWithoutAnswer: NoAnswerEnd | undefined
   const ended = () => (submitted === undefined ? endedWithoutAnswer : 'answer')
   const reads = new Map<string, FileRead>()
 
-  const submit = (call: ReviewToolCall): string => {
+  const submit = (call: AgentToolCall): string => {
     if (submitted !== undefined) {
       return ANSWER_IN
     }
     if (isEmptyObjectText(call.arguments)) {
       emptySubmits += 1
-      if (emptySubmits >= EMPTY_SUBMITS_TO_END) {
+      emptySubmitSteps.add(call.step)
+      if (emptySubmitSteps.count() >= EMPTY_SUBMIT_STEPS_TO_END) {
         endedWithoutAnswer ??= 'empty-submits'
       }
       return ASK_FOR_ANSWER_AGAIN
@@ -244,7 +270,7 @@ function createToolRunner(tools: ReviewTools | undefined): ToolRunner {
     return ANSWER_IN
   }
 
-  const read = async (call: ReviewToolCall): Promise<string> => {
+  const read = async (call: AgentToolCall): Promise<string> => {
     if (submitted !== undefined) {
       return NOT_RUN_AFTER_ANSWER
     }
@@ -255,8 +281,8 @@ function createToolRunner(tools: ReviewTools | undefined): ToolRunner {
       outputBudget <= 0
     ) {
       budgetEnded = true
-      refusals += 1
-      if (refusals >= REFUSALS_TO_END) {
+      refusedSteps.add(call.step)
+      if (refusedSteps.count() >= REFUSED_STEPS_TO_END) {
         endedWithoutAnswer ??= 'budget'
       }
       return NOT_RUN_OVER_BUDGET
@@ -296,6 +322,7 @@ function createToolRunner(tools: ReviewTools | undefined): ToolRunner {
     reads: () => [...reads.values()],
     submitted: () => submitted,
     emptySubmits: () => emptySubmits,
+    refusedSteps: refusedSteps.count,
     budgetEnded: () => budgetEnded,
   }
 }
@@ -375,8 +402,8 @@ function toResult({answer, submitted, reads, endedWithoutAnswer}: ToResultParams
 }
 
 const NO_ANSWER_END_REASONS: Readonly<Record<NoAnswerEnd, string>> = {
-  budget: `the tool budget refused ${REFUSALS_TO_END} tool calls`,
-  'empty-submits': `${EMPTY_SUBMITS_TO_END} submit_answer calls had no answer`,
+  budget: `the tool budget refused tool calls in ${REFUSED_STEPS_TO_END} steps`,
+  'empty-submits': `submit_answer calls in ${EMPTY_SUBMIT_STEPS_TO_END} steps had no answer`,
 }
 
 interface DescribeMissingAnswerParams {

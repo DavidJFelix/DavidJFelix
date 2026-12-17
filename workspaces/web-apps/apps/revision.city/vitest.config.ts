@@ -38,16 +38,13 @@ export default defineConfig({
     // @pierre/icons ships ESM with imports that have no file extension, which
     // Node cannot load. Vite transforms the package so that the imports resolve.
     server: {deps: {inline: ['@pierre/icons']}},
-    // The coverage gate covers the unit-tested logic: the helpers in src/lib, the
-    // client-config resolver, the PR review engine (src/reviews/lib), the inbox
-    // logic (src/inbox/lib), the Semantic Diff logic (src/semantic-diff/lib), the
-    // flag list (src/flags), the XState stores (src/**/state), and the viewer and
-    // Symbols modules that have full coverage. The build and the smoke test
+    // The coverage gate covers the unit-tested logic. The build and the smoke test
     // exercise the route glue, the flags loader and the client bootstrap instead.
     coverage: {
       provider: 'v8',
       include: [
         'src/lib/**',
+        'src/accounts/lib/**',
         'src/observability/config.ts',
         'src/reviews/lib/**',
         'src/inbox/lib/**',

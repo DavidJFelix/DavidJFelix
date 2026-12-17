@@ -139,8 +139,9 @@ function NewsletterSignup() {
               return
             }
             setStatus('sending')
-            void subscribeToNewsletter({data: {email}}).then((subscribed) =>
-              setStatus(subscribed ? 'subscribed' : 'error'),
+            void subscribeToNewsletter({data: {email}}).then(
+              (subscribed) => setStatus(subscribed ? 'subscribed' : 'error'),
+              () => setStatus('error'),
             )
           }}
         >

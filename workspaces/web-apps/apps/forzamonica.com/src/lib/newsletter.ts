@@ -1,12 +1,13 @@
 import {createServerFn} from '@tanstack/react-start'
 
 import {createLoopsContact} from '@/lib/loops.ts'
+import {subscribeToNewsletterInput} from '@/lib/newsletter-input.ts'
 
 // Dark until the LOOPS_API_KEY secret is set (`cf workers secrets update
 // LOOPS_API_KEY`, or `.dev.vars` locally): submissions resolve false and the
 // form shows its error state rather than pretending to subscribe anyone.
 export const subscribeToNewsletter = createServerFn({method: 'POST'})
-  .validator((input: {email: string}) => input)
+  .validator(subscribeToNewsletterInput)
   .handler(async ({data: {email}}): Promise<boolean> => {
     // Dynamic import: `cloudflare:workers` only resolves in the workerd SSR
     // environment, and this keeps it out of the client bundle entirely.

@@ -10,6 +10,7 @@ import {QuantityField} from '@/components/QuantityField.tsx'
 import {formatPrice} from '@/lib/format-price.ts'
 import {kindTone, productKind} from '@/lib/product-kind.ts'
 import {fetchCart, removeCartLine, updateCartLine, updateCartNote} from '@/lib/shopify/cart.ts'
+import {MAX_NOTE_CODE_POINTS} from '@/lib/shopify/limits.ts'
 import type {CartLine} from '@/lib/shopify/queries.ts'
 
 // The shop's flat shipping policy, also quoted on the product page: $6, free
@@ -249,6 +250,7 @@ function GiftNoteField({note, registerFlush}: {note: string; registerFlush: Regi
         type="text"
         value={draft}
         placeholder="Happy birthday, Sam!"
+        maxLength={MAX_NOTE_CODE_POINTS}
         aria-describedby={describedById}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={() => void commit()}

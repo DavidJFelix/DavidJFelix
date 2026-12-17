@@ -189,11 +189,12 @@ Steps, each a small PR:
    result ends the turn at the answer, at the third model call with a read that a budget refuses,
    and at the third model call with a `submit_answer` call with no answer, so the turn never gets to
    OpenCode's step limit (16). The harness sends the number of the model call with each tool call,
-   because one model call can make several tool calls. The `agent call` event tells where the answer
-   came from and how the turn ended, and an ask without an answer is a failure in it. To prove the
-   fix before the harness posts, production uses `shadow`: the tool loop posts the review, and then
-   the harness reviews the same chunks. The harness logs its result and adds one line with its
-   findings and cost to the summary comment (see step 5).
+   because one model call can make several tool calls. As in the tool loop, once a budget is used up
+   the next model call has only `submit_answer` and must call it (`onlyTool`). The `agent call`
+   event tells where the answer came from and how the turn ended, and an ask without an answer is a
+   failure in it. To prove the fix before the harness posts, production uses `shadow`: the tool loop
+   posts the review, and then the harness reviews the same chunks. The harness logs its result and
+   adds one line with its findings and cost to the summary comment (see step 5).
 5. **Comparison.** Findings, cost, and time for the harness and the tool loop on the same pull
    requests. The events `shadow chunk review` and `shadow review` of shadow mode give these numbers
    for each pull request that production reviews, so no replay of past pull requests is needed.

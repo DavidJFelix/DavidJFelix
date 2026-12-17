@@ -27,7 +27,7 @@ export const CUT_NOTE =
 export const SUBMIT_NOW_NOTE =
   'Call submit_answer with the JSON answer that the instructions give. Leave out each finding that you could not check.'
 
-const ANSWER_NOW_NOTE = `The other tools are off now. ${SUBMIT_NOW_NOTE}`
+export const ANSWER_NOW_NOTE = `The other tools are off now. ${SUBMIT_NOW_NOTE}`
 
 // When the tools went off, a model that still wanted to read files wrote its
 // tool calls as text, which does not parse as an answer. With the answer as a

@@ -7,6 +7,7 @@ import {
   type LiveRequest,
   REVIEW_AGENT_ID,
   type ReviewAgentRequest,
+  type SessionHookEvents,
   toLiveRequest,
   toToolSetKey,
 } from './caller-tools'
@@ -20,13 +21,29 @@ const LIST_DIRECTORY = {
 
 const SESSION = 'ses_live'
 
+const SUBMIT_ANSWER = {
+  name: 'submit_answer',
+  description: 'Submit the answer.',
+  parameters: {type: 'object'},
+}
+
 const contextEvent = (overrides: Partial<ContextEvent> = {}): ContextEvent => ({
   sessionID: SESSION,
   system: [],
   messages: [{role: 'user'}],
   options: {maxTokens: 256_000},
+  tools: Object.fromEntries(
+    [LIST_DIRECTORY, SUBMIT_ANSWER].map(({name, description, parameters}) => [
+      name,
+      {description, input: parameters},
+    ]),
+  ),
   ...overrides,
 })
+
+type HookCallbacks = {
+  [Name in keyof SessionHookEvents]: ((event: SessionHookEvents[Name]) => Promise<void> | void)[]
+}
 
 const liveRequest = (overrides: Partial<LiveRequest> = {}): LiveRequest => ({
   system: 'You review one pull request.',
@@ -45,7 +62,7 @@ async function setUpPlugin(request: LiveRequest, requests = new Map<string, Live
     ['shell', 'built-in'],
   ])
   const steps = new Map<string, number | undefined>()
-  const hooks: ((event: ContextEvent) => void)[] = []
+  const hooks: HookCallbacks = {context: [], 'http.request': []}
   const context: CallerToolsContext = {
     tool: {
       transform: async (edit) =>
@@ -65,7 +82,11 @@ async function setUpPlugin(request: LiveRequest, requests = new Map<string, Live
           },
         }),
     },
-    session: {hook: async (_name, callback) => hooks.push(callback)},
+    session: {
+      hook: async (name, callback) => {
+        hooks[name].push(callback)
+      },
+    },
   }
   await callerToolsPlugin({toolSetKey: toToolSetKey(request), requests}).setup(context)
   const callerTool = (name: string) => {
@@ -76,11 +97,19 @@ async function setUpPlugin(request: LiveRequest, requests = new Map<string, Live
     return tool
   }
   const runHooks = (event: ContextEvent) => {
-    for (const hook of hooks) {
-      hook(event)
+    for (const hook of hooks.context) {
+      void hook(event)
     }
   }
-  return {requests, tools, steps, callerTool, runHooks}
+  const sendRequest = async (httpRequest: Request, sessionID = SESSION) => {
+    const event = {sessionID, request: httpRequest}
+    await hooks['http.request'].reduce(async (earlier, hook) => {
+      await earlier
+      await hook(event)
+    }, Promise.resolve())
+    return event.request
+  }
+  return {requests, tools, steps, callerTool, runHooks, sendRequest}
 }
 
 test('the live part of a request leaves out the prompt and the model', () => {
@@ -180,6 +209,59 @@ test('a tool result can end the turn, and OpenCode gets only its content', async
 
   expect(result).toEqual({content: 'The answer is in.'})
   expect(requests.get(SESSION)?.isTurnEnded).toBe(true)
+})
+
+test('a tool result can name the only tool, and the model calls after it get only that tool', async () => {
+  const {callerTool, runHooks} = await setUpPlugin(
+    liveRequest({runTool: async () => ({content: 'a.ts', onlyTool: 'submit_answer'})}),
+  )
+  const first = contextEvent()
+  const next = contextEvent()
+
+  runHooks(first)
+  await callerTool('list_directory').execute({path: ''}, {sessionID: SESSION})
+  runHooks(next)
+
+  expect(Object.keys(first.tools)).toEqual(['list_directory', 'submit_answer'])
+  expect(Object.keys(next.tools)).toEqual(['submit_answer'])
+})
+
+const modelRequest = (body: string) =>
+  new Request('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: {'content-type': 'application/json', 'content-length': String(body.length)},
+    body,
+  })
+
+const TOOLS_BODY = {model: 'vendor/model', tools: [{type: 'function'}]}
+
+test('a model call of a session with an only tool must call a tool', async () => {
+  const {sendRequest} = await setUpPlugin(liveRequest({onlyTool: 'submit_answer'}))
+
+  const sent = await sendRequest(modelRequest(JSON.stringify(TOOLS_BODY)))
+
+  expect(await sent.json()).toEqual({...TOOLS_BODY, tool_choice: 'required'})
+  expect(sent.headers.get('content-length')).toBeNull()
+  expect(sent.headers.get('content-type')).toBe('application/json')
+})
+
+test.each([
+  ['the tool choice of OpenCode', JSON.stringify({...TOOLS_BODY, tool_choice: 'none'})],
+  ['no tools', JSON.stringify({model: 'vendor/model'})],
+  ['an empty tool list', JSON.stringify({model: 'vendor/model', tools: []})],
+  ['a body that is not JSON', 'not json'],
+])('a model call with %s keeps its request', async (_name, body) => {
+  const {sendRequest} = await setUpPlugin(liveRequest({onlyTool: 'submit_answer'}))
+  const request = modelRequest(body)
+
+  expect(await sendRequest(request)).toBe(request)
+})
+
+test('a model call of a session without an only tool keeps its request', async () => {
+  const {sendRequest} = await setUpPlugin(liveRequest())
+  const request = modelRequest(JSON.stringify(TOOLS_BODY))
+
+  expect(await sendRequest(request)).toBe(request)
 })
 
 test('the end of a turn does not bring back a request that a failed tool call removed', async () => {

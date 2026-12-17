@@ -27,10 +27,16 @@ export const updateCartLineInput = z.object({
 
 export const removeCartLineInput = z.object({lineId: shopifyGid('CartLine')})
 
+// A code point is at most two UTF-16 units, so no valid note is over this length.
+const MAX_NOTE_LENGTH = 2 * MAX_NOTE_CODE_POINTS
+
 export const updateCartNoteInput = z.object({
-  note: z.string().refine((note) => Array.from(note).length <= MAX_NOTE_CODE_POINTS, {
-    error: `A cart note holds at most ${MAX_NOTE_CODE_POINTS} characters`,
-  }),
+  note: z
+    .string()
+    .max(MAX_NOTE_LENGTH, {abort: true})
+    .refine((note) => Array.from(note).length <= MAX_NOTE_CODE_POINTS, {
+      error: `A cart note holds at most ${MAX_NOTE_CODE_POINTS} characters`,
+    }),
 })
 
 export const fetchProductInput = z.string()

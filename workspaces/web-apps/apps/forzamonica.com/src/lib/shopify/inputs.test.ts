@@ -94,6 +94,13 @@ test.each<[string, unknown, string]>([
   await expect(execValidator(updateCartNoteInput, input)).rejects.toThrow(`"code": "${code}"`)
 })
 
+test('updateCartNote refuses a note over 10,000 UTF-16 units before it counts the code points', async () => {
+  const refusal = execValidator(updateCartNoteInput, {note: 'a'.repeat(10_001)})
+
+  await expect(refusal).rejects.toThrow('"code": "too_big"')
+  await expect(refusal).rejects.not.toThrow('"code": "custom"')
+})
+
 test.each<[string, unknown]>([
   ['a numeric handle', 1],
   ['an object in place of a handle', {handle: 'slides'}],

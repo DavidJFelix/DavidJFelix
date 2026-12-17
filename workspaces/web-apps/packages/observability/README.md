@@ -1,0 +1,31 @@
+# @davidjfelix/observability
+
+The first-party relays for Sentry and PostHog. A content blocker drops requests to
+`*.ingest.sentry.io` and `*.posthog.com`. So each app sends its telemetry to its own origin, and a
+route on its Worker forwards it. This package holds the relays and every check. It imports no
+framework, so that one adapter package for each framework can turn a relay into a route file. The
+Sentry relay is here; the PostHog relay comes next.
+
+The apps import the TypeScript source, so the package has no build step. Each subpath is its own
+module, and the package has no side effects. The `.` subpath holds only the route constants, so
+client code that imports it gets no relay code.
+
+| Subpath    | Contents                                                                                  |
+| ---------- | ----------------------------------------------------------------------------------------- |
+| `.`        | `SENTRY_TUNNEL_ROUTE` (`/bugs`) and `POSTHOG_PROXY_PREFIX` (`/diag`), for the client SDKs |
+| `./sentry` | `relayToSentry` and `SENTRY_ENVELOPE_BYTE_LIMIT`, for the route at `SENTRY_TUNNEL_ROUTE`  |
+
+## Sentry relay
+
+`relayToSentry(request, {dsn})` forwards an envelope only to the Sentry project of `dsn`, the app's
+own public DSN. The envelope must name the same project in its first line. With no `dsn`, the relay
+forwards nothing and answers 404, so a preview or a local build with no DSN has no relay.
+
+The relay forwards at most `SENTRY_ENVELOPE_BYTE_LIMIT` bytes: one event or transaction at Sentry's
+[1 MiB item limit](https://develop.sentry.dev/sdk/foundations/envelopes/#size-limits), plus its
+header lines. Today the apps send errors and traces only. Raise the limit before an app turns on
+attachments, Session Replay or profiling.
+
+## Time limit
+
+The relay waits 10 seconds for an answer from Sentry, and then answers 504.

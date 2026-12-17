@@ -21,8 +21,9 @@ export async function fetchWithinTimeLimit({
   const timer = setTimeout(() => {
     timeLimit.abort()
   }, UPSTREAM_TIME_LIMIT_MS)
+  const signal = init.signal ? AbortSignal.any([timeLimit.signal, init.signal]) : timeLimit.signal
   try {
-    return await fetch(url, {...init, signal: timeLimit.signal})
+    return await fetch(url, {...init, signal})
   } catch (error) {
     if (timeLimit.signal.aborted) {
       return new Response(null, {status: 504})

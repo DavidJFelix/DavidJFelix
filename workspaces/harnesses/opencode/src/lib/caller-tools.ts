@@ -52,8 +52,9 @@ export interface ReviewAgentRequest {
   runTool?: (call: ToolCall) => Promise<ToolResult>
   // The most model calls in one request.
   maxSteps?: number
-  // After a reply that the length limit cut, the next model call is the one
-  // answer call. It has no reasoning, only this tool, and a required tool call.
+  // A cut reply with no tool call, or a cut inside a call of this tool, makes the
+  // next model call the one answer call. It has no reasoning, only this tool, and
+  // a required tool call.
   // The request ends at a second cut or when the answer call does not end the turn.
   answerTool?: AnswerTool
 }

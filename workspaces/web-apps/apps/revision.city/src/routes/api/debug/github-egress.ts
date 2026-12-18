@@ -28,6 +28,36 @@ const JUNK_GRANT = new URLSearchParams({
   code: '00000000000000000000',
 })
 
+function appTargets(): ProbeTarget[] {
+  const clientId = process.env.GITHUB_APP_CLIENT_ID ?? ''
+  const clientSecret = process.env.GITHUB_APP_CLIENT_SECRET ?? ''
+  const code = '00000000000000000000'
+  return [
+    {
+      name: 'github token form app',
+      url: 'https://github.com/login/oauth/access_token',
+      init: {
+        method: 'POST',
+        headers: {Accept: 'application/json', 'User-Agent': 'revision.city'},
+        body: new URLSearchParams({client_id: clientId, client_secret: clientSecret, code}),
+      },
+    },
+    {
+      name: 'github token basic app',
+      url: 'https://github.com/login/oauth/access_token',
+      init: {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'revision.city',
+          Authorization: `Basic ${btoa(`${clientId}:${clientSecret}`)}`,
+        },
+        body: new URLSearchParams({code}),
+      },
+    },
+  ]
+}
+
 const TARGETS: ProbeTarget[] = [
   {name: 'echo httpbin', url: 'https://httpbin.org/get'},
   {name: 'echo ifconfig', url: 'https://ifconfig.me/all.json'},
@@ -75,7 +105,7 @@ async function handleProbe(request: Request): Promise<Response> {
   const results: {round: number; at: string; probes: ProbeResult[]}[] = []
   for (let round = 0; round < rounds; round++) {
     const at = new Date().toISOString()
-    const probes = await Promise.all(TARGETS.map((target) => probe(target)))
+    const probes = await Promise.all([...TARGETS, ...appTargets()].map((target) => probe(target)))
     results.push({round, at, probes})
   }
   return Response.json(

@@ -95,7 +95,9 @@ sign-in flow and the D1 binding come next.
 A showcase of "vibecoded" apps plus a builder toolchain to create them, rebuilt as a TanStack Start
 app with TanStack AI as the agent framework (plan doc retired with the Flue removal; a new one lands
 when the builder work is picked up). Text chat through OpenRouter is wired (`/api/chat`, in-memory
-conversations, no database yet); the site, endpoint included, sits behind Cloudflare Access.
+conversations, no database yet); the site, endpoint included, sits behind Cloudflare Access. Backlog
+(2026-12-17): add a sign-in check in the app. Access is the only guard on `/api/chat`, so a removed
+Access rule would make the paid model endpoint public.
 
 **Status**: Placeholder
 

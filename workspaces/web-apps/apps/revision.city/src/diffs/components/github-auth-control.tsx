@@ -5,6 +5,7 @@ import {css, cx} from 'styled-system/css'
 import {
   GITHUB_MANAGE_ACCESS_ENDPOINT,
   getCurrentReturnPath,
+  getGitHubDisconnectURL,
   getGitHubLoginURL,
   getGitHubLogoutURL,
   useGitHubSession,
@@ -104,6 +105,9 @@ export const GitHubAuthControl = memo(function GitHubAuthControl({
             <Button type="button" variant="outline" size="sm" onClick={submitLogout}>
               Sign out
             </Button>
+            <Button type="button" variant="outline" size="sm" onClick={submitDisconnect}>
+              Disconnect GitHub
+            </Button>
           </div>
         </>
       ) : (
@@ -141,12 +145,21 @@ function navigateToLogin(): void {
   window.location.assign(getGitHubLoginURL(getCurrentReturnPath()))
 }
 
-// Sign-out is a POST, so it goes as a form submission, and the browser follows
-// the redirect and applies the cleared cookie as it does for a link.
 function submitLogout(): void {
+  submitPost(getGitHubLogoutURL(getCurrentReturnPath()))
+}
+
+function submitDisconnect(): void {
+  submitPost(getGitHubDisconnectURL(getCurrentReturnPath()))
+}
+
+// Sign-out and disconnect are POSTs, so they go as a form submission, and the
+// browser follows the redirect and applies the cleared cookie as it does for a
+// link.
+function submitPost(action: string): void {
   const form = document.createElement('form')
   form.method = 'post'
-  form.action = getGitHubLogoutURL(getCurrentReturnPath())
+  form.action = action
   document.body.appendChild(form)
   form.submit()
 }

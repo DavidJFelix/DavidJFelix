@@ -7,6 +7,7 @@ import {
   type GitHubTokens,
   type GitHubUser,
 } from './account-store'
+import {githubConnections} from './schema'
 
 const stores: [string, () => Promise<AccountStore>][] = [
   ['sqlite', async () => createSqliteAccountStore((await createMigratedDatabase()).db)],
@@ -184,6 +185,37 @@ test.each(stores)(
     expect(await readSession(store, 'hash-2')).toBeDefined()
   },
 )
+
+test.each(stores)(
+  'the %s store disconnects a user: every session ends, also after a new sign-in, and other users stay',
+  async (_name, create) => {
+    const store = await create()
+    const user = await signIn(store, {githubUser: author, sessionIdHash: 'hash-1'})
+    await signIn(store, {githubUser: author, sessionIdHash: 'hash-2'})
+    await signIn(store, {githubUser: reviewer, sessionIdHash: 'hash-3'})
+
+    await store.disconnectUser({userId: user.id, disconnectedAt: days(1)})
+    await signIn(store, {githubUser: author, sessionIdHash: 'hash-4'})
+
+    expect(await readSession(store, 'hash-1')).toBeUndefined()
+    expect(await readSession(store, 'hash-2')).toBeUndefined()
+    expect(await readSession(store, 'hash-3')).toBeDefined()
+    expect(await readSession(store, 'hash-4')).toBeDefined()
+  },
+)
+
+test('the sqlite store deletes the GitHub connection of a disconnected user', async () => {
+  const {db} = await createMigratedDatabase()
+  const store = createSqliteAccountStore(db)
+  const user = await signIn(store, {githubUser: author, sessionIdHash: 'hash-1'})
+  await signIn(store, {githubUser: reviewer, sessionIdHash: 'hash-2'})
+
+  await store.disconnectUser({userId: user.id, disconnectedAt: days(1)})
+
+  const connections = await db.select({userId: githubConnections.userId}).from(githubConnections)
+  expect(connections).toHaveLength(1)
+  expect(connections[0]?.userId).not.toBe(user.id)
+})
 
 test('the sqlite store reads a session in one query', async () => {
   const {db, queries} = await createMigratedDatabase()

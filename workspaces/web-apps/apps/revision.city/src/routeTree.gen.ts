@@ -28,6 +28,7 @@ import { Route as ApiGithubWebhookRouteImport } from './routes/api/github/webhoo
 import { Route as OgDiffsSplatRouteImport } from './routes/og/diffs/$'
 import { Route as ApiAuthGithubCallbackRouteImport } from './routes/api/auth/github/callback'
 import { Route as ApiAuthGithubConfigRouteImport } from './routes/api/auth/github/config'
+import { Route as ApiAuthGithubDisconnectRouteImport } from './routes/api/auth/github/disconnect'
 import { Route as ApiAuthGithubInstallationsRouteImport } from './routes/api/auth/github/installations'
 import { Route as ApiAuthGithubLoginRouteImport } from './routes/api/auth/github/login'
 import { Route as ApiAuthGithubLogoutRouteImport } from './routes/api/auth/github/logout'
@@ -130,6 +131,11 @@ const ApiAuthGithubConfigRoute = ApiAuthGithubConfigRouteImport.update({
   path: '/api/auth/github/config',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthGithubDisconnectRoute = ApiAuthGithubDisconnectRouteImport.update({
+  id: '/api/auth/github/disconnect',
+  path: '/api/auth/github/disconnect',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthGithubInstallationsRoute =
   ApiAuthGithubInstallationsRouteImport.update({
     id: '/api/auth/github/installations',
@@ -172,6 +178,7 @@ export interface FileRoutesByFullPath {
   '/og/diffs/$': typeof OgDiffsSplatRoute
   '/api/auth/github/callback': typeof ApiAuthGithubCallbackRoute
   '/api/auth/github/config': typeof ApiAuthGithubConfigRoute
+  '/api/auth/github/disconnect': typeof ApiAuthGithubDisconnectRoute
   '/api/auth/github/installations': typeof ApiAuthGithubInstallationsRoute
   '/api/auth/github/login': typeof ApiAuthGithubLoginRoute
   '/api/auth/github/logout': typeof ApiAuthGithubLogoutRoute
@@ -196,6 +203,7 @@ export interface FileRoutesByTo {
   '/og/diffs/$': typeof OgDiffsSplatRoute
   '/api/auth/github/callback': typeof ApiAuthGithubCallbackRoute
   '/api/auth/github/config': typeof ApiAuthGithubConfigRoute
+  '/api/auth/github/disconnect': typeof ApiAuthGithubDisconnectRoute
   '/api/auth/github/installations': typeof ApiAuthGithubInstallationsRoute
   '/api/auth/github/login': typeof ApiAuthGithubLoginRoute
   '/api/auth/github/logout': typeof ApiAuthGithubLogoutRoute
@@ -222,6 +230,7 @@ export interface FileRoutesById {
   '/og/diffs/$': typeof OgDiffsSplatRoute
   '/api/auth/github/callback': typeof ApiAuthGithubCallbackRoute
   '/api/auth/github/config': typeof ApiAuthGithubConfigRoute
+  '/api/auth/github/disconnect': typeof ApiAuthGithubDisconnectRoute
   '/api/auth/github/installations': typeof ApiAuthGithubInstallationsRoute
   '/api/auth/github/login': typeof ApiAuthGithubLoginRoute
   '/api/auth/github/logout': typeof ApiAuthGithubLogoutRoute
@@ -249,6 +258,7 @@ export interface FileRouteTypes {
     | '/og/diffs/$'
     | '/api/auth/github/callback'
     | '/api/auth/github/config'
+    | '/api/auth/github/disconnect'
     | '/api/auth/github/installations'
     | '/api/auth/github/login'
     | '/api/auth/github/logout'
@@ -273,6 +283,7 @@ export interface FileRouteTypes {
     | '/og/diffs/$'
     | '/api/auth/github/callback'
     | '/api/auth/github/config'
+    | '/api/auth/github/disconnect'
     | '/api/auth/github/installations'
     | '/api/auth/github/login'
     | '/api/auth/github/logout'
@@ -298,6 +309,7 @@ export interface FileRouteTypes {
     | '/og/diffs/$'
     | '/api/auth/github/callback'
     | '/api/auth/github/config'
+    | '/api/auth/github/disconnect'
     | '/api/auth/github/installations'
     | '/api/auth/github/login'
     | '/api/auth/github/logout'
@@ -322,6 +334,7 @@ export interface RootRouteChildren {
   OgDiffsSplatRoute: typeof OgDiffsSplatRoute
   ApiAuthGithubCallbackRoute: typeof ApiAuthGithubCallbackRoute
   ApiAuthGithubConfigRoute: typeof ApiAuthGithubConfigRoute
+  ApiAuthGithubDisconnectRoute: typeof ApiAuthGithubDisconnectRoute
   ApiAuthGithubInstallationsRoute: typeof ApiAuthGithubInstallationsRoute
   ApiAuthGithubLoginRoute: typeof ApiAuthGithubLoginRoute
   ApiAuthGithubLogoutRoute: typeof ApiAuthGithubLogoutRoute
@@ -463,6 +476,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthGithubConfigRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/github/disconnect': {
+      id: '/api/auth/github/disconnect'
+      path: '/api/auth/github/disconnect'
+      fullPath: '/api/auth/github/disconnect'
+      preLoaderRoute: typeof ApiAuthGithubDisconnectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/github/installations': {
       id: '/api/auth/github/installations'
       path: '/api/auth/github/installations'
@@ -526,6 +546,7 @@ const rootRouteChildren: RootRouteChildren = {
   OgDiffsSplatRoute: OgDiffsSplatRoute,
   ApiAuthGithubCallbackRoute: ApiAuthGithubCallbackRoute,
   ApiAuthGithubConfigRoute: ApiAuthGithubConfigRoute,
+  ApiAuthGithubDisconnectRoute: ApiAuthGithubDisconnectRoute,
   ApiAuthGithubInstallationsRoute: ApiAuthGithubInstallationsRoute,
   ApiAuthGithubLoginRoute: ApiAuthGithubLoginRoute,
   ApiAuthGithubLogoutRoute: ApiAuthGithubLogoutRoute,

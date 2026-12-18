@@ -26,6 +26,8 @@ import {
 
 const GITHUB_AUTHORIZE_URL = 'https://github.com/login/oauth/authorize'
 const GITHUB_TOKEN_URL = 'https://github.com/login/oauth/access_token'
+// A slow GitHub must not hold up the disconnect.
+const TOKEN_REVOKE_TIMEOUT_MS = 3000
 
 export const SESSION_COOKIE_NAME = 'revision-city-session'
 // The cookie that held the GitHub token before the account database.
@@ -322,6 +324,45 @@ export async function handleGitHubLogoutRequest(
   ])
 }
 
+// Revokes the token at GitHub, deletes the connection and ends every session of
+// the user, so no browser stays signed in. The revoke is best effort: a failure
+// is logged and the disconnect goes on.
+export async function handleGitHubDisconnectRequest(
+  request: Request,
+  options: GitHubAuthOptions = {},
+): Promise<Response> {
+  const requestURL = new URL(request.url)
+  const origin = request.headers.get('origin')
+  if (!isNullish(origin) && origin !== requestURL.origin) {
+    return createAuthTextResponse('Disconnect GitHub from this site.', 403)
+  }
+  const sessionId = readSessionId(
+    parseCookies(request.headers.get('cookie')).get(SESSION_COOKIE_NAME),
+  )
+  const accounts = isNullish(sessionId) ? undefined : await readAccountsOf(options)
+  const now = new Date()
+  const account =
+    isNullish(sessionId) || isNullish(accounts)
+      ? undefined
+      : await readAccountSession({accounts, sessionId, host: requestURL.host, now})
+  const credentials = options.credentials ?? readGitHubAppCredentials()
+  if (!isNullish(account) && !isNullish(credentials)) {
+    await revokeGitHubToken({
+      token: account.accessToken,
+      credentials,
+      fetcher: options.fetch ?? fetch,
+    })
+  }
+  if (!isNullish(account) && !isNullish(accounts)) {
+    await accounts.store.disconnectUser({userId: account.userId, disconnectedAt: now})
+  }
+  const secure = isSecureRequest(requestURL)
+  return createRedirectResponse(sanitizeReturnPath(requestURL.searchParams.get('returnTo')), [
+    serializeExpiredCookie(SESSION_COOKIE_NAME, secure),
+    serializeExpiredCookie(OLD_SESSION_COOKIE_NAME, secure),
+  ])
+}
+
 // Forwards a signed-in visitor to GitHub's own page for editing which
 // repositories the app can read. The destination depends on how many
 // installations they have, so it is resolved on the click rather than on every
@@ -592,6 +633,41 @@ function parseJSON(text: string): unknown {
 
 // GitHub also puts the cause of a 4xx or 5xx in a JSON body, so the body is
 // read on every status. A body that is not JSON gives undefined.
+interface RevokeGitHubTokenParams {
+  token: string
+  credentials: GitHubAppCredentials
+  fetcher: GitHubFetch
+}
+
+async function revokeGitHubToken({
+  token,
+  credentials,
+  fetcher,
+}: RevokeGitHubTokenParams): Promise<void> {
+  try {
+    const url = createGitHubApiUrl({path: `/applications/${credentials.clientId}/token`})
+    const response = await fetcher(url, {
+      method: 'DELETE',
+      headers: {
+        ...createGitHubHeaders({media: 'json', authorization: {kind: 'app', credentials}}),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({access_token: token}),
+      signal: AbortSignal.timeout(TOKEN_REVOKE_TIMEOUT_MS),
+    })
+    if (response.status !== 204) {
+      const data = await readJSONBody(response)
+      logGitHubAuthFailure({
+        step: 'token revoke',
+        status: response.status,
+        error: isRecord(data) ? readOptionalString(data.message) : undefined,
+      })
+    }
+  } catch (error) {
+    logGitHubAuthFailure({step: 'token revoke', error: String(error)})
+  }
+}
+
 async function readJSONBody(response: Response): Promise<unknown> {
   try {
     const data: unknown = await response.json()
@@ -601,7 +677,7 @@ async function readJSONBody(response: Response): Promise<unknown> {
   }
 }
 
-type GitHubAuthStep = 'code exchange' | 'user lookup'
+type GitHubAuthStep = 'code exchange' | 'user lookup' | 'token revoke'
 
 interface GitHubAuthFailure {
   step: GitHubAuthStep

@@ -56,6 +56,11 @@ export interface RevokeSessionParams {
   revokedAt: Date
 }
 
+export interface DisconnectUserParams {
+  userId: string
+  disconnectedAt: Date
+}
+
 // A sign-in takes two calls, because the cipher needs the user id before it encrypts the tokens.
 export interface AccountStore {
   // Adds the user, or updates the login and the avatar of the user with the same GitHub user id.
@@ -64,6 +69,8 @@ export interface AccountStore {
   saveSignIn: (params: SaveSignInParams) => Promise<void>
   readSession: (params: ReadSessionParams) => Promise<Account | undefined>
   revokeSession: (params: RevokeSessionParams) => Promise<void>
+  // Ends every session of the user and deletes the GitHub connection.
+  disconnectUser: (params: DisconnectUserParams) => Promise<void>
 }
 
 export function createSqliteAccountStore(db: BaseSQLiteDatabase<'async', unknown>): AccountStore {
@@ -120,6 +127,13 @@ export function createSqliteAccountStore(db: BaseSQLiteDatabase<'async', unknown
         .set({revokedAt})
         .where(and(eq(sessions.idHash, sessionIdHash), isNull(sessions.revokedAt)))
     },
+    disconnectUser: async ({userId, disconnectedAt}) => {
+      await db
+        .update(sessions)
+        .set({revokedAt: disconnectedAt})
+        .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)))
+      await db.delete(githubConnections).where(eq(githubConnections.userId, userId))
+    },
   }
 }
 
@@ -167,6 +181,14 @@ export function createMemoryAccountStore(): AccountStore {
       if (session !== undefined) {
         sessionsByIdHash.set(sessionIdHash, {...session, revokedAt: session.revokedAt ?? revokedAt})
       }
+    },
+    disconnectUser: async ({userId, disconnectedAt}) => {
+      for (const [idHash, session] of sessionsByIdHash) {
+        if (session.userId === userId) {
+          sessionsByIdHash.set(idHash, {...session, revokedAt: session.revokedAt ?? disconnectedAt})
+        }
+      }
+      connectionsByUserId.delete(userId)
     },
   }
 }

@@ -61,7 +61,7 @@ jobs:
           TURBO_SCM_HEAD: ${{ github.event.pull_request.head.sha }}
         run: bun bin/plan-affected-apps.ts snapshots
 
-  # Runs the PR's code and its dependencies, so it gets no write access.
+  # Builds and tests the app with all its dependencies, so it gets no write access.
   refresh:
     name: refresh ${{ matrix.app.dir }}
     needs: plan

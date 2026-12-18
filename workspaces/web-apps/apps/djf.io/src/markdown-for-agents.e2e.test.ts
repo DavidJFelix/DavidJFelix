@@ -12,6 +12,7 @@ test('the home page serves markdown when the request asks for it', async ({reque
   const response = await request.get('/', {headers: MARKDOWN_ACCEPT})
   expect(response.status()).toBe(200)
   expect(response.headers()['content-type']).toBe('text/markdown; charset=utf-8')
+  expect(response.headers().vary).toBe('accept')
   const body = await response.text()
   expect(response.headers()['x-markdown-tokens']).toBe(String(Math.ceil(body.length / 4)))
   // the asset response's ETag describes the HTML bytes and must not be reused
@@ -39,6 +40,7 @@ test('html stays the default for browsers', async ({request}) => {
     const response = await request.get('/', {headers})
     expect(response.status()).toBe(200)
     expect(response.headers()['content-type']).toContain('text/html')
+    expect(response.headers().vary).toBe('accept')
     expect(await response.text()).toContain('<!DOCTYPE html>')
   }
 })

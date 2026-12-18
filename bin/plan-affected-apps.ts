@@ -153,7 +153,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     devMode: '',
     d1DatabaseId: '',
     devD1DatabaseId: '',
-    productionUrl: '',
+    productionUrl: 'https://djf.io',
     probes: [],
   },
   {

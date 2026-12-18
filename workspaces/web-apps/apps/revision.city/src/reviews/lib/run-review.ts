@@ -10,7 +10,13 @@ import {
   listPullRequestFiles,
 } from './github-api'
 import type {Chat} from './openrouter'
-import {createCheckRun, postReview, removeLabel, updateCheckRun} from './publish-review'
+import {
+  createCheckRun,
+  findRunCheckRun,
+  postReview,
+  removeLabel,
+  updateCheckRun,
+} from './publish-review'
 import {readBaseGuides} from './repository-guides'
 import {loadRepositorySnapshot} from './repository-snapshot'
 import {listResolvedFingerprints, syncCheckRunWithThreads} from './resolved-threads'
@@ -150,6 +156,15 @@ export async function runReview({
       })
       return null
     }).catch(() => null)
+  const completeCheckRun = (
+    checkRunId: number,
+    outcome: CheckRunOutcome,
+    output: CheckRunOutput,
+  ) => {
+    const checkRun = checkRunLogic.createStore({status: 'in-progress'})
+    checkRun.trigger.completed({outcome, output})
+    return updateCheckRun({request, repository, checkRunId, state: checkRun.getSnapshot().context})
+  }
   const started = await step('start', async () => {
     if (label !== undefined) {
       // The label only asks for a review. A failed removal does not stop it.
@@ -161,11 +176,33 @@ export async function runReview({
     // A label or a rerun asks for a review of the current head, which can be
     // newer than the head in the event.
     const headSha = label === undefined && !rerun ? eventHeadSha : currentSha
-    return headSha !== undefined && headSha === currentSha
-      ? {headSha, checkRunId: await createCheckRun({request, repository, headSha})}
-      : null
+    if (headSha === undefined || headSha !== currentSha) {
+      return null
+    }
+    const checkRun = {request, repository, headSha, runId}
+    return {
+      headSha,
+      checkRunId: (await findRunCheckRun(checkRun)) ?? (await createCheckRun(checkRun)),
+    }
   }).catch(async (error: unknown) => {
     await logError({}, error)
+    // A start attempt can create the check run and lose the answer.
+    await step(
+      'report failed start',
+      async () => {
+        const {headSha} = await getPullRequest(pull)
+        const checkRunId = await findRunCheckRun({request, repository, headSha, runId})
+        if (checkRunId !== undefined) {
+          await completeCheckRun(
+            checkRunId,
+            'failed',
+            failedOutput('The review could not start', error),
+          )
+        }
+        return null
+      },
+      {retries: 'until-stale'},
+    )
     throw error
   })
   if (started === null) {
@@ -195,11 +232,8 @@ export async function runReview({
       }),
     )
   const isCurrentHead = async () => (await openHeadSha()) === headSha
-  const complete = (outcome: CheckRunOutcome, output: CheckRunOutput) => {
-    const checkRun = checkRunLogic.createStore({status: 'in-progress'})
-    checkRun.trigger.completed({outcome, output})
-    return updateCheckRun({request, repository, checkRunId, state: checkRun.getSnapshot().context})
-  }
+  const complete = (outcome: CheckRunOutcome, output: CheckRunOutput) =>
+    completeCheckRun(checkRunId, outcome, output)
   const loadSnapshot = memoize(() =>
     loadRepositorySnapshot({request, repository, commitSha: headSha}),
   )
@@ -452,11 +486,7 @@ export async function runReview({
     // keeps the check run in progress.
     await step(
       'report failure',
-      () =>
-        complete('failed', {
-          title: 'The review failed',
-          summary: neutralizeMarkdown(String(error).slice(0, 1000)),
-        }),
+      () => complete('failed', failedOutput('The review failed', error)),
       {retries: 'until-stale'},
     )
     await finishRun('failed')
@@ -471,6 +501,10 @@ interface SelectReviewEngineParams {
   chat: Chat
   reviewAgent?: ReviewAgent
   log: LogWideEvent
+}
+
+function failedOutput(title: string, error: unknown): CheckRunOutput {
+  return {title, summary: neutralizeMarkdown(String(error).slice(0, 1000))}
 }
 
 // Throws when the setting asks for the harness and the Worker has no binding

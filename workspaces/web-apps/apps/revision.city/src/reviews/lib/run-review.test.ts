@@ -43,6 +43,8 @@ const NEW_ISSUE_COMMENT = 'POST /repos/acme/repo/issues/7/comments'
 const SUMMARY_COMMENT = 'PATCH /repos/acme/repo/issues/comments/9'
 const checkRunList = (sha: string) =>
   `GET /repos/acme/repo/commits/${sha}/check-runs?check_name=Revision%20City&filter=latest`
+const runCheckRuns = (sha: string) =>
+  `GET /repos/acme/repo/commits/${sha}/check-runs?check_name=Revision%20City&filter=all&per_page=100`
 const PERMISSION = 'GET /repos/acme/repo/collaborators/maintainer/permission'
 
 const movedSha = 'b'.repeat(40)
@@ -77,6 +79,8 @@ const threadsAnswer = (...threads: {isResolved: boolean}[]) => ({
   },
 })
 
+const noCheckRuns = () => ({check_runs: []})
+
 // Answers each request from its route, and records it. The check run list
 // shows the last update of check run 31, and the app has one open thread.
 function fakeGitHub(routes: Record<string, Route> = {}) {
@@ -106,6 +110,7 @@ function fakeGitHub(routes: Record<string, Route> = {}) {
   }
   const allRoutes: Record<string, Route> = {
     ...Object.fromEntries([headSha, movedSha].map((sha) => [checkRunList(sha), listedCheckRun])),
+    ...Object.fromEntries([headSha, movedSha].map((sha) => [runCheckRuns(sha), noCheckRuns])),
     [GRAPHQL]: () => threadsAnswer({isResolved: false}),
     [PERMISSION]: () => ({permission: 'admin'}),
     [PULL]: () => openPull,
@@ -942,6 +947,67 @@ test('runReview fails the check run when GitHub answers again after more retries
     conclusion: 'failure',
     output: {title: 'The review failed'},
   })
+})
+
+// GitHub creates the check run, and the answer does not reach the Worker.
+const lostCreate = () => {
+  throw new Error('The connection closed')
+}
+
+// After a create, GitHub lists the run's check run in progress.
+const runCheckRunsAfter = (creates: number) => ({
+  check_runs: creates > 0 ? [{id: 31, status: 'in_progress', external_id: runId}] : [],
+})
+
+test('runReview completes the check run that a start attempt created and lost, and creates no second one', async () => {
+  const github = fakeGitHub({
+    [CHECK_RUNS]: lostCreate,
+    [runCheckRuns(headSha)]: () => runCheckRunsAfter(github.sent(CHECK_RUNS).length),
+  })
+  const step = createRunStep({
+    step: workflowRetries,
+    config: {retries: {limit: 3, delay: '30 seconds'}},
+  })
+
+  await runReview(runParams({step, request: github.request}))
+
+  expect(github.sent(CHECK_RUNS)).toHaveLength(1)
+  expect(github.sent(CHECK_RUN)).toEqual([
+    expect.objectContaining({body: expect.objectContaining({conclusion: 'success'})}),
+  ])
+})
+
+test('runReview fails the check run that the last start attempt created and lost', async () => {
+  const stepRetries = 3
+  const github = fakeGitHub({
+    // The start attempts before the last fail before GitHub acts.
+    [PULL]: () => {
+      if (github.sent(PULL).length <= stepRetries) {
+        throw new Error('GitHub is down')
+      }
+      return openPull
+    },
+    [CHECK_RUNS]: lostCreate,
+    [runCheckRuns(headSha)]: () => runCheckRunsAfter(github.sent(CHECK_RUNS).length),
+  })
+  const step = createRunStep({
+    step: workflowRetries,
+    config: {retries: {limit: stepRetries, delay: '30 seconds'}},
+  })
+
+  await expect(runReview(runParams({step, request: github.request}))).rejects.toThrow(
+    'The connection closed',
+  )
+
+  expect(github.sent(CHECK_RUNS)).toHaveLength(1)
+  expect(github.sent(CHECK_RUN)).toEqual([
+    expect.objectContaining({
+      body: expect.objectContaining({
+        conclusion: 'failure',
+        output: {title: 'The review could not start', summary: 'Error: The connection closed'},
+      }),
+    }),
+  ])
 })
 
 const failWrite = async () => {

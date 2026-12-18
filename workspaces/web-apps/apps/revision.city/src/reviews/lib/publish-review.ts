@@ -36,17 +36,20 @@ const MAX_COMMENT_PAGES = 30
 
 const ignoredResponse = z.unknown()
 
-export interface CreateCheckRunParams {
+// The check run of one review run on one head.
+export interface RunCheckRunParams {
   request: GitHubRequest
   repository: GitHubRepository
   headSha: string
+  runId: string
 }
 
 export async function createCheckRun({
   request,
   repository,
   headSha,
-}: CreateCheckRunParams): Promise<number> {
+  runId,
+}: RunCheckRunParams): Promise<number> {
   const checkRun = await request({
     method: 'POST',
     path: `${repositoryPath(repository)}/check-runs`,
@@ -54,10 +57,39 @@ export async function createCheckRun({
       name: CHECK_RUN_NAME,
       head_sha: headSha,
       ...encodeCheckRun({status: 'in-progress'}),
+      // A passed or superseded check run keeps it, and `decodeCheckRun` ignores
+      // an external id that it does not know.
+      external_id: runId,
     },
     schema: z.object({id: z.number()}),
   })
   return checkRun.id
+}
+
+// Each review run of the head adds one check run, so one page is enough.
+const RUN_CHECK_RUNS_PAGE = 100
+
+const runCheckRunSchema = z.object({
+  id: z.number(),
+  status: z.string(),
+  external_id: z.string().nullable(),
+})
+
+// GitHub can create a check run and lose the answer, so a retry must look for
+// the run's check run before it creates one.
+export async function findRunCheckRun({
+  request,
+  repository,
+  headSha,
+  runId,
+}: RunCheckRunParams): Promise<number | undefined> {
+  const {check_runs: checkRuns} = await request({
+    path: `${repositoryPath(repository)}/commits/${headSha}/check-runs?check_name=${encodeURIComponent(CHECK_RUN_NAME)}&filter=all&per_page=${RUN_CHECK_RUNS_PAGE}`,
+    schema: z.object({check_runs: z.array(runCheckRunSchema)}),
+  })
+  return checkRuns.find(
+    (checkRun) => checkRun.external_id === runId && checkRun.status !== 'completed',
+  )?.id
 }
 
 export {DISMISS_ACTION} from '../state/check-run-store'

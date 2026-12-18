@@ -112,3 +112,74 @@ test('the theme toggle cycles modes and persists the choice', async ({page}) => 
   await page.reload()
   await expect(page.locator('html')).toHaveClass(/dark/)
 })
+
+const FORM_URL = '/?dist=marathon&today=2026-07-01'
+
+const planLength = (page: Page) => page.getByLabel('Plan length (weeks)')
+const weeklyMileage = (page: Page) => page.getByLabel('Current weekly mileage')
+
+test('typing 16 over a selected plan length gives 16', async ({page}) => {
+  await page.goto(FORM_URL)
+  await planLength(page).selectText()
+  await planLength(page).pressSequentially('16')
+  await expect(planLength(page)).toHaveValue('16')
+  await expect(page).toHaveURL(/[?&]weeks=16(&|$)/)
+})
+
+test('an emptied plan length stays empty until blur, then shows the default', async ({page}) => {
+  await page.goto(`${FORM_URL}&weeks=20`)
+  await planLength(page).fill('')
+  await expect(planLength(page)).toHaveValue('')
+  await planLength(page).blur()
+  await expect(planLength(page)).toHaveValue('18')
+  await expect(page).not.toHaveURL(/[?&]weeks=/)
+})
+
+test('two Backspaces and 35 in the weekly mileage give 35', async ({page}) => {
+  await page.goto(FORM_URL)
+  await weeklyMileage(page).press('End')
+  await weeklyMileage(page).press('Backspace')
+  await weeklyMileage(page).press('Backspace')
+  await weeklyMileage(page).pressSequentially('35')
+  await expect(weeklyMileage(page)).toHaveValue('35')
+  await expect(page).toHaveURL(/[?&]wm=35(&|$)/)
+})
+
+test('a pasted plan length over 52 shows as typed until blur, then 52', async ({page}) => {
+  await page.goto(FORM_URL)
+  await planLength(page).fill('60')
+  await expect(planLength(page)).toHaveValue('60')
+  await expect(page).not.toHaveURL(/[?&]weeks=/)
+  await planLength(page).blur()
+  await expect(planLength(page)).toHaveValue('52')
+  await expect(page).toHaveURL(/[?&]weeks=60(&|$)/)
+})
+
+test('Enter shows the safe value of a weekly mileage under 1', async ({page}) => {
+  await page.goto(FORM_URL)
+  await weeklyMileage(page).fill('0')
+  await expect(weeklyMileage(page)).toHaveValue('0')
+  await weeklyMileage(page).press('Enter')
+  await expect(weeklyMileage(page)).toHaveValue('1')
+  await expect(weeklyMileage(page)).toBeFocused()
+  await expect(page).toHaveURL(/[?&]wm=0(&|$)/)
+})
+
+test('the suggested plan length replaces an edited one', async ({page}) => {
+  await page.goto(FORM_URL)
+  await planLength(page).fill('8')
+  await page.getByRole('button', {name: 'Use 12 weeks'}).click()
+  await expect(planLength(page)).toHaveValue('12')
+})
+
+test('browser back after an edit shows the earlier plan length', async ({page}) => {
+  await page.goto(`${FORM_URL}&weeks=20`)
+  // Form edits replace the history entry; the Home link adds one.
+  await page.getByRole('link', {name: 'Home'}).click()
+  await expect(planLength(page)).toHaveValue('18')
+  await planLength(page).fill('16')
+  await page.goBack()
+  await planLength(page).blur()
+  await expect(planLength(page)).toHaveValue('20')
+  await expect(page).toHaveURL(/[?&]weeks=20(&|$)/)
+})

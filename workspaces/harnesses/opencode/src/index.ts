@@ -28,6 +28,19 @@ const STEPS_SYSTEM = 'You answer the smoke test. Call two tools at once.'
 
 const ONLY_TOOL_SYSTEM = 'You answer the smoke test. Read, then submit.'
 
+// The local model server cuts the first reply of the first request and the
+// first tool call of the second, and every reply of the third.
+const ANSWER_CALL_SYSTEMS = [
+  'You answer the smoke test. The cap cuts your first reply.',
+  'You answer the smoke test. The cap cuts your first tool call.',
+  'You answer the smoke test with an answer tool. The cap cuts your reply.',
+]
+
+const ANSWER_TOOL = {
+  name: 'submit_answer',
+  note: 'The other tools are off now. Call submit_answer.',
+}
+
 const CONCURRENT_REQUESTS = 10
 
 // Each case is one request with one tool, and all of them run at the same time
@@ -164,6 +177,25 @@ async function askWithOnlyTool(agent: Agent) {
   return {system: ONLY_TOOL_SYSTEM, calls, answer}
 }
 
+// Each request gets the answer call after its cut. Its result ends the turn.
+const askWithAnswerCall = (agent: Agent) =>
+  Promise.all(
+    ANSWER_CALL_SYSTEMS.map((system) =>
+      askAndRecordCalls({
+        agent,
+        request: {
+          prompt: 'Read a file, then submit the answer.',
+          system,
+          tools: [smokeTool('read_file'), smokeTool('submit_answer')],
+          maxSteps: 4,
+          answerTool: ANSWER_TOOL,
+        },
+        content: 'The answer is in.',
+        endTurn: true,
+      }).then((result) => ({...result, note: ANSWER_TOOL.note})),
+    ),
+  )
+
 // The Worker has no public host, so only the smoke test reaches this handler.
 export default {
   async fetch(request, env) {
@@ -180,6 +212,8 @@ export default {
         return Response.json(await askWithModels(agent))
       case '/smoke/tools':
         return Response.json(await askWithTools(agent))
+      case '/smoke/answer-call':
+        return Response.json(await askWithAnswerCall(agent))
       case '/smoke/only-tool':
         return Response.json(await askWithOnlyTool(agent))
       case '/smoke/steps':

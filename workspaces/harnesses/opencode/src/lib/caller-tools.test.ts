@@ -3,15 +3,16 @@ import {
   type CallerTool,
   type CallerToolsContext,
   type ContextEvent,
+  CUT_REPLY_REASON,
   callerToolsPlugin,
   type LiveRequest,
+  NO_ANSWER_REASON,
   REVIEW_AGENT_ID,
   type ReviewAgentRequest,
   type SessionHookEvents,
   toLiveRequest,
   toToolSetKey,
 } from './caller-tools'
-import {CUT_REPLY_REASON} from './model-call'
 
 const LIST_DIRECTORY = {
   name: 'list_directory',
@@ -26,6 +27,8 @@ const SUBMIT_ANSWER = {
   description: 'Submit the answer.',
   parameters: {type: 'object'},
 }
+
+const ANSWER_TOOL = {name: 'submit_answer', note: 'The other tools are off now.'}
 
 const contextEvent = (overrides: Partial<ContextEvent> = {}): ContextEvent => ({
   sessionID: SESSION,
@@ -113,7 +116,7 @@ async function setUpPlugin(request: LiveRequest, requests = new Map<string, Live
 }
 
 test('the live part of a request leaves out the prompt and the model', () => {
-  const live = liveRequest()
+  const live = liveRequest({answerTool: ANSWER_TOOL})
 
   expect(toLiveRequest({...live, prompt: 'Review a.ts.', model: 'vendor/model'})).toEqual(live)
 })
@@ -331,11 +334,105 @@ test('each model call gets the caps of the tool loop', async () => {
   })
 })
 
-test('a reply that the cap cut ends the request before OpenCode asks the model to go on', async () => {
-  const {runHooks} = await setUpPlugin(liveRequest())
-  const messages = [{role: 'user'}, {role: 'assistant'}, {role: 'user'}]
+const CUT_REPLY = [{role: 'user'}, {role: 'assistant'}, {role: 'user'}]
 
-  expect(() => runHooks(contextEvent({messages}))).toThrow(CUT_REPLY_REASON)
+const CUT_ANSWER_CALL = [
+  {role: 'user'},
+  {role: 'assistant'},
+  {
+    role: 'tool',
+    content: [
+      {
+        type: 'tool-result',
+        name: 'submit_answer',
+        result: {
+          type: 'error',
+          value: {
+            error: {
+              type: 'tool.input-incomplete',
+              message:
+                'The tool call was not executed because the output token limit (stop reason: length) was reached before you could complete the arguments.',
+            },
+            content: [],
+          },
+        },
+      },
+    ],
+  },
+]
+
+const NOTE_MESSAGE = {role: 'user', content: [{type: 'text', text: ANSWER_TOOL.note}]}
+
+test('a reply that the length limit cut ends a request without an answer tool before OpenCode asks the model to go on', async () => {
+  const {runHooks, requests} = await setUpPlugin(liveRequest())
+
+  expect(() => runHooks(contextEvent({messages: CUT_REPLY}))).toThrow(CUT_REPLY_REASON)
+  expect(requests.get(SESSION)).toMatchObject({endedByCut: true, modelCalls: 0})
+})
+
+test.each([
+  ['a cut reply', CUT_REPLY, [...CUT_REPLY.slice(0, -1), NOTE_MESSAGE]],
+  ['a cut answer call', CUT_ANSWER_CALL, [...CUT_ANSWER_CALL, NOTE_MESSAGE]],
+])(
+  'after %s, the next model call is the answer call: no reasoning, only the answer tool, and the note',
+  async (_name, messages, sent) => {
+    const {runHooks, requests} = await setUpPlugin(liveRequest({answerTool: ANSWER_TOOL}))
+    const event = contextEvent({messages})
+
+    runHooks(event)
+
+    expect(event.options).toMatchObject({maxTokens: 32_000, reasoning: {effort: 'none'}})
+    expect(Object.keys(event.tools)).toEqual(['submit_answer'])
+    expect(event.messages).toEqual(sent)
+    expect(requests.get(SESSION)).toMatchObject({
+      modelCalls: 1,
+      answerCallWithoutReasoning: true,
+      onlyTool: 'submit_answer',
+    })
+  },
+)
+
+test('the answer call must call a tool', async () => {
+  const {runHooks, sendRequest} = await setUpPlugin(liveRequest({answerTool: ANSWER_TOOL}))
+  runHooks(contextEvent({messages: CUT_REPLY}))
+
+  const sent = await sendRequest(modelRequest(JSON.stringify(TOOLS_BODY)))
+
+  expect(await sent.json()).toMatchObject({tool_choice: 'required'})
+})
+
+test('a cut of the answer call ends the request', async () => {
+  const {runHooks, requests} = await setUpPlugin(
+    liveRequest({answerTool: ANSWER_TOOL, answerCallWithoutReasoning: true}),
+  )
+
+  expect(() =>
+    runHooks(
+      contextEvent({messages: [...CUT_ANSWER_CALL, NOTE_MESSAGE, ...CUT_ANSWER_CALL.slice(1)]}),
+    ),
+  ).toThrow(CUT_REPLY_REASON)
+  expect(requests.get(SESSION)?.endedByCut).toBe(true)
+})
+
+test('a model call after an answer call that did not end the turn ends the request', async () => {
+  const {runHooks, requests} = await setUpPlugin(
+    liveRequest({answerTool: ANSWER_TOOL, answerCallWithoutReasoning: true}),
+  )
+  const messages = [...CUT_REPLY.slice(0, -1), NOTE_MESSAGE, {role: 'assistant'}, {role: 'tool'}]
+
+  expect(() => runHooks(contextEvent({messages}))).toThrow(NO_ANSWER_REASON)
+  expect(requests.get(SESSION)?.endedByCut).toBeUndefined()
+})
+
+test('a request with an answer tool and no cut reply gets an ordinary model call', async () => {
+  const {runHooks, requests} = await setUpPlugin(liveRequest({answerTool: ANSWER_TOOL}))
+  const event = contextEvent({messages: [{role: 'user'}, {role: 'assistant'}, {role: 'tool'}]})
+
+  runHooks(event)
+
+  expect(event.options).toMatchObject({reasoning: {effort: 'medium'}})
+  expect(Object.keys(event.tools)).toEqual(['list_directory', 'submit_answer'])
+  expect(requests.get(SESSION)?.answerCallWithoutReasoning).toBeUndefined()
 })
 
 test('the step limit of the request goes to the review agent', async () => {

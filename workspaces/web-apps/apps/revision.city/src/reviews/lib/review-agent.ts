@@ -26,6 +26,10 @@ export interface ReviewAgentRequest {
   runTool?: (call: AgentToolCall) => Promise<ToolResult>
   // The most model calls for the request.
   maxSteps?: number
+  // After a reply that the length limit cut, the harness makes one answer call
+  // without reasoning. That call has only this tool, and the note is its last
+  // message. An older harness ignores it.
+  answerTool?: {name: string; note: string}
 }
 
 interface AgentToolCall extends ReviewToolCall {
@@ -61,6 +65,7 @@ export const reviewAgentAnswerSchema = z.object({
   reasoningTokens: z.number(),
   cachedInputTokens: z.number(),
   costUsd: z.number(),
+  answerCallWithoutReasoning: z.boolean().optional(),
 })
 
 type ReviewAgentAnswer = z.infer<typeof reviewAgentAnswerSchema>
@@ -105,6 +110,8 @@ const CUT_OVER_BUDGET = `\n(Cut: ${BUDGET_USED_UP}.) ${ANSWER_NOW_NOTE}`
 const LAST_READ = `\n\n${ANSWER_NOW_NOTE}`
 
 const ANSWER_ONLY: Pick<ToolResult, 'onlyTool'> = {onlyTool: SUBMIT_ANSWER_TOOL.name}
+
+const ANSWER_TOOL = {name: SUBMIT_ANSWER_TOOL.name, note: ANSWER_NOW_NOTE}
 
 const ANSWER_IN = 'Your answer is in. End your turn now, with no more tool calls and no text.'
 
@@ -165,6 +172,7 @@ export function createReviewAgentAsk({
       tools: [...(tools?.definitions ?? []), SUBMIT_ANSWER_TOOL],
       runTool: runner.runTool,
       maxSteps: MAX_STEPS,
+      answerTool: ANSWER_TOOL,
     }
     const runFields = () => ({
       durationMs: Date.now() - startedAt,
@@ -195,6 +203,7 @@ export function createReviewAgentAsk({
         }),
         finalText,
         ...runFields(),
+        answerCallWithoutReasoning: answer.answerCallWithoutReasoning ?? false,
         toolCalls: answer.toolCalls,
         agentModel: answer.model,
         inputTokens: answer.inputTokens,

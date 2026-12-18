@@ -1,4 +1,5 @@
 import {expect, test} from 'bun:test'
+import {basename} from 'node:path'
 import {
   type PlanAffectedParams,
   APPS_DIR,
@@ -254,9 +255,88 @@ test('plans nothing when only an app outside the matrix is affected', () => {
         kind,
         targets,
       }),
-    ).toEqual({apps: [], everyAppReason: ''})
+    ).toEqual({apps: [], ownWorkflowApps: [], everyAppReason: ''})
   }
 })
+
+const f311xPreview = '.depot/workflows/cd-preview-f311x.yml'
+const f311xDeploy = '.depot/workflows/cd-deploy-f311x.yml'
+
+test.each([
+  {
+    change: 'f311x',
+    changedFiles: [f311xFile],
+    affectedPaths: [`${APPS_DIR}/f311x`],
+    dirs: [],
+    isPlanned: true,
+  },
+  // Turbo reports the package and every app that depends on it.
+  {
+    change: 'a package that f311x uses',
+    changedFiles: ['workspaces/web-apps/packages/og/src/index.ts'],
+    affectedPaths: ['workspaces/web-apps/packages/og', `${APPS_DIR}/djf.io`, `${APPS_DIR}/f311x`],
+    dirs: ['djf.io'],
+    isPlanned: true,
+  },
+  {
+    change: 'shared deploy tooling',
+    changedFiles: ['bin/smoke-url.ts'],
+    affectedPaths: [],
+    dirs: ['djf.io', 'ravrun'],
+    isPlanned: true,
+  },
+  {
+    change: 'docs only',
+    changedFiles: ['docs/projects.md'],
+    affectedPaths: [],
+    dirs: ['djf.io', 'ravrun'],
+    isPlanned: true,
+  },
+  {
+    change: 'files that git cannot list',
+    changedFiles: undefined,
+    affectedPaths: [`${APPS_DIR}/ravrun`],
+    dirs: ['djf.io', 'ravrun'],
+    isPlanned: true,
+  },
+  {
+    change: 'another app',
+    changedFiles: [ravrunFile],
+    affectedPaths: [`${APPS_DIR}/ravrun`],
+    dirs: ['ravrun'],
+    isPlanned: false,
+  },
+  // Turbo reports no app for a workflow file.
+  {
+    change: 'the f311x preview workflow',
+    changedFiles: [f311xPreview],
+    affectedPaths: [],
+    dirs: [],
+    isPlanned: true,
+  },
+  {
+    change: 'the f311x deploy workflow',
+    changedFiles: [f311xDeploy],
+    affectedPaths: [],
+    dirs: [],
+    isPlanned: true,
+  },
+])(
+  'plans f311x in its own workflows for a change to $change',
+  ({changedFiles, affectedPaths, dirs, isPlanned}) => {
+    const targets = [
+      target({dir: 'djf.io'}),
+      target({dir: 'f311x', preview: f311xPreview, deploy: f311xDeploy}),
+      target({dir: 'ravrun'}),
+    ]
+
+    for (const kind of ['preview', 'deploy'] as const) {
+      const plan = planAffectedOrAll({affectedPaths, changedFiles, kind, targets})
+      expect(plan.apps.map((app) => app.dir)).toEqual([...dirs])
+      expect(plan.ownWorkflowApps).toEqual([{dir: 'f311x', isPlanned}])
+    }
+  },
+)
 
 test('plans every matrix app when only a shared package is affected', () => {
   // A package that no app depends on reaches no app in turbo's graph, the same
@@ -363,19 +443,21 @@ const workflowPaths = async (name: string): Promise<readonly string[]> => {
   )
 }
 
-test('shared deploy tooling is every workflow path that turbo does not track', async () => {
-  // Turbo turns a change to a package, the lockfile, turbo.json, or a global
-  // dependency into affected apps by itself.
+const turboGlobalDependencies = async (): Promise<readonly string[]> => {
   const turbo: unknown = Bun.JSONC.parse(
     await Bun.file(new URL('../turbo.json', import.meta.url)).text(),
   )
-  const globalDependencies =
-    isRecord(turbo) && isStringList(turbo.globalDependencies) ? turbo.globalDependencies : []
+  return isRecord(turbo) && isStringList(turbo.globalDependencies) ? turbo.globalDependencies : []
+}
+
+test('shared deploy tooling is every workflow path that turbo does not track', async () => {
+  // Turbo turns a change to a package, the lockfile, turbo.json, or a global
+  // dependency into affected apps by itself.
   const turboTracked = new Set([
     'workspaces/web-apps/**',
     'bun.lock',
     'turbo.json',
-    ...globalDependencies,
+    ...(await turboGlobalDependencies()),
   ])
   const paths = await Promise.all(
     ['cd-preview-web-apps.yml', 'cd-deploy-web-apps.yml'].map((name) => workflowPaths(name)),
@@ -383,6 +465,60 @@ test('shared deploy tooling is every workflow path that turbo does not track', a
   const untracked = new Set(paths.flat().filter((path) => !turboTracked.has(path)))
 
   expect([...untracked].toSorted()).toEqual(SHARED_DEPLOY_TOOLING.toSorted())
+})
+
+const ownWorkflows = WEB_APP_TARGETS.flatMap((app) =>
+  (['preview', 'deploy'] as const).flatMap((kind) =>
+    app[kind] === 'matrix' || app[kind] === 'none' ? [] : [{dir: app.dir, kind, file: app[kind]}],
+  ),
+)
+
+test('the registry names every workflow that plans one app, and it reads the plan', async () => {
+  // A workflow that the registry does not name gets no output, so it never runs.
+  const {readdirSync} = await import('node:fs')
+  const workflowDir = new URL('../.depot/workflows/', import.meta.url)
+  const workflows = await Promise.all(
+    readdirSync(workflowDir).map(async (name) => ({
+      file: `.depot/workflows/${name}`,
+      text: await Bun.file(new URL(name, workflowDir)).text(),
+    })),
+  )
+  const planning = workflows.filter(
+    ({file, text}) => !file.endsWith('-web-apps.yml') && text.includes('bin/plan-affected-apps.ts'),
+  )
+  expect(planning.map(({file}) => file).toSorted()).toEqual(
+    ownWorkflows.map(({file}) => file).toSorted(),
+  )
+
+  for (const {dir, kind, file} of ownWorkflows) {
+    const text = workflows.find((workflow) => workflow.file === file)?.text ?? ''
+    expect(text).toContain(`bun bin/plan-affected-apps.ts ${kind}`)
+    expect(text).toContain(`steps.plan.outputs.${dir}`)
+  }
+})
+
+test('an own workflow starts on every change that can plan its app', async () => {
+  // The web-apps filters leave out the lint and format configs, but turbo
+  // marks every app affected when a global dependency changes.
+  const globalDependencies = await turboGlobalDependencies()
+  const filters = await Promise.all(
+    ownWorkflows.map(async ({kind, file}) => {
+      const matrixFile = `.depot/workflows/cd-${kind}-web-apps.yml`
+      const [own, matrix] = await Promise.all([
+        workflowPaths(basename(file)),
+        workflowPaths(basename(matrixFile)),
+      ])
+      const expected = new Set([
+        ...matrix.filter((path) => path !== matrixFile),
+        file,
+        ...globalDependencies,
+      ])
+      return {paths: own.toSorted(), expected: [...expected].toSorted()}
+    }),
+  )
+  for (const {paths, expected} of filters) {
+    expect(paths).toEqual(expected)
+  }
 })
 
 // The worker an app's cloudflare.config.ts resolves to in a mode, the way the

@@ -10,7 +10,7 @@ run = "bun run typecheck"
 wait_for = ["build"]
 
 [tasks.lint]
-description = "Lint with Oxlint + Biome"
+description = "Lint with Oxlint + Biome, then the prose check (lint:prose)"
 run = "bun run lint"
 
 [tasks.format]
@@ -35,12 +35,12 @@ description = "Build with Panda codegen + Astro"
 run = "bun run build"
 
 [tasks."lint:prose"]
-description = "Fail on em-dashes or curly quotes in blog content"
+description = "Fail on em-dashes or curly quotes in blog content (also part of lint)"
 run = "bun bin/check-prose.ts"
 
 [tasks.check]
 description = "Run all checks; typecheck waits for build, as in turbo, because build writes files that typecheck reads"
-depends = ["lint", "format", "lint:prose", "test", "build"]
+depends = ["lint", "format", "test", "build"]
 run = "bun run typecheck"
 
 # Not part of `check` -- needs ATPROTO_APP_PASSWORD and writes to bsky.social.

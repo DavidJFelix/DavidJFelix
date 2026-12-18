@@ -114,10 +114,10 @@ export function parseMonthFile({
       flush()
       currentDate = line.slice(3).trim()
       currentLines = []
-    } else if (currentDate !== null) {
-      currentLines.push(line)
-    } else {
+    } else if (currentDate === null) {
       headerLines.push(line)
+    } else {
+      currentLines.push(line)
     }
   }
   flush()

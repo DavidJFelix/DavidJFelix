@@ -60,3 +60,28 @@ test('still loads GitHub files from the GitHub endpoint', async () => {
 
   expect(urls[0]).toMatch(/^\/api\/diffs\/github-diff-file\?/)
 })
+
+test.each([
+  {
+    name: 'a 413 answer',
+    fetcher: async () => Response.json({error: 'src/a.ts is too large.'}, {status: 413}),
+    message: 'Diffs file loader failed (413): src/a.ts is too large.',
+  },
+  {
+    name: 'a network failure',
+    fetcher: async () => Promise.reject(new TypeError('Failed to fetch')),
+    message: 'Failed to fetch',
+  },
+])('reports $name once with the error it throws', async ({fetcher, message}) => {
+  const onFailure = vi.fn<(error: unknown) => void>()
+  const loadDiffFiles = createGitHubDiffFileLoader('/acme/widgets/pull/7', {
+    fetch: vi.fn<FetchLike>(fetcher),
+    onFailure,
+  })
+
+  const thrown: unknown = await loadDiffFiles?.(changedFile()).catch((error: unknown) => error)
+
+  expect(thrown).toBeInstanceOf(Error)
+  expect(thrown).toHaveProperty('message', message)
+  expect(onFailure).toHaveBeenCalledExactlyOnceWith(thrown)
+})

@@ -13,9 +13,9 @@ export default defineConfig({
     exclude: ['**/*.e2e.test.ts', '**/node_modules/**'],
     // Coverage gate scoped to the tested pure logic: price formatting, the
     // observability relays (src/lib/{posthog-proxy,sentry-tunnel}), the Loops
-    // signup, the server function inputs, and the client-config resolver. The
-    // route glue + client bootstrap are exercised by build/smoke, not unit
-    // coverage.
+    // signup, the server function inputs, the Storefront client, and the
+    // client-config resolver. The route glue + client bootstrap are exercised
+    // by build/smoke, not unit coverage.
     coverage: {
       provider: 'v8',
       include: [
@@ -24,6 +24,7 @@ export default defineConfig({
         'src/lib/newsletter-input.ts',
         'src/lib/posthog-proxy.ts',
         'src/lib/sentry-tunnel.ts',
+        'src/lib/shopify/client.ts',
         'src/lib/shopify/inputs.ts',
         'src/observability/config.ts',
       ],

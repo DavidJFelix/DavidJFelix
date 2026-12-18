@@ -1,6 +1,5 @@
+import {POSTHOG_PROXY_PREFIX, SENTRY_TUNNEL_ROUTE} from '@davidjfelix/observability'
 import type {AnyRouter} from '@tanstack/react-router'
-import {INGEST_PREFIX} from '@/lib/posthog-proxy'
-import {SENTRY_TUNNEL_ROUTE} from '@/lib/sentry-tunnel'
 import {scrubSentryEvent, scrubSentrySpan} from '@/lib/telemetry-scrub'
 import {resolvePostHog, resolveSentry, resolveSentryEnvironment} from './config'
 
@@ -48,7 +47,7 @@ export function initClientObservability({router}: InitClientObservabilityParams)
           // Same-origin reverse proxy (src/routes/diag): events and the lazily
           // loaded SDK assets travel through /diag on this domain, dodging
           // blockers that drop *.posthog.com. ui_host keeps the toolbar on PostHog.
-          api_host: `${location.origin}${INGEST_PREFIX}`,
+          api_host: `${location.origin}${POSTHOG_PROXY_PREFIX}`,
           ui_host: 'https://us.posthog.com',
           // Cookieless and storage-free, so no consent banner is required.
           persistence: 'memory',

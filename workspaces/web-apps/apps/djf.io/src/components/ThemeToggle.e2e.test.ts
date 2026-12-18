@@ -60,3 +60,21 @@ test('system mode tracks a live OS preference change without reload', async ({pa
   await expect(page.locator('html')).toHaveClass(/dark/)
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark')
 })
+
+for (const [mode, icon] of [
+  ['light', 'sun'],
+  ['dark', 'moon'],
+  ['system', 'monitor'],
+] as const) {
+  test(`the toggle shows only the ${icon} in ${mode} mode`, async ({page}) => {
+    await page.addInitScript((storedMode) => {
+      window.localStorage.setItem('theme', storedMode)
+    }, mode)
+    await page.goto('/')
+    const toggle = page.locator('#theme-toggle')
+
+    await expect(page.locator('html')).toHaveAttribute('data-theme-mode', mode)
+    await expect(toggle.locator(`svg[data-icon="${icon}"]`)).toBeVisible()
+    await expect(toggle.locator('svg:visible')).toHaveCount(1)
+  })
+}

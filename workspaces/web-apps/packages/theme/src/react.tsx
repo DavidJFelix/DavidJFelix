@@ -7,15 +7,20 @@ import {
   useMemo,
   useSyncExternalStore,
 } from 'react'
-import type {ThemeColorPair} from './bootstrap'
-import type {ResolvedColorScheme, ThemeMode, ThemeState} from './controller'
-import {THEME_MODES, themeController} from './controller'
+import type {ThemeBootstrapOptions} from './bootstrap'
+import {
+  createThemeController,
+  type ResolvedColorScheme,
+  THEME_MODES,
+  type ThemeController,
+  type ThemeMode,
+  type ThemeState,
+} from './controller'
+import {applyThemeToDocument} from './document'
 
-interface ThemeProviderProps {
+// The bootstrap's options, so that the bootstrap and the provider read one storage key.
+interface ThemeProviderProps extends ThemeBootstrapOptions {
   children: ReactNode
-  // Per-scheme <meta name="theme-color"> content; must match the pair given to
-  // createThemeBootstrapScript so pre-paint and post-hydration agree.
-  themeColors?: ThemeColorPair
 }
 
 interface ThemeContextValue {
@@ -38,32 +43,26 @@ export {NEXT_THEME_MODE, type ResolvedColorScheme, type ThemeMode} from './contr
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined)
 
-// Points the document's theme-color meta at `color` (the iOS Safari navbar
-// tint), creating the meta if the bootstrap script has not already. The meta is
-// intentionally not authored in JSX: React 19 hoists head tags and would leave
-// a duplicate next to the one the bootstrap owns.
-function setThemeColorMeta(color: string) {
-  let meta = document.querySelector('meta[name="theme-color"]')
-  if (meta === null) {
-    meta = document.createElement('meta')
-    meta.setAttribute('name', 'theme-color')
-    // appendChild, not append: @cloudflare/workers-types merges its
-    // HTMLRewriter Element into the global, and its append() signature wins.
-    document.head.appendChild(meta)
+// One controller per storage key for the page's lifetime, so it survives SPA
+// navigation and a remount.
+const controllers = new Map<string, ThemeController>()
+
+function controllerFor(storageKey: string): ThemeController {
+  let controller = controllers.get(storageKey)
+  if (controller === undefined) {
+    controller = createThemeController({storageKey})
+    controllers.set(storageKey, controller)
   }
-  meta.setAttribute('content', color)
+  return controller
 }
 
-// Thin React binding over the theme controller (the single owner of theming
-// state). Subscribes for mode + resolved scheme, applies the resolved scheme to
-// <html> on change, and exposes the useTheme() API. Holds no theming state of
-// its own.
-export function ThemeProvider({children, themeColors}: ThemeProviderProps) {
-  const state = useSyncExternalStore(
-    themeController.subscribe,
-    themeController.getState,
-    () => SERVER_STATE,
-  )
+/**
+ * Applies the theme of the controller for `storageKey` to the document and gives it to `useTheme`.
+ * Give it the options object that `createThemeBootstrapScript` gets.
+ */
+export function ThemeProvider({children, storageKey, themeColors}: ThemeProviderProps) {
+  const controller = controllerFor(storageKey)
+  const state = useSyncExternalStore(controller.subscribe, controller.getState, () => SERVER_STATE)
 
   const mounted = useSyncExternalStore(
     () => () => {}, // Subscribe - there's nothing to subscribe to
@@ -72,19 +71,15 @@ export function ThemeProvider({children, themeColors}: ThemeProviderProps) {
   )
 
   useEffect(() => {
-    const root = document.documentElement
-    root.classList.remove('light', 'dark')
-    root.classList.add(state.resolvedColorScheme)
-    root.style.colorScheme = state.resolvedColorScheme
-    root.dataset.themeMode = state.mode
-    if (themeColors !== undefined) {
-      setThemeColorMeta(themeColors[state.resolvedColorScheme])
-    }
+    applyThemeToDocument({state, themeColors})
   }, [state, themeColors])
 
-  const setMode = useCallback((next: ThemeMode) => {
-    themeController.setMode(next)
-  }, [])
+  const setMode = useCallback(
+    (next: ThemeMode) => {
+      controller.setMode(next)
+    },
+    [controller],
+  )
 
   const contextValue = useMemo<ThemeContextValue>(
     () => ({

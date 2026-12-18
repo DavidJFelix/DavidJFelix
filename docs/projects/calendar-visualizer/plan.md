@@ -33,6 +33,14 @@ Astro + React + PandaCSS, Cloudflare (static assets).
 
 - [ ] Decide what the product actually does and who it's for — the blocking question.
 - [ ] Defer the domain decision until then; stay on `workers.dev` in the meantime.
+- [ ] Backlog (2026-12-18): decide which year the calendar shows. `src/components/calendar.tsx`
+      (line 193 on 2026-12-18) always draws 2025. The page never prints the year. So the live page
+      shows the weekdays and US holidays of last year with no label. Decide this together with the
+      purpose of the app. There are two options: show the current year, or keep a fixed year and
+      label it.
+  - With the year change, use the position of each weekday header as its React key (`calendar.tsx`
+    line 138). The code now uses the letter, so the keys S and T occur twice. This has no visible
+    effect, because Astro prerenders the page without a client directive.
 
 ### Phase 2 — Make it yours (follows product definition)
 

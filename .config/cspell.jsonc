@@ -156,6 +156,7 @@
     "playwright-report",
     "test-results",
     ".turbo",
+    ".parcel-cache",
     // drizzle-kit's migration journal and schema snapshots (the .sql files
     // beside them are still checked).
     "**/drizzle/meta/**",

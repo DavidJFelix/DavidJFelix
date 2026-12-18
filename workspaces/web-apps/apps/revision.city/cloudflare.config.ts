@@ -42,8 +42,7 @@ const shared = {
 
 // Bindings both workers share.
 const sharedEnv = {
-  // The deployed version's id, for the share card routes
-  // (src/deployed-version.ts).
+  // The deployed version's id, for the share card routes.
   CF_VERSION_METADATA: bindings.versionMetadata(),
 }
 
@@ -116,7 +115,8 @@ export default defineConfig(({mode}) => {
       previewUrls: false,
       // Pull request reviews (src/reviews). GitHub sends the app's webhooks to
       // /api/github/webhook, which starts one ReviewWorkflow instance for each
-      // review. D1 keeps each chunk review and one row for each review run. A
+      // review, and one CheckRunWorkflow instance for each thread sync or
+      // dismissal. D1 keeps each chunk review and one row for each review run. A
       // saved chunk review stays valid while the chunk and the files that its
       // reviewer read do not change. The one-time setup in #790 created the
       // database. The production deploy applies pending drizzle/ migrations

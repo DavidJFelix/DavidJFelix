@@ -17,6 +17,8 @@ export default defineConfig({
     // The adapter reads the assets through this binding.
     env: {
       ASSETS: bindings.assets(),
+      // The deployed version's id, for the share card route.
+      CF_VERSION_METADATA: bindings.versionMetadata(),
     },
     // Logs and traces go to Grafana Cloud through the observability
     // destinations that the account sets in the dashboard.

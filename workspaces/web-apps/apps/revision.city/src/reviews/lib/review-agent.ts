@@ -451,11 +451,11 @@ function describeMissingAnswer({
   const message =
     status === 'unanswered'
       ? `The review agent did not answer: ${reason ?? 'no reason given'}`
-      : endedWithoutAnswer !== undefined
-        ? `The review ended with no answer because ${NO_ANSWER_END_REASONS[endedWithoutAnswer]}`
-        : text
+      : endedWithoutAnswer === undefined
+        ? text
           ? 'The review agent gave no JSON answer'
           : 'The review agent gave an empty answer'
+        : `The review ended with no answer because ${NO_ANSWER_END_REASONS[endedWithoutAnswer]}`
   return new ReviewAgentError(message, false)
 }
 

@@ -1,5 +1,6 @@
 import {createFileRoute, useNavigate} from '@tanstack/react-router'
 import {addDays, format, isValid, parseISO} from 'date-fns'
+import type {MouseEvent} from 'react'
 import {useState} from 'react'
 import {DEFAULT_DURATION_WEEKS, RACE_DISTANCE_MILES} from '../lib/plan/constants'
 import type {Finding} from '../lib/plan/feasibility'
@@ -205,25 +206,13 @@ function PlanForm({config, search, onChange}: PlanFormProps) {
           ))}
         </select>
       </label>
-      <label className="flex flex-col gap-1 text-sm">
-        Race date
-        <input
-          type="date"
-          className={FIELD_CLASS}
-          value={config.raceDate}
-          onChange={(event) => onChange({race: event.target.value || undefined})}
-        />
-      </label>
-      <label className="flex flex-col gap-1 text-sm">
-        Goal time
-        <input
-          type="text"
-          className={FIELD_CLASS}
-          placeholder="4:30:00"
-          value={search.goal ?? ''}
-          onChange={(event) => onChange({goal: event.target.value || undefined})}
-        />
-      </label>
+      <DateField label="Race date" value={config.raceDate} onChange={(race) => onChange({race})} />
+      <TextField
+        label="Goal time"
+        placeholder="4:30:00"
+        value={search.goal ?? ''}
+        onChange={(goal) => onChange({goal})}
+      />
       <NumberField
         label="Plan length (weeks)"
         min={4}
@@ -254,16 +243,12 @@ function PlanForm({config, search, onChange}: PlanFormProps) {
           ))}
         </select>
       </label>
-      <label className="flex flex-col gap-1 text-sm">
-        Recent race time
-        <input
-          type="text"
-          className={FIELD_CLASS}
-          placeholder="25:00"
-          value={search.rt ?? ''}
-          onChange={(event) => onChange({rt: event.target.value || undefined})}
-        />
-      </label>
+      <TextField
+        label="Recent race time"
+        placeholder="25:00"
+        value={search.rt ?? ''}
+        onChange={(rt) => onChange({rt})}
+      />
       <label className="flex flex-col gap-1 text-sm">
         Long run day
         <select
@@ -291,9 +276,20 @@ interface NumberFieldProps {
   onChange: (value: number | undefined) => void
 }
 
+// A new stored value, such as from a "Use N weeks" click or browser back, replaces the typed text.
+function useDraft(storedValue: number | string) {
+  const [draft, setDraft] = useState<string>()
+  const [previousStoredValue, setPreviousStoredValue] = useState(storedValue)
+  if (storedValue !== previousStoredValue) {
+    setPreviousStoredValue(storedValue)
+    setDraft(undefined)
+  }
+  return [draft, setDraft] as const
+}
+
 // Without the draft, the safe value would replace a partly typed number at each keystroke.
 function NumberField({label, min, max, value, toSafeValue, onChange}: NumberFieldProps) {
-  const [draft, setDraft] = useState<string>()
+  const [draft, setDraft] = useDraft(value)
   const acceptedNumber = (text: string) => {
     const typed = asNumber(text)
     return typed !== undefined && toSafeValue(typed) === typed ? typed : undefined
@@ -332,6 +328,70 @@ function NumberField({label, min, max, value, toSafeValue, onChange}: NumberFiel
   )
 }
 
+interface TextFieldProps {
+  label: string
+  placeholder: string
+  value: string
+  onChange: (value: string | undefined) => void
+}
+
+// Without the draft, the caret jumps to the end of the text at each keystroke.
+function TextField({label, placeholder, value, onChange}: TextFieldProps) {
+  const [draft, setDraft] = useDraft(value)
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      {label}
+      <input
+        type="text"
+        className={FIELD_CLASS}
+        placeholder={placeholder}
+        value={draft ?? value}
+        onChange={(event) => {
+          setDraft(event.target.value)
+          onChange(event.target.value || undefined)
+        }}
+      />
+    </label>
+  )
+}
+
+interface DateFieldProps {
+  label: string
+  value: string
+  onChange: (value: string | undefined) => void
+}
+
+// A date with a part missing has an empty value; without the draft, the default date replaces it.
+function DateField({label, value, onChange}: DateFieldProps) {
+  const [draft, setDraft] = useDraft(value)
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      {label}
+      <input
+        type="date"
+        className={FIELD_CLASS}
+        value={draft ?? value}
+        onChange={(event) => {
+          setDraft(event.target.value)
+          const date = asIsoDate(event.target.value)
+          if (date !== undefined) {
+            onChange(date)
+          }
+        }}
+        onBlur={() => {
+          if (draft !== undefined && asIsoDate(draft) === undefined) {
+            onChange(undefined)
+          }
+          setDraft(undefined)
+        }}
+      />
+    </label>
+  )
+}
+
+// A blur of the edited field can store its draft and remove the button before the click.
+const keepFocusInField = (event: MouseEvent) => event.preventDefault()
+
 const FINDING_STYLES: Record<Finding['level'], string> = {
   info: 'border-sky-500 bg-sky-50 text-sky-900 dark:bg-sky-950 dark:text-sky-200',
   warning: 'border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
@@ -359,6 +419,7 @@ function FindingsList({findings, onUseSuggestedWeeks}: FindingsListProps) {
             <button
               type="button"
               className="shrink-0 rounded border border-current px-2 py-1"
+              onMouseDown={keepFocusInField}
               onClick={() => onUseSuggestedWeeks(finding.suggestedWeeks ?? 0)}
             >
               Use {finding.suggestedWeeks} weeks

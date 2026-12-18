@@ -10,18 +10,21 @@ const COMMIT_QUERY = 'path=/acme/widgets/commit/83fea5e&type=change&name=README.
 const CHUNK_BYTES = 64 * 1024
 const BYTES_READ_BEFORE_STOP = MAX_EXPANDED_FILE_BYTES + CHUNK_BYTES
 const LARGE_FILE_BYTES = 2 * MAX_EXPANDED_FILE_BYTES
+const NUL = 0x00
+const NEWLINE = 0x0a
 
 function fileRequest(search: string): Request {
   return new Request(`https://revision.city/api/diffs/codeberg-diff-file?${search}`)
 }
 
 interface FileBody {
+  byte?: number
   bytes: number
   declaredBytes?: number
 }
 
 // Makes each chunk only when a reader pulls it, so the test does not keep the whole file in memory.
-function createCountingFileBody({bytes, declaredBytes}: FileBody) {
+function createCountingFileBody({byte = 0x61, bytes, declaredBytes}: FileBody) {
   const counter = {pulledBytes: 0}
   const stream = new ReadableStream<Uint8Array>(
     {
@@ -32,7 +35,7 @@ function createCountingFileBody({bytes, declaredBytes}: FileBody) {
           return
         }
         counter.pulledBytes += chunkBytes
-        controller.enqueue(new Uint8Array(chunkBytes).fill(0x61))
+        controller.enqueue(new Uint8Array(chunkBytes).fill(byte))
       },
     },
     {highWaterMark: 0},
@@ -151,8 +154,12 @@ test.each([
   expect(largeFile.counter.pulledBytes).toBeLessThanOrEqual(maxPulledBytes)
 })
 
-test('expands a file of exactly the limit', async () => {
-  const fullFile = {bytes: MAX_EXPANDED_FILE_BYTES, declaredBytes: MAX_EXPANDED_FILE_BYTES}
+test('expands a file of exactly the limit whose every byte JSON writes as two', async () => {
+  const fullFile = {
+    byte: NEWLINE,
+    bytes: MAX_EXPANDED_FILE_BYTES,
+    declaredBytes: MAX_EXPANDED_FILE_BYTES,
+  }
   const fetcher = stubCodeberg((url) =>
     url.includes('ref=commit-sha')
       ? createCountingFileBody(fullFile).response
@@ -164,4 +171,35 @@ test('expands a file of exactly the limit', async () => {
   expect(response.status).toBe(200)
   const files: {newFile: {contents: string}} = await response.json()
   expect(files.newFile.contents).toHaveLength(MAX_EXPANDED_FILE_BYTES)
+})
+
+test.each([
+  {side: 'new', largeRef: 'commit-sha'},
+  {side: 'old', largeRef: 'parent-sha'},
+])('answers 422 when the $side side is not text', async ({largeRef}) => {
+  const fetcher = stubCodeberg((url) =>
+    url.includes(`ref=${largeRef}`)
+      ? createCountingFileBody({byte: NUL, bytes: 2_000_000}).response
+      : new Response('small\n'),
+  )
+
+  const response = await handleCodebergDiffFileRequest(fileRequest(COMMIT_QUERY), {fetch: fetcher})
+
+  expect(response.status).toBe(422)
+  expect(response.headers.get('Cache-Control')).toBe('no-store')
+  expect(await response.json()).toEqual({
+    error: 'README.md is not a text file, so the viewer cannot expand it.',
+  })
+})
+
+test('expands a file with a few control characters', async () => {
+  const contents = `a${String.fromCodePoint(0x00)}b${String.fromCodePoint(0x1b)}c\n`
+  const fetcher = stubCodeberg((url) =>
+    url.includes('ref=commit-sha') ? new Response(contents) : new Response('small\n'),
+  )
+
+  const response = await handleCodebergDiffFileRequest(fileRequest(COMMIT_QUERY), {fetch: fetcher})
+
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({newFile: {contents}})
 })

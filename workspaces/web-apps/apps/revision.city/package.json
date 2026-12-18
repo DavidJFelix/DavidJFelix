@@ -28,6 +28,8 @@
   "dependencies": {
     "@ark-ui/react": "catalog:",
     "@davidjfelix/flags": "workspace:*",
+    "@davidjfelix/observability": "workspace:*",
+    "@davidjfelix/observability-tanstack-start": "workspace:*",
     "@davidjfelix/og": "workspace:*",
     "@davidjfelix/theme": "workspace:*",
     "@fontsource-variable/geist": "catalog:",

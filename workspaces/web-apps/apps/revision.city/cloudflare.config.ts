@@ -90,7 +90,7 @@ export default defineConfig(({mode}) => {
         env: {
           ...sharedEnv,
           // The dev GitHub App, which every preview signs in through.
-          GITHUB_APP_SLUG: bindings.text('DEV_APP_SLUG_PLACEHOLDER'),
+          GITHUB_APP_SLUG: bindings.text('dev-revision-city'),
           // The dev worker has no `REVIEW_AGENT` binding, so it keeps
           // "tool-loop": a review with "harness" and no binding fails.
           REVIEW_ENGINE: bindings.text('tool-loop'),

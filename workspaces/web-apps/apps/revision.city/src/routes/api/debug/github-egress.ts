@@ -55,6 +55,22 @@ function appTargets(): ProbeTarget[] {
         body: new URLSearchParams({code}),
       },
     },
+    {
+      name: 'api pull app basic',
+      url: 'https://api.github.com/repos/DavidJFelix/DavidJFelix/pulls/1239',
+      init: {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'revision.city',
+          Authorization: `Basic ${btoa(`${clientId}:${clientSecret}`)}`,
+        },
+      },
+    },
+    {
+      name: 'api pull anonymous',
+      url: 'https://api.github.com/repos/DavidJFelix/DavidJFelix/pulls/1239',
+      init: {headers: {Accept: 'application/vnd.github+json', 'User-Agent': 'revision.city'}},
+    },
   ]
 }
 

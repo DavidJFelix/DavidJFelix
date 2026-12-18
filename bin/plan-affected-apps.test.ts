@@ -58,7 +58,7 @@ test('deploys an app with a dev mode as both workers', () => {
   ])
 })
 
-test('keeps the D1 database on the production entry only', () => {
+test('keeps the production D1 database off a dev worker that binds none', () => {
   // The deploy applies migrations for the entry's database. A dev worker that
   // binds no D1 must not apply production's migrations again.
   const targets = [target({devMode: 'dev', d1DatabaseId: 'example-id'})]

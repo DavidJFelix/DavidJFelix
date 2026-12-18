@@ -204,15 +204,17 @@ async function waitForReady({base, server, deadline}: WaitForReadyParams): Promi
   if (!server.isRunning()) {
     return `the server stopped before it served ${base} (${await server.exited})`
   }
-  const remainingMs = deadline - Date.now()
-  if (remainingMs <= 0) {
-    return `the server did not serve ${base} before the time limit`
-  }
-  const answer = await fetch(base, {signal: AbortSignal.timeout(remainingMs)}).catch(() => null)
+  // A try at the time limit still gets one poll interval, so the last interval is checked too.
+  const tryMs = Math.max(deadline - Date.now(), READY_POLL_MS)
+  const answer = await fetch(base, {signal: AbortSignal.timeout(tryMs)}).catch(() => null)
   await answer?.body?.cancel()
   if (answer?.ok) {
     return null
   }
-  await sleep(Math.min(READY_POLL_MS, Math.max(deadline - Date.now(), 0)))
+  const remainingMs = deadline - Date.now()
+  if (remainingMs <= 0) {
+    return `the server did not serve ${base} before the time limit`
+  }
+  await sleep(Math.min(READY_POLL_MS, remainingMs))
   return waitForReady({base, server, deadline})
 }

@@ -21,22 +21,23 @@ const status =
   (code: number): Answer =>
   () =>
     new Response(null, {status: code})
-// A fetch that follows a redirect gives the URL it landed on.
-const landedAt =
-  (url: string, answer: Answer): Answer =>
+const redirectTo =
+  (location: string): Answer =>
   () =>
-    Object.defineProperty(answer(), 'url', {value: url})
+    new Response(null, {status: 302, headers: {location}})
 
-// Answers each URL from the table and records every request.
+// Answers each URL from the table, follows a redirect as a real fetch does unless the request
+// asks it not to, and records every request.
 function fakeFetch(answers: Readonly<Record<string, Answer>>) {
   const requests: Array<{url: string; headers: HeadersInit | undefined}> = []
   const fetch: SmokeFetch = async (url, init) => {
     requests.push({url: url.href, headers: init.headers})
-    const answer = answers[url.href]
-    if (!answer) {
-      return new Response(null, {status: 404})
+    const response = answers[url.href]?.() ?? new Response(null, {status: 404})
+    const location = response.headers.get('location')
+    if (location === null || init.redirect === 'manual') {
+      return response
     }
-    return answer()
+    return fetch(new URL(location, url), init)
   }
   return {fetch, requests}
 }
@@ -63,6 +64,34 @@ test('the page and each asset carry the headers', async () => {
   expect(requests.map((request) => request.headers)).toEqual([headers, headers, headers])
 })
 
+test('the headers never go to another origin that a page or an asset redirects to', async () => {
+  const pageRedirect = fakeFetch({...servedApp, [`${BASE}/`]: redirectTo(`${OTHER_ORIGIN}/`)})
+  const assetRedirect = fakeFetch({
+    ...servedApp,
+    [`${BASE}/assets/app.js`]: redirectTo(`${OTHER_ORIGIN}/app.js`),
+  })
+  const headers = {'CF-Access-Client-Secret': 'secret'}
+
+  await checkRoute({base: BASE, route: '/', fetch: pageRedirect.fetch, headers})
+  await checkRoute({base: BASE, route: '/', fetch: assetRedirect.fetch, headers})
+
+  const requested = [...pageRedirect.requests, ...assetRedirect.requests].map(({url}) => url)
+  expect(requested.filter((url) => !url.startsWith(BASE))).toEqual([])
+})
+
+test('an asset path that points to another origin is never fetched', async () => {
+  const {fetch, requests} = fakeFetch({
+    ...servedApp,
+    [`${BASE}/`]: page(
+      '<html><script src="//cdn.example.com/a.js"></script>' +
+        '<script src="/\\cdn.example.com/b.js"></script><script src="/assets/app.js"></script></html>',
+    ),
+  })
+
+  expect(await checkRoute({base: BASE, route: '/', fetch})).toBeNull()
+  expect(requests.map(({url}) => url)).toEqual([`${BASE}/`, `${BASE}/assets/app.js`])
+})
+
 test('an asset that the page names twice is fetched once', async () => {
   const {fetch, requests} = fakeFetch({
     [`${BASE}/`]: page('<html><script src="/a.js"></script><link href="/a.js"></html>'),
@@ -84,10 +113,8 @@ test('a relative asset path resolves from the page, as SvelteKit writes it', asy
 
 test('a relative asset path resolves from the page after a same-origin redirect', async () => {
   const {fetch} = fakeFetch({
-    [`${BASE}/blog`]: landedAt(
-      `${BASE}/blog/`,
-      page('<html><script src="./app.js"></script></html>'),
-    ),
+    [`${BASE}/blog`]: redirectTo('/blog/'),
+    [`${BASE}/blog/`]: page('<html><script src="./app.js"></script></html>'),
     [`${BASE}/blog/app.js`]: file('text/javascript'),
   })
 
@@ -121,14 +148,29 @@ test.each([
     problem: '/ -> names no client asset (.js or .css)',
   },
   {
+    name: 'only an asset that a backslash sends to another origin',
+    answer: page('<html><script src="/\\cdn.example.com/app.js"></script></html>'),
+    problem: '/ -> names no client asset (.js or .css)',
+  },
+  {
     name: 'a redirect to another origin',
-    answer: landedAt(`${OTHER_ORIGIN}/`, page(PAGE)),
+    answer: redirectTo(`${OTHER_ORIGIN}/`),
     problem: `/ -> redirected to another origin, ${OTHER_ORIGIN}`,
   },
   {
     name: 'a redirect to the Access login page',
-    answer: landedAt(ACCESS_LOGIN, page(PAGE)),
+    answer: redirectTo(ACCESS_LOGIN),
     problem: expect.stringContaining('/ -> redirected to the Cloudflare Access login page'),
+  },
+  {
+    name: 'a redirect loop',
+    answer: redirectTo('/'),
+    problem: '/ -> more than 5 redirects',
+  },
+  {
+    name: 'a redirect status with no Location',
+    answer: status(302),
+    problem: '/ -> HTTP 302',
   },
 ])('a page fails on $name', async ({answer, problem}) => {
   const {fetch} = fakeFetch({...servedApp, [`${BASE}/`]: answer})
@@ -149,7 +191,7 @@ test.each([
   },
   {
     name: 'a redirect to another origin',
-    answer: landedAt(`${OTHER_ORIGIN}/app.js`, file('text/javascript')),
+    answer: redirectTo(`${OTHER_ORIGIN}/app.js`),
     problem: `redirected to another origin, ${OTHER_ORIGIN}`,
   },
 ])('an asset fails on $name', async ({answer, problem}) => {

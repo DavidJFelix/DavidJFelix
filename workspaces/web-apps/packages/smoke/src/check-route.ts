@@ -13,15 +13,19 @@ const ACCESS_LOGIN_DETAIL =
 
 const REQUEST_TIMEOUT_MS = 15_000
 
-// SvelteKit writes relative paths (`./_app/...`); a path that starts with `//` is another origin.
-const SAME_ORIGIN_CLIENT_ASSET = /(?:src|href)="((?:\.{1,2}\/|\/(?!\/))[^"]*\.(?:js|css))"/g
+const MAX_REDIRECTS = 5
+
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
+
+// SvelteKit writes relative paths (`./_app/...`).
+const CLIENT_ASSET = /(?:src|href)="((?:\.{1,2}\/|\/)[^"]*\.(?:js|css))"/g
 
 /** The route to check, and how to fetch it. */
 export interface CheckRouteParams {
   readonly base: string
   readonly route: string
   readonly fetch: SmokeFetch
-  /** Sent with the page and with each client asset. */
+  /** Sent with the page and with each client asset, and never to another origin. */
   readonly headers?: Readonly<Record<string, string>>
   /** Require `immutable` in the Cache-Control of each client asset. */
   readonly immutableAssets?: boolean
@@ -40,12 +44,11 @@ export async function checkRoute({
   headers = {},
   immutableAssets = false,
 }: CheckRouteParams): Promise<string | null> {
-  const url = new URL(route, base)
-  const page = await fetch(url, {headers, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)})
-  const redirect = otherOrigin(url, page)
-  if (redirect !== null) {
-    return `${route} -> ${redirect}`
+  const fetched = await fetchSameOrigin({url: new URL(route, base), fetch, headers})
+  if ('problem' in fetched) {
+    return `${route} -> ${fetched.problem}`
   }
+  const {response: page, url: pageUrl} = fetched
   if (!page.ok) {
     return `${route} -> HTTP ${page.status}`
   }
@@ -56,14 +59,13 @@ export async function checkRoute({
   if (html.includes(DEV_ENTRY)) {
     return `${route} -> serves a dev-mode bundle (dev virtual entry present)`
   }
-  const assets = [
-    ...new Set(Array.from(html.matchAll(SAME_ORIGIN_CLIENT_ASSET), ([, asset]) => asset)),
-  ]
+  // `//host/x.js` and `/\host/x.js` both point to another origin.
+  const assets = [...new Set(Array.from(html.matchAll(CLIENT_ASSET), ([, asset]) => asset))].filter(
+    (asset) => new URL(asset, pageUrl).origin === pageUrl.origin,
+  )
   if (assets.length === 0) {
     return `${route} -> names no client asset (.js or .css)`
   }
-  // A same-origin redirect can move the page, and a relative path resolves from where it loaded.
-  const pageUrl = page.url === '' ? url : new URL(page.url)
   const problems = await Promise.all(
     assets.map(async (asset) => {
       const problem = await checkAsset({
@@ -91,12 +93,12 @@ async function checkAsset({
   headers,
   immutableAssets,
 }: CheckAssetParams): Promise<string | null> {
-  const asset = await fetch(url, {headers, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)})
-  await asset.body?.cancel()
-  const redirect = otherOrigin(url, asset)
-  if (redirect !== null) {
-    return redirect
+  const fetched = await fetchSameOrigin({url, fetch, headers})
+  if ('problem' in fetched) {
+    return fetched.problem
   }
+  const {response: asset} = fetched
+  await asset.body?.cancel()
   if (!asset.ok) {
     return `HTTP ${asset.status}`
   }
@@ -110,13 +112,42 @@ async function checkAsset({
   return null
 }
 
-function otherOrigin(requested: URL, response: Pick<Response, 'url'>): string | null {
-  if (response.url === '' || new URL(response.url).origin === requested.origin) {
-    return null
+interface FetchSameOriginParams {
+  readonly url: URL
+  readonly fetch: SmokeFetch
+  readonly headers: Readonly<Record<string, string>>
+  readonly redirects?: number
+}
+
+type Fetched = {readonly response: Response; readonly url: URL} | {readonly problem: string}
+
+// fetch keeps custom headers on a redirect to another origin, so redirects are followed here.
+async function fetchSameOrigin({
+  url,
+  fetch,
+  headers,
+  redirects = 0,
+}: FetchSameOriginParams): Promise<Fetched> {
+  const response = await fetch(url, {
+    headers,
+    redirect: 'manual',
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  })
+  const location = response.headers.get('location')
+  if (location === null || !REDIRECT_STATUSES.has(response.status)) {
+    return {response, url}
   }
-  const landed = new URL(response.url)
-  if (landed.hostname.endsWith(ACCESS_LOGIN_HOST_SUFFIX)) {
-    return ACCESS_LOGIN_DETAIL
+  await response.body?.cancel()
+  const next = new URL(location, url)
+  if (next.origin !== url.origin) {
+    return {
+      problem: next.hostname.endsWith(ACCESS_LOGIN_HOST_SUFFIX)
+        ? ACCESS_LOGIN_DETAIL
+        : `redirected to another origin, ${next.origin}`,
+    }
   }
-  return `redirected to another origin, ${landed.origin}`
+  if (redirects === MAX_REDIRECTS) {
+    return {problem: `more than ${MAX_REDIRECTS} redirects`}
+  }
+  return fetchSameOrigin({url: next, fetch, headers, redirects: redirects + 1})
 }

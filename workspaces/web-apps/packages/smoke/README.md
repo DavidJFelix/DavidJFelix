@@ -15,12 +15,13 @@ The apps import the TypeScript source, so the package has no build step.
 
 `checkRoute` fails a route when one of these is true:
 
-- The page or an asset ends on another origin after its redirects, for example on the Cloudflare
-  Access login page.
+- The page or an asset redirects to another origin, for example to the Cloudflare Access login page,
+  or redirects more than 5 times. The check follows only redirects on the same origin, so the
+  `headers` never go to another origin.
 - The page or an asset answers with an error status.
 - The page is not a complete HTML document.
 - The page names `DEV_ENTRY`, so it is a dev-mode build (the f311x outage of 2026-06-11).
-- The page names no JS or CSS file on its own origin.
+- The page names no JS or CSS file on its own origin. A file on another origin is not fetched.
 - An asset answers with an HTML page. A single-page app or a catch-all route answers a missing file
   with its page and 200.
 - With `immutableAssets`, an asset has no `immutable` in its Cache-Control.

@@ -119,6 +119,15 @@ test('a server that answers after more than 2 seconds is ready within the time l
   expect(output.passes()).toEqual(['OK: / serves a working bundle'])
 }, 10_000)
 
+// The first try comes before Node listens, so only a try in the last poll interval can pass.
+test('a server that starts to serve in the last poll interval is ready', async () => {
+  const output = captureOutput()
+  const options = await smokeOptions({readyTimeoutMs: 300})
+
+  expect(await runLocalSmoke(options)).toBe(0)
+  expect(output.passes()).toEqual(['OK: / serves a working bundle'])
+})
+
 test('SMOKE_PORT and SMOKE_ROUTES replace the port and the routes', async () => {
   const output = captureOutput()
   const port = await freePort()

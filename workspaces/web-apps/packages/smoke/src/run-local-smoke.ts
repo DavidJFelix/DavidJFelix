@@ -50,9 +50,10 @@ const STOP_TIMEOUT_MS = 3_000
 const SERVER_OUTPUT_TAIL_CHARS = 20_000
 
 /**
- * Starts the production build of an app, checks each route with `checkRoute` and then each extra
- * check, and stops the server, also after a failure. Prints a line for each pass, a GitHub
- * `::error::` line for each problem, and the end of the server output after a failure.
+ * Starts the server of an app's production build, which must exist, and runs `checkRoute` on each
+ * route and each extra check, all at the same time. Stops the server, also after a failure. Prints
+ * a line for each pass, a GitHub `::error::` line for each problem, and the end of the server
+ * output after a failure.
  *
  * @returns the exit code: 0 when every check passes, else 1
  */
@@ -203,14 +204,15 @@ async function waitForReady({base, server, deadline}: WaitForReadyParams): Promi
   if (!server.isRunning()) {
     return `the server stopped before it served ${base} (${await server.exited})`
   }
-  const answer = await fetch(base, {signal: AbortSignal.timeout(2_000)}).catch(() => null)
+  const remainingMs = deadline - Date.now()
+  if (remainingMs <= 0) {
+    return `the server did not serve ${base} before the time limit`
+  }
+  const answer = await fetch(base, {signal: AbortSignal.timeout(remainingMs)}).catch(() => null)
   await answer?.body?.cancel()
   if (answer?.ok) {
     return null
   }
-  if (Date.now() >= deadline) {
-    return `the server did not serve ${base} before the time limit`
-  }
-  await sleep(READY_POLL_MS)
+  await sleep(Math.min(READY_POLL_MS, Math.max(deadline - Date.now(), 0)))
   return waitForReady({base, server, deadline})
 }

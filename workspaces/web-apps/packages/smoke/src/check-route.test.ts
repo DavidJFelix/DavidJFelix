@@ -82,6 +82,18 @@ test('a relative asset path resolves from the page, as SvelteKit writes it', asy
   expect(await checkRoute({base: BASE, route: '/blog/post', fetch})).toBeNull()
 })
 
+test('a relative asset path resolves from the page after a same-origin redirect', async () => {
+  const {fetch} = fakeFetch({
+    [`${BASE}/blog`]: landedAt(
+      `${BASE}/blog/`,
+      page('<html><script src="./app.js"></script></html>'),
+    ),
+    [`${BASE}/blog/app.js`]: file('text/javascript'),
+  })
+
+  expect(await checkRoute({base: BASE, route: '/blog', fetch})).toBeNull()
+})
+
 test.each([
   {
     name: 'an error status',

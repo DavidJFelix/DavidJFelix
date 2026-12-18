@@ -62,9 +62,16 @@ export async function checkRoute({
   if (assets.length === 0) {
     return `${route} -> names no client asset (.js or .css)`
   }
+  // A same-origin redirect can move the page, and a relative path resolves from where it loaded.
+  const pageUrl = page.url === '' ? url : new URL(page.url)
   const problems = await Promise.all(
     assets.map(async (asset) => {
-      const problem = await checkAsset({url: new URL(asset, url), fetch, headers, immutableAssets})
+      const problem = await checkAsset({
+        url: new URL(asset, pageUrl),
+        fetch,
+        headers,
+        immutableAssets,
+      })
       return problem === null ? null : `${route} asset ${asset} -> ${problem}`
     }),
   )

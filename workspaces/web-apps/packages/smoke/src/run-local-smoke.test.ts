@@ -3,21 +3,25 @@ import {expect, test, vi} from 'vitest'
 import {type Boot, type LocalSmokeOptions, runLocalSmoke, vitePreview} from './run-local-smoke'
 
 const WORKING_PAGE = '<html><script src="/app.js"></script></html>'
-// A test server in plain Node: it serves PAGE at every path but /app.js.
+// A test server in plain Node: it serves PAGE after PAGE_DELAY_MS at every path but /app.js.
 const SERVER = `
   const page = process.env.PAGE
+  const pageDelayMs = Number(process.env.PAGE_DELAY_MS)
   require('node:http')
     .createServer((request, response) => {
       const isAsset = request.url === '/app.js'
       response.setHeader('content-type', isAsset ? 'text/javascript' : 'text/html')
-      response.end(isAsset ? '' : page)
+      setTimeout(() => response.end(isAsset ? '' : page), isAsset ? 0 : pageDelayMs)
     })
     .listen(Number(process.argv[1]), '127.0.0.1', () => console.log('test server ready'))
 `
 
 const nodeServer =
-  (page: string): ((port: number) => Boot) =>
-  (port) => ({command: [process.execPath, '-e', SERVER, String(port)], env: {PAGE: page}})
+  (page: string, pageDelayMs = 0): ((port: number) => Boot) =>
+  (port) => ({
+    command: [process.execPath, '-e', SERVER, String(port)],
+    env: {PAGE: page, PAGE_DELAY_MS: String(pageDelayMs)},
+  })
 
 const freePort = () =>
   new Promise<number>((resolve) => {
@@ -106,6 +110,14 @@ test('a check that throws fails the run and stops the server', async () => {
   ])
   expect(await isServing(options.port)).toBe(false)
 })
+
+test('a server that answers after more than 2 seconds is ready within the time limit', async () => {
+  const output = captureOutput()
+  const options = await smokeOptions({boot: nodeServer(WORKING_PAGE, 2_100), readyTimeoutMs: 4_000})
+
+  expect(await runLocalSmoke(options)).toBe(0)
+  expect(output.passes()).toEqual(['OK: / serves a working bundle'])
+}, 10_000)
 
 test('SMOKE_PORT and SMOKE_ROUTES replace the port and the routes', async () => {
   const output = captureOutput()

@@ -2,14 +2,14 @@
 
 The smoke check of the web apps. A smoke check proves that a built app serves: each route gives a
 complete production page, and each client asset that the page names serves too. The local check
-before a merge starts the production build of an app and runs this contract against it.
+before a merge starts the server of an app's production build and runs this contract against it.
 
 The apps import the TypeScript source, so the package has no build step.
 
-| Subpath   | Contents                                                                           |
-| --------- | ---------------------------------------------------------------------------------- |
-| `.`       | `checkRoute`, the contract for one route, and `DEV_ENTRY`                          |
-| `./local` | `runLocalSmoke`, which starts the build, checks it and stops it, and `vitePreview` |
+| Subpath   | Contents                                                                                       |
+| --------- | ---------------------------------------------------------------------------------------------- |
+| `.`       | `checkRoute`, the contract for one route, and `DEV_ENTRY`                                      |
+| `./local` | `runLocalSmoke`, which starts the server of a build, checks it and stops it, and `vitePreview` |
 
 ## The contract
 

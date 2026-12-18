@@ -2,6 +2,7 @@ import {expect, test} from 'bun:test'
 import {
   type PlanAffectedParams,
   APPS_DIR,
+  SHARED_DEPLOY_TOOLING,
   WEB_APP_TARGETS,
   type WebAppTarget,
   isUsableScmBase,
@@ -144,7 +145,7 @@ test('returns nothing when no app is affected', () => {
   expect(planAffected({affectedPaths: [], kind: 'deploy', targets: [target()]})).toEqual([])
 })
 
-test('plans every matrix app when no app is affected', () => {
+test('plans every matrix app when only shared deploy tooling changed', () => {
   // A change to repo-root tooling affects no app in turbo's graph, but it can
   // change every build, so every app previews and deploys with it.
   const targets = [
@@ -152,27 +153,93 @@ test('plans every matrix app when no app is affected', () => {
     target({dir: 'onvibes.org', preview: 'none'}),
     target({dir: 'ravrun'}),
   ]
+  const changedFiles = ['bin/smoke-url.ts']
 
-  const preview = planAffectedOrAll({affectedPaths: [], kind: 'preview', targets})
-  expect(preview.all).toBe(true)
+  const preview = planAffectedOrAll({affectedPaths: [], changedFiles, kind: 'preview', targets})
+  expect(preview.everyAppReason).toBe('shared deploy tooling changed')
   expect(preview.apps.map((app) => app.dir)).toEqual(['djf.io', 'ravrun'])
 
-  const deploy = planAffectedOrAll({affectedPaths: [], kind: 'deploy', targets})
-  expect(deploy.all).toBe(true)
+  const deploy = planAffectedOrAll({affectedPaths: [], changedFiles, kind: 'deploy', targets})
+  expect(deploy.everyAppReason).toBe('shared deploy tooling changed')
   expect(deploy.apps.map((app) => app.dir)).toEqual(['djf.io', 'onvibes.org', 'ravrun'])
 })
 
 test('plans only the affected app when one is affected', () => {
   const targets = [target({dir: 'djf.io'}), target({dir: 'ravrun'})]
 
-  const {apps, all} = planAffectedOrAll({
+  const {apps, everyAppReason} = planAffectedOrAll({
     affectedPaths: [`${APPS_DIR}/djf.io`],
+    changedFiles: [`${APPS_DIR}/djf.io/src/pages/index.astro`],
     kind: 'preview',
     targets,
   })
-  expect(all).toBe(false)
+  expect(everyAppReason).toBe('')
   expect(apps.map((app) => app.dir)).toEqual(['djf.io'])
 })
+
+const ravrunFile = `${APPS_DIR}/ravrun/src/main.tsx`
+const f311xFile = `${APPS_DIR}/f311x/src/main.tsx`
+
+test.each([
+  {
+    change: 'a shared package and the app that uses it',
+    changedFiles: ['workspaces/web-apps/packages/theme/src/index.ts'],
+    affectedPaths: ['workspaces/web-apps/packages/theme', `${APPS_DIR}/ravrun`],
+    dirs: ['ravrun'],
+    everyAppReason: '',
+  },
+  // Turbo diffs the lockfile and marks only the apps whose dependencies moved.
+  {
+    change: 'the root lockfile',
+    changedFiles: ['bun.lock'],
+    affectedPaths: [`${APPS_DIR}/ravrun`],
+    dirs: ['ravrun'],
+    everyAppReason: '',
+  },
+  {
+    change: 'shared deploy tooling and an app',
+    changedFiles: ['.depot/actions/setup-web-apps/action.yml', ravrunFile],
+    affectedPaths: [`${APPS_DIR}/ravrun`],
+    dirs: ['djf.io', 'ravrun'],
+    everyAppReason: 'shared deploy tooling changed',
+  },
+  {
+    change: 'shared deploy tooling and f311x',
+    changedFiles: ['bin/plan-affected-apps.ts', f311xFile],
+    affectedPaths: [`${APPS_DIR}/f311x`],
+    dirs: ['djf.io', 'ravrun'],
+    everyAppReason: 'shared deploy tooling changed',
+  },
+  // The plan cannot tell docs from a repo-root input of every build.
+  {
+    change: 'docs only',
+    changedFiles: ['docs/projects.md'],
+    affectedPaths: [],
+    dirs: ['djf.io', 'ravrun'],
+    everyAppReason: 'no app affected',
+  },
+  // A tooling change can hide in files that git cannot list.
+  {
+    change: 'files that git cannot list',
+    changedFiles: undefined,
+    affectedPaths: [`${APPS_DIR}/ravrun`],
+    dirs: ['djf.io', 'ravrun'],
+    everyAppReason: 'changed files unknown',
+  },
+])(
+  'plans the apps for a change to $change',
+  ({changedFiles, affectedPaths, dirs, everyAppReason}) => {
+    const targets = [
+      target({dir: 'djf.io'}),
+      target({dir: 'f311x', preview: 'none', deploy: 'none'}),
+      target({dir: 'ravrun'}),
+    ]
+
+    const plan = planAffectedOrAll({affectedPaths, changedFiles, kind: 'deploy', targets})
+    expect(plan.apps.map((app) => app.dir)).toEqual([...dirs])
+    expect(plan.everyAppReason).toBe(everyAppReason)
+  },
+)
 
 test('plans nothing when only an app outside the matrix is affected', () => {
   // f311x previews and deploys through its own workflow. A change to it is not
@@ -180,10 +247,14 @@ test('plans nothing when only an app outside the matrix is affected', () => {
   const targets = [target({dir: 'f311x', preview: 'none', deploy: 'none'}), target({dir: 'ravrun'})]
 
   for (const kind of ['preview', 'deploy'] as const) {
-    expect(planAffectedOrAll({affectedPaths: [`${APPS_DIR}/f311x`], kind, targets})).toEqual({
-      apps: [],
-      all: false,
-    })
+    expect(
+      planAffectedOrAll({
+        affectedPaths: [`${APPS_DIR}/f311x`],
+        changedFiles: [f311xFile],
+        kind,
+        targets,
+      }),
+    ).toEqual({apps: [], everyAppReason: ''})
   }
 })
 
@@ -192,23 +263,24 @@ test('plans every matrix app when only a shared package is affected', () => {
   // as a repo-root tooling change.
   const targets = [target({dir: 'ravrun'})]
 
-  const {apps, all} = planAffectedOrAll({
+  const {apps, everyAppReason} = planAffectedOrAll({
     affectedPaths: ['workspaces/web-apps/packages/theme'],
+    changedFiles: ['workspaces/web-apps/packages/theme/src/index.ts'],
     kind: 'deploy',
     targets,
   })
-  expect(all).toBe(true)
+  expect(everyAppReason).toBe('no app affected')
   expect(apps.map((app) => app.dir)).toEqual(['ravrun'])
 })
 
 test('every app keeps its dev worker shape when every app is planned', () => {
   // The registry's dev-mode apps still preview as their dev worker only, and
   // still deploy as both workers.
-  const preview = planAffectedOrAll({affectedPaths: [], kind: 'preview'})
+  const preview = planAffectedOrAll({affectedPaths: [], changedFiles: [], kind: 'preview'})
   expect(preview.apps.map((app) => app.worker)).toContain('revision-city-dev')
   expect(preview.apps.map((app) => app.worker)).not.toContain('revision-city')
 
-  const deploy = planAffectedOrAll({affectedPaths: [], kind: 'deploy'})
+  const deploy = planAffectedOrAll({affectedPaths: [], changedFiles: [], kind: 'deploy'})
   expect(deploy.apps.map((app) => app.worker)).toEqual(
     expect.arrayContaining(['revision-city', 'revision-city-dev']),
   )
@@ -278,6 +350,40 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
 
 const isWorkerSettings = (value: unknown): value is WorkerSettings =>
   isRecord(value) && typeof value.name === 'string'
+
+const isStringList = (value: unknown): value is readonly string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string')
+
+const workflowPaths = async (name: string): Promise<readonly string[]> => {
+  const file = Bun.file(new URL(`../.depot/workflows/${name}`, import.meta.url))
+  const workflow: unknown = Bun.YAML.parse(await file.text())
+  const triggers = isRecord(workflow) && isRecord(workflow.on) ? Object.values(workflow.on) : []
+  return triggers.flatMap((trigger) =>
+    isRecord(trigger) && isStringList(trigger.paths) ? trigger.paths : [],
+  )
+}
+
+test('shared deploy tooling is every workflow path that turbo does not track', async () => {
+  // Turbo turns a change to a package, the lockfile, turbo.json, or a global
+  // dependency into affected apps by itself.
+  const turbo: unknown = Bun.JSONC.parse(
+    await Bun.file(new URL('../turbo.json', import.meta.url)).text(),
+  )
+  const globalDependencies =
+    isRecord(turbo) && isStringList(turbo.globalDependencies) ? turbo.globalDependencies : []
+  const turboTracked = new Set([
+    'workspaces/web-apps/**',
+    'bun.lock',
+    'turbo.json',
+    ...globalDependencies,
+  ])
+  const paths = await Promise.all(
+    ['cd-preview-web-apps.yml', 'cd-deploy-web-apps.yml'].map((name) => workflowPaths(name)),
+  )
+  const untracked = new Set(paths.flat().filter((path) => !turboTracked.has(path)))
+
+  expect([...untracked].toSorted()).toEqual(SHARED_DEPLOY_TOOLING.toSorted())
+})
 
 // The worker an app's cloudflare.config.ts resolves to in a mode, the way the
 // build evaluates it. Undefined for an app without one (a wrangler app).

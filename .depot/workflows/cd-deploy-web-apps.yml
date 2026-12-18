@@ -2,9 +2,9 @@ name: CD Deploy web-apps
 # Production deploys, fanned out over the apps a push to main actually
 # affects. The plan job asks turbo which workspace packages changed -- a
 # packages/theme edit marks every app that depends on it -- and the matrix
-# deploys exactly those. When a push affects no app (repo-root tooling such as
-# bin/ and the actions, which belong to no workspace package), the plan deploys
-# every app in the matrix, because that change can change every build. Adding
+# deploys exactly those. Repo-root tooling (bin/, the actions) belongs to no
+# workspace package and can change every build. So when a push touches it or
+# affects no app, the plan deploys every app in the matrix. Adding
 # an app means adding a registry entry in bin/plan-affected-apps.ts, not
 # another workflow file.
 #

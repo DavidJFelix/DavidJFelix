@@ -25,7 +25,7 @@ export const APPS_DIR = 'workspaces/web-apps/apps'
 
 export type OwnWorkflow = `.depot/workflows/${string}.yml`
 
-export type WebAppTarget = {
+export interface WebAppTarget {
   // Directory under APPS_DIR, and the tail of the package path turbo reports.
   readonly dir: string
   // The worker name (cloudflare.config.ts `worker.name`, or wrangler.toml
@@ -273,7 +273,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
   },
 ]
 
-export type PlanAffectedParams = {
+export interface PlanAffectedParams {
   // Package paths turbo reported as affected, e.g.
   // ['workspaces/web-apps/apps/djf.io'].
   readonly affectedPaths: readonly string[]
@@ -399,9 +399,8 @@ export const planAffectedOrAll = ({
   }
 }
 
-type TurboPackageList = {
-  readonly packages?: {readonly items?: readonly {readonly path?: string}[]}
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
 
 export const parseAffectedPaths = (stdout: string): string[] => {
   // `turbo ls` prefixes its JSON with a version banner line.
@@ -409,8 +408,12 @@ export const parseAffectedPaths = (stdout: string): string[] => {
   if (start === -1) {
     return []
   }
-  const parsed = JSON.parse(stdout.slice(start)) as TurboPackageList
-  return (parsed.packages?.items ?? []).flatMap((item) => (item.path ? [item.path] : []))
+  const parsed: unknown = JSON.parse(stdout.slice(start))
+  const packages = isRecord(parsed) ? parsed.packages : undefined
+  const items: unknown[] = isRecord(packages) && Array.isArray(packages.items) ? packages.items : []
+  return items.flatMap((item) =>
+    isRecord(item) && typeof item.path === 'string' && item.path !== '' ? [item.path] : [],
+  )
 }
 
 if (import.meta.main) {

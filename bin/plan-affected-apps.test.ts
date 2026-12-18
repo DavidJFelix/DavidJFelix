@@ -80,15 +80,16 @@ test('keeps the D1 database on the production entry only', () => {
   ).toEqual(['example-id', ''])
 })
 
+const urls = (params: Omit<PlanAffectedParams, 'affectedPaths'>) =>
+  planAffected({affectedPaths: [`${APPS_DIR}/example.com`], ...params}).map(
+    (entry) => entry.productionUrl,
+  )
+
 test('keeps the production URL on the production deploy entry only', () => {
   // The deploy smokes the entry's production URL. The dev worker and the
   // previews do not serve the custom domain, so their entries must skip it.
   const withDev = [target({devMode: 'dev', productionUrl: 'https://example.com'})]
   const productionOnly = [target({productionUrl: 'https://example.com'})]
-  const urls = (params: Omit<PlanAffectedParams, 'affectedPaths'>) =>
-    planAffected({affectedPaths: [`${APPS_DIR}/example.com`], ...params}).map(
-      (entry) => entry.productionUrl,
-    )
 
   expect(urls({kind: 'deploy', targets: withDev})).toEqual(['https://example.com', ''])
   expect(urls({kind: 'deploy', targets: productionOnly})).toEqual(['https://example.com'])
@@ -131,14 +132,15 @@ test('smokes the revision.city home page, the diff viewer and the inbox', () => 
 test('skips apps that opt out of the shared matrix for that kind', () => {
   // An app whose preview has its own lifecycle opts out of the shared matrix
   // for preview only, while still deploying through the matrix.
-  const targets = [target({dir: 'onvibes.org', preview: 'none', deploy: 'matrix'})]
+  const onvibes = target({dir: 'onvibes.org', preview: 'none', deploy: 'matrix'})
+  const targets = [onvibes]
 
   expect(
     planAffected({affectedPaths: [`${APPS_DIR}/onvibes.org`], kind: 'preview', targets}),
   ).toEqual([])
   expect(
     planAffected({affectedPaths: [`${APPS_DIR}/onvibes.org`], kind: 'deploy', targets}),
-  ).toEqual(targets.map((entry) => ({...entry, mode: ''})))
+  ).toEqual([{...onvibes, mode: ''}])
 })
 
 test('ignores affected packages that are not deployable apps', () => {
@@ -410,10 +412,15 @@ test('rejects the all-zero base a first push carries, keeps a real sha', () => {
 test('every registered app directory exists in the workspace', async () => {
   // Guards the registry against an app being renamed or removed without its
   // entry following -- the failure this replaces used to be a silent no-deploy.
-  for (const app of WEB_APP_TARGETS) {
-    const packageJson = Bun.file(new URL(`../${APPS_DIR}/${app.dir}/package.json`, import.meta.url))
-    expect(await packageJson.exists()).toBe(true)
-  }
+  const found = await Promise.all(
+    WEB_APP_TARGETS.map(async ({dir}) => ({
+      dir,
+      exists: await Bun.file(
+        new URL(`../${APPS_DIR}/${dir}/package.json`, import.meta.url),
+      ).exists(),
+    })),
+  )
+  expect(found.filter(({exists}) => !exists).map(({dir}) => dir)).toEqual([])
 })
 
 test('registry covers every app in the workspace', async () => {

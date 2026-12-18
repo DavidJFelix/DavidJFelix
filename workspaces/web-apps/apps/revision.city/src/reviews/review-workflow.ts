@@ -15,7 +15,7 @@ import type {ReviewAgent} from './lib/review-agent'
 import {createSqliteReviewRunStore} from './lib/review-run-store'
 import {runReview} from './lib/run-review'
 import {createSqliteSummaryCommentLock} from './lib/summary-comment-lock'
-import type {ReviewRunParams} from './lib/webhook'
+import type {CheckRunWorkParams, ReviewRunParams, WorkflowBinding} from './lib/webhook'
 import {createRunStep} from './lib/workflow-step'
 
 // The generated type of the binding does not have the methods of a class in
@@ -33,6 +33,7 @@ const PROBE_AGENT_NAME = 'probe'
 
 const reviewWorkflowEnvSchema = z.object({
   DB: z.custom<D1Database>(isObject),
+  CHECK_RUN_WORKFLOW: z.custom<WorkflowBinding<CheckRunWorkParams>>(isObject),
   REVIEW_AGENT: z.custom<ReviewAgentNamespace>(isObject).optional(),
   GITHUB_APP_CLIENT_ID: z.string().min(1),
   GITHUB_APP_PRIVATE_KEY: z.string().min(1),
@@ -71,6 +72,7 @@ export class ReviewWorkflow extends WorkflowEntrypoint<Env, ReviewRunParams> {
       store: createSqliteChunkReviewStore(db),
       summaryCommentLock: createSqliteSummaryCommentLock(db),
       reviewRunStore: createSqliteReviewRunStore(db),
+      checkRunWorkflow: env.CHECK_RUN_WORKFLOW,
       model: env.REVIEW_MODEL,
       engine: env.REVIEW_ENGINE,
       reviewAgent: env.REVIEW_AGENT?.getByName(

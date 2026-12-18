@@ -474,7 +474,7 @@ interface CreateInstanceParams<Params> {
   params: Params
 }
 
-async function createInstance<Params>({
+export async function createInstance<Params>({
   workflow,
   id,
   params,

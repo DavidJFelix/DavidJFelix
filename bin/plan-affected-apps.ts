@@ -88,8 +88,8 @@ export const isUsableScmBase = (base: string | undefined): base is string =>
   base !== undefined && base.length > 0 && !/^0+$/.test(base)
 
 // The apps whose preview/deploy shape is uniform enough to share a matrix.
-// f311x deploys through alchemy, so it keeps its own workflows and sits out
-// here.
+// f311x deploys through alchemy, so it keeps its own preview and deploy
+// workflows; only the screenshot refresh bot plans it here.
 export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
   {
     dir: 'alchemy-state-viewer',
@@ -319,7 +319,8 @@ export const planAffected = ({
 // still change every build, so the plan then takes every app in the matrix for
 // that kind: the preview tests the change on every app before it merges, and
 // the deploy ships every app built with it. A change to an app outside the
-// matrix (f311x) is not a tooling change, so it plans nothing here.
+// preview and deploy matrix (f311x) is not a tooling change, so those kinds
+// plan nothing here.
 export const planAffectedOrAll = ({
   affectedPaths,
   kind,

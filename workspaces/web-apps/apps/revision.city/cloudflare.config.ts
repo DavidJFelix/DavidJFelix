@@ -122,7 +122,10 @@ export default defineConfig(({mode}) => {
       // secrets: GITHUB_APP_CLIENT_ID (above), GITHUB_APP_PRIVATE_KEY,
       // GITHUB_WEBHOOK_SECRET, OPENROUTER_API_KEY, and REVIEW_MODEL (an
       // OpenRouter model slug that supports tool calls).
-      exports: {ReviewWorkflow: exports.workflow({name: 'revision-city-review'})},
+      exports: {
+        ReviewWorkflow: exports.workflow({name: 'revision-city-review'}),
+        CheckRunWorkflow: exports.workflow({name: 'revision-city-check-run'}),
+      },
       env: {
         ...sharedEnv,
         // Which engine asks the model for a review: "tool-loop"
@@ -135,6 +138,11 @@ export default defineConfig(({mode}) => {
           name: 'revision-city-review',
           worker: 'revision-city',
           exportName: 'ReviewWorkflow',
+        }),
+        CHECK_RUN_WORKFLOW: bindings.workflow({
+          name: 'revision-city-check-run',
+          worker: 'revision-city',
+          exportName: 'CheckRunWorkflow',
         }),
         // The harness Worker `revision-city-harness-opencode`
         // (workspaces/harnesses/opencode) has the `ReviewAgent` Durable

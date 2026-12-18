@@ -246,6 +246,11 @@ export type DismissDecision =
   | {dismiss: false; reason: string}
   | {dismiss: true; params: DismissParams}
 
+export type CheckRunWorkParams = (
+  | ({kind: 'thread-sync'} & ThreadSyncParams)
+  | ({kind: 'dismiss'} & DismissParams)
+) & {deliveryId?: string}
+
 const checkRunEventSchema = z.object({
   action: z.string(),
   installation: z.object({id: z.number()}),

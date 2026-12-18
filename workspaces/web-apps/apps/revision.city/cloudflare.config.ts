@@ -99,6 +99,11 @@ export default defineConfig(({mode}) => {
           // of this worker on this subdomain. Production has no value here, so
           // it never proxies or runs sign-in for previews.
           PREVIEW_AUTH_PROXY_URL: bindings.text('https://revision-city-dev.nullserve.workers.dev'),
+          // A database apart from production's. Main's deploy applies the
+          // drizzle/ migrations to it (`devD1DatabaseId` in
+          // bin/plan-affected-apps.ts). The previews share it and apply no
+          // migrations of their own.
+          DB: bindings.d1({name: 'revision-city-dev', id: '049aa621-3f9d-4f84-84b5-a36140cac59d'}),
         },
       },
     }

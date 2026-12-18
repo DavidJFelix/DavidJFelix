@@ -139,13 +139,14 @@ jobs:
           bun run turbo run build --filter=./workspaces/web-apps/apps/${{ matrix.app.dir }} "$@"
 
       # Apply pending D1 migrations before the new code goes live, so code that
-      # reads a new table never runs against a database without it. Only
-      # production entries name a database (bin/plan-affected-apps.ts,
-      # `d1DatabaseId`); drizzle-kit writes the migrations to drizzle/. The
-      # command applies to the remote database, and answers its confirm prompt
-      # with yes in CI. It records each file name in the `d1_migrations` table,
-      # the same table and names wrangler used, so applied migrations stay
-      # applied. A failed migration fails the job before deploy.
+      # reads a new table never runs against a database without it. An entry
+      # names its worker's database (bin/plan-affected-apps.ts, `d1DatabaseId`,
+      # and `devD1DatabaseId` for a dev worker); drizzle-kit writes the
+      # migrations to drizzle/. The command applies to the remote database, and
+      # answers its confirm prompt with yes in CI. It records each file name in
+      # the `d1_migrations` table, the same table and names wrangler used, so
+      # applied migrations stay applied. A failed migration fails the job before
+      # deploy.
       - name: d1 migrations apply
         if: matrix.app.d1DatabaseId != ''
         env:

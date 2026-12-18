@@ -204,3 +204,8 @@ Steps, each a small PR:
 
 - Whether the comments reviewer should read the repository's own comment style guide when one exists
   (this repository's `comment-review` skill is stricter than the generic reviewer).
+- Backlog (2026-12-18): decide the data retention and the database design for the review data. D1 is
+  a temporary home, and David intends to use more than one database later. Until that decision,
+  nothing deletes old rows of `chunk_reviews`. On 2026-12-17 the database held 14 MB and grew about
+  7 MB a month; D1 allows 10 GB on the paid plan. The summary lock, which writes its holder and then
+  reads it, is part of the same decision.

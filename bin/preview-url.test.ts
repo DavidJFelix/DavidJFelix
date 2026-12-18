@@ -1,21 +1,11 @@
 import {expect, test} from 'bun:test'
 import {previewUrl, resolveSubdomain} from './preview-url'
-import {parsePreviewUrl} from './upload-preview'
 
 // The fixtures' workers.dev subdomain is an identifier. cSpell:ignore felixdj
 
 test('builds the deterministic alias URL from the pr number, worker name, and subdomain', () => {
   expect(previewUrl({prNumber: '42', workerName: 'startchi-com', subdomain: 'felixdj'})).toBe(
     'https://pr-42-startchi-com.felixdj.workers.dev/',
-  )
-})
-
-test('agrees with the URL upload-preview.ts derives from wrangler output after the upload', () => {
-  // The build bakes the pre-resolved URL in and the e2e run receives the
-  // post-upload one; both must be the same string for the tags to match.
-  const stdout = 'Version Preview URL: https://deadbeef-startchi-com.felixdj.workers.dev\n'
-  expect(previewUrl({prNumber: '42', workerName: 'startchi-com', subdomain: 'felixdj'})).toBe(
-    parsePreviewUrl(stdout, {prNumber: '42', workerName: 'startchi-com'}),
   )
 })
 

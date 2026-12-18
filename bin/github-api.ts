@@ -11,7 +11,7 @@ export type GhClient = (method: string, path: string, payload?: unknown) => Prom
 export interface GhClientParams {
   readonly token: string
   readonly userAgent: string
-  // Test seam: the API call without a token or a network.
+  // Test seam: replaces the network call.
   readonly fetch?: (url: string, init?: RequestInit) => Promise<Response>
 }
 

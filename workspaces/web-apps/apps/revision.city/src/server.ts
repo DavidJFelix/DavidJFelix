@@ -5,7 +5,8 @@ import {resolveSentryEnvironment} from './observability/config'
 import {reportServerErrorResponse} from './observability/server-error-response'
 import {site} from './site'
 
-// The Workflow class must be a named export of the worker's main module.
+// Each Workflow class must be a named export of the worker's main module.
+export {CheckRunWorkflow} from './reviews/check-run-workflow'
 export {ReviewWorkflow} from './reviews/review-workflow'
 
 // Custom worker entry: wraps TanStack Start's generated handler so unhandled

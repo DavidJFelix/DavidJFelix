@@ -245,13 +245,13 @@ function runFields({results, stepCount, hasHarness}: RunFieldsParams): WideEvent
   const toolLoopLines = new Set(toolLoop.flatMap((totals) => totals.reportedLines))
   const harnessLines = new Set(harness.flatMap((totals) => totals.reportedLines))
   return {
-    outcome: !hasHarness
-      ? 'skipped'
-      : results.some(({status}) => status === 'superseded')
+    outcome: hasHarness
+      ? results.some(({status}) => status === 'superseded')
         ? 'superseded'
         : failed.length > 0
           ? 'incomplete'
-          : 'done',
+          : 'done'
+      : 'skipped',
     reason: hasHarness ? undefined : NO_AGENT,
     stepCount,
     reviewedStepCount: reviewed.length,

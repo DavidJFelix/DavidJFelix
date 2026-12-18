@@ -68,12 +68,7 @@ try {
     await Bun.sleep(500)
   }
 
-  if (!ready) {
-    console.error(
-      `::error::worker did not become ready on ${BASE_URL} within ${READY_TIMEOUT_MS}ms`,
-    )
-    exitCode = 1
-  } else {
+  if (ready) {
     // One real attempt locally -- there is no deployment propagation to wait
     // out -- plus a single retry to absorb a cold first request.
     const failures = await runSmoke([BASE_URL], {attempts: 2, retryDelayMs: 1_000})
@@ -85,6 +80,11 @@ try {
     } else {
       console.log('f311x local smoke passed')
     }
+  } else {
+    console.error(
+      `::error::worker did not become ready on ${BASE_URL} within ${READY_TIMEOUT_MS}ms`,
+    )
+    exitCode = 1
   }
 } finally {
   worker.kill()

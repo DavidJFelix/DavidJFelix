@@ -113,9 +113,21 @@ function isCredentialHeader(name: string): boolean {
   return CREDENTIAL_HEADERS.has(name) || name.startsWith(ACCESS_HEADER_PREFIX)
 }
 
+// A visitor can write these headers. Only `cf-connecting-ip`, which Cloudflare sets, is the client IP.
+const CLIENT_ADDRESS_HEADERS = new Set(['forwarded', 'x-real-ip', 'true-client-ip'])
+const FORWARDED_HEADER_PREFIX = 'x-forwarded-'
+
+function isClientAddressHeader(name: string): boolean {
+  return CLIENT_ADDRESS_HEADERS.has(name) || name.startsWith(FORWARDED_HEADER_PREFIX)
+}
+
 // The client IP lets PostHog find the visitor's location instead of the Cloudflare data center.
 function postHogHeaders(request: Request): Headers {
-  const headers = new Headers([...request.headers].filter(([name]) => !isCredentialHeader(name)))
+  const headers = new Headers(
+    [...request.headers].filter(
+      ([name]) => !isCredentialHeader(name) && !isClientAddressHeader(name),
+    ),
+  )
   const clientIp = request.headers.get('cf-connecting-ip')
   if (clientIp) {
     headers.set('x-forwarded-for', clientIp)

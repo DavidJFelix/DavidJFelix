@@ -83,6 +83,35 @@ test.each([
   expect(headers.get('accept')).toBe('application/json')
 })
 
+test.each([
+  ['x-forwarded-for', '198.51.100.9'],
+  ['X-Forwarded-Host', 'other.example'],
+  ['x-forwarded-proto', 'http'],
+  ['forwarded', 'for=198.51.100.9'],
+  ['x-real-ip', '198.51.100.9'],
+  ['true-client-ip', '198.51.100.9'],
+])('does not forward the %s header that the visitor wrote', async (name, value) => {
+  const fetch = answeringFetch()
+  const request = new Request(CAPTURE_URL, {headers: {[name]: value, accept: 'application/json'}})
+
+  await relayToPostHog(request, {fetch})
+
+  const headers = new Headers(fetch.mock.calls[0]?.[1]?.headers)
+  expect(headers.get(name)).toBeNull()
+  expect(headers.get('accept')).toBe('application/json')
+})
+
+test('sends only the client IP from Cloudflare as X-Forwarded-For', async () => {
+  const fetch = answeringFetch()
+  const request = new Request(CAPTURE_URL, {
+    headers: {'x-forwarded-for': '198.51.100.9', 'cf-connecting-ip': '203.0.113.7'},
+  })
+
+  await relayToPostHog(request, {fetch})
+
+  expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get('x-forwarded-for')).toBe('203.0.113.7')
+})
+
 // The runtime then sends PostHog the declared Content-Length, not a chunked body.
 test('forwards the original body stream when the request declares its Content-Length', async () => {
   const fetch = answeringFetch()

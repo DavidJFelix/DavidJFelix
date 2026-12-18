@@ -31,8 +31,10 @@ attachments, Session Replay or profiling.
 `relayToPostHog(request)` forwards each request under `POSTHOG_PROXY_PREFIX` to PostHog US Cloud.
 The SDK bundle and remote config go to the assets host, and the other paths go to the ingestion
 host. The relay removes the site cookies and the `authorization`, `proxy-authorization` and
-`cf-access-*` headers, and sends the client IP. It removes `set-cookie` from each answer, and adds
-`content-security-policy: sandbox` to each answer.
+`cf-access-*` headers. It sends the client IP from `cf-connecting-ip` as `x-forwarded-for`, and
+removes the `x-forwarded-*`, `forwarded`, `x-real-ip` and `true-client-ip` headers of the request.
+It removes `set-cookie` from each answer, and adds `content-security-policy: sandbox` to each
+answer.
 
 The body streams through. A body over `POSTHOG_BODY_BYTE_LIMIT`, the
 [20 MB request limit](https://posthog.com/docs/api/capture) of PostHog, gets 413. A body with a

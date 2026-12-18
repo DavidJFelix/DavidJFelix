@@ -1,7 +1,7 @@
 import {mkdir, readFile, writeFile} from 'node:fs/promises'
 import type {MeasuredNode} from '@takumi-rs/wasm'
 import initTakumi, {Renderer} from '@takumi-rs/wasm'
-import {expect, test} from 'vitest'
+import {expect, test, vi} from 'vitest'
 import type {OgImageParams} from './image'
 import {createOgRenderer, ogCardNode} from './image'
 import {pngSize} from './png'
@@ -191,4 +191,30 @@ test('a second renderer shares the initialized engine', async () => {
   const other = createOgRenderer(await nodeRuntime())
   const png = await other({title: 'Again', description: 'Second renderer', siteName: 'djf.io'})
   expect(pngSize(png)).toEqual(ogImageSize)
+})
+
+// A fresh copy of ./image has no engine yet. Its Takumi start is a spy that
+// calls the start this file already ran, so a test can count starts or fail one.
+const freshRenderer = async () => {
+  const start = vi.fn<typeof initTakumi>(initTakumi)
+  vi.resetModules()
+  vi.doMock('@takumi-rs/wasm', () => ({default: start, Renderer}))
+  const fresh = await import('./image')
+  return {render: fresh.createOgRenderer(runtime), start}
+}
+
+test('a failed start fails the cards that wait on it, and the next card starts again', async () => {
+  const {render: fresh, start} = await freshRenderer()
+  start.mockRejectedValueOnce(new Error('wasm did not load'))
+  const failed = await Promise.allSettled([fresh(dated), fresh(paper)])
+  expect(failed.map(({status}) => status)).toEqual(['rejected', 'rejected'])
+  expect(pngSize(await fresh(dated))).toEqual(ogImageSize)
+  expect(start).toHaveBeenCalledTimes(2)
+})
+
+test('cards asked for while the engine starts share one start', async () => {
+  const {render: fresh, start} = await freshRenderer()
+  const cards = await Promise.all([fresh(dated), fresh(longTitle), fresh(paper)])
+  expect(cards.map(pngSize)).toEqual([ogImageSize, ogImageSize, ogImageSize])
+  expect(start).toHaveBeenCalledTimes(1)
 })

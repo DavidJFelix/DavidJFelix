@@ -42,8 +42,7 @@ const shared = {
 
 // Bindings both workers share.
 const sharedEnv = {
-  // The deployed version's id, for the share card routes
-  // (src/deployed-version.ts).
+  // The deployed version's id, for the share card routes.
   CF_VERSION_METADATA: bindings.versionMetadata(),
 }
 

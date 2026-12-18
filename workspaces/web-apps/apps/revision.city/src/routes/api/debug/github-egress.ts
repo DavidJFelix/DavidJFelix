@@ -165,7 +165,7 @@ async function probeInstallationToken(): Promise<unknown> {
     {
       method: 'POST',
       headers: {...API_HEADERS, Authorization: `Bearer ${jwt}`},
-      body: JSON.stringify({permissions: {contents: 'read', pull_requests: 'read'}}),
+      body: JSON.stringify({permissions: {metadata: 'read'}}),
     },
   )
   const {token} = (await minted.json()) as {token?: string}
@@ -181,9 +181,21 @@ async function probeInstallationToken(): Promise<unknown> {
       const response = await fetch(`https://api.github.com${path}`, {
         headers: {...API_HEADERS, Authorization: `Bearer ${token}`},
       })
-      await response.text()
+      const pull = (await response.json()) as {base?: {sha?: string}; head?: {sha?: string}}
+      const compare = await fetch(
+        `https://api.github.com${path.replace(/\/pulls\/\d+$/, '')}/compare/${pull.base?.sha}...${pull.head?.sha}`,
+        {
+          headers: {
+            ...API_HEADERS,
+            Accept: 'application/vnd.github.diff',
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      )
+      await compare.text()
       return {
         path,
+        compareStatus: compare.status,
         status: response.status,
         limit: response.headers.get('x-ratelimit-limit'),
         remaining: response.headers.get('x-ratelimit-remaining'),

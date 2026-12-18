@@ -34,6 +34,11 @@ depends = ["build"]
 description = "Build with Panda codegen + Astro"
 run = "bun run build"
 
+[tasks.smoke]
+description = "Smoke-test a local production boot (astro preview)"
+depends = ["build"]
+run = "bun run smoke"
+
 [tasks."lint:prose"]
 description = "Fail on em-dashes or curly quotes in blog content (also part of lint)"
 run = "bun bin/check-prose.ts"

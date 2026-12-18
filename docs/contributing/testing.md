@@ -29,8 +29,7 @@
 
 Build-time checks (typecheck, lint, unit, build) can't catch an app that builds green but is broken
 at runtime (f311x shipped that way on 2026-06-11). Every **deployed** app gets a canonical runtime
-gate -- a `smoke` script (run through turbo, never cached), or a Playwright e2e suite that subsumes
-it (`djf.io`):
+gate -- a `smoke` script, run through turbo and never cached:
 
 - **Contract**: `mise run smoke` (declares `depends = ["build"]`) boots the app's _production build_
   locally and asserts the critical path serves -- each key route returns 200 as a complete document

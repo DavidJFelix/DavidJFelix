@@ -140,7 +140,8 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           SNAPSHOT_APPS: ${{ needs.plan.outputs.apps }}
         run: bun bin/push-snapshots.ts
-      # Removes the label in every case, so that the next label starts a new run.
+      # Removes the label once the plan ran, also after a failed refresh, so that
+      # the next label starts a new run.
       - name: gh api
         if: always()
         env:

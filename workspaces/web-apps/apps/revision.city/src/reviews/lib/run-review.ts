@@ -47,11 +47,18 @@ export interface StepAttempt {
   isLastAttempt: boolean
 }
 
+export interface StepOptions {
+  // `until-stale` tries the step again for longer than GitHub keeps a check
+  // run in progress (src/reviews/lib/workflow-step.ts).
+  retries?: 'default' | 'until-stale'
+}
+
 // Runs one durable step. When the Workflow instance restarts, a step that
 // finished returns its saved result and does not run again.
 export type RunStep = <Result extends Rpc.Serializable<Result>>(
   name: string,
   run: (attempt: StepAttempt) => Promise<Result>,
+  options?: StepOptions,
 ) => Promise<Result>
 
 // Each chunk costs one chunk review for each reviewer, so a review covers at
@@ -440,11 +447,17 @@ export async function runReview({
     // Logged before the failure report, because the report also fails when
     // GitHub is down.
     await logError(startedFields, error)
-    await step('report failure', () =>
-      complete('failed', {
-        title: 'The review failed',
-        summary: neutralizeMarkdown(String(error).slice(0, 1000)),
-      }),
+    // No other code completes a check run that is in progress, and GitHub
+    // shows no Re-run on it. So the report tries again for longer than GitHub
+    // keeps the check run in progress.
+    await step(
+      'report failure',
+      () =>
+        complete('failed', {
+          title: 'The review failed',
+          summary: neutralizeMarkdown(String(error).slice(0, 1000)),
+        }),
+      {retries: 'until-stale'},
     )
     await finishRun('failed')
     throw error

@@ -1,4 +1,5 @@
 import {createFileRoute} from '@tanstack/react-router'
+import {createAppJwt} from '@/reviews/lib/github-app-auth'
 
 // Throwaway probe for the github.com 429 investigation. Never merge.
 // Each round sends, at the same moment, two IP echo requests and three
@@ -139,7 +140,64 @@ async function probe({name, url, init}: ProbeTarget): Promise<ProbeResult> {
   }
 }
 
+const API_HEADERS = {Accept: 'application/vnd.github+json', 'User-Agent': 'revision.city'}
+
+// Mints an installation token from the app's private key and reads public
+// pull requests of other owners with it. Returns statuses and rate limit
+// headers only, never a token.
+async function probeInstallationToken(): Promise<unknown> {
+  const clientId = process.env.GITHUB_APP_CLIENT_ID ?? ''
+  const privateKey = process.env.GITHUB_APP_PRIVATE_KEY ?? ''
+  if (clientId === '' || privateKey === '') {
+    return {skipped: 'no GITHUB_APP_PRIVATE_KEY on this deploy'}
+  }
+  const jwt = await createAppJwt({clientId, privateKey, nowSeconds: Math.floor(Date.now() / 1000)})
+  const installations = await fetch('https://api.github.com/app/installations', {
+    headers: {...API_HEADERS, Authorization: `Bearer ${jwt}`},
+  })
+  const list = (await installations.json()) as {id: number; account?: {login?: string}}[]
+  if (!installations.ok || list.length === 0) {
+    return {installationsStatus: installations.status}
+  }
+  const installation = list[0]
+  const minted = await fetch(
+    `https://api.github.com/app/installations/${installation.id}/access_tokens`,
+    {
+      method: 'POST',
+      headers: {...API_HEADERS, Authorization: `Bearer ${jwt}`},
+      body: JSON.stringify({permissions: {contents: 'read', pull_requests: 'read'}}),
+    },
+  )
+  const {token} = (await minted.json()) as {token?: string}
+  if (!minted.ok || token === undefined) {
+    return {mintStatus: minted.status}
+  }
+  const reads = await Promise.all(
+    [
+      '/repos/oven-sh/bun/pulls/30412',
+      '/repos/nodejs/node/pulls/59805',
+      '/repos/ghostty-org/ghostty/pulls/12291',
+    ].map(async (path) => {
+      const response = await fetch(`https://api.github.com${path}`, {
+        headers: {...API_HEADERS, Authorization: `Bearer ${token}`},
+      })
+      await response.text()
+      return {
+        path,
+        status: response.status,
+        limit: response.headers.get('x-ratelimit-limit'),
+        remaining: response.headers.get('x-ratelimit-remaining'),
+        resource: response.headers.get('x-ratelimit-resource'),
+      }
+    }),
+  )
+  return {installationAccount: installation.account?.login, installationCount: list.length, reads}
+}
+
 async function handleProbe(request: Request): Promise<Response> {
+  if (new URL(request.url).searchParams.get('installation') === '1') {
+    return Response.json(await probeInstallationToken(), {headers: {'Cache-Control': 'no-store'}})
+  }
   const requested = Number(new URL(request.url).searchParams.get('rounds') ?? '1')
   const rounds = Math.min(Math.max(Number.isFinite(requested) ? requested : 1, 1), MAX_ROUNDS)
   const results: {round: number; at: string; probes: ProbeResult[]}[] = []

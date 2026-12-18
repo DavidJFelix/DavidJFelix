@@ -123,12 +123,14 @@ jobs:
         env:
           BUILD_MODE: ${{ matrix.app.mode }}
           STANDARD_SITE_RESOLVE: ${{ steps.atproto.outputs.present }}
+          # Each framework's build reads the two values below under its own
+          # public prefix (Astro PUBLIC_, Vite VITE_PUBLIC_, Nuxt NUXT_PUBLIC_).
           PUBLIC_SENTRY_DSN: ${{ vars[format('SENTRY_DSN_{0}', matrix.app.envSuffix)] }}
           PUBLIC_POSTHOG_KEY: ${{ vars[format('POSTHOG_KEY_{0}', matrix.app.envSuffix)] }}
-          # Same values under the Vite prefix for the TanStack Start apps,
-          # whose client builds inline VITE_PUBLIC_* (see src/observability).
           VITE_PUBLIC_SENTRY_DSN: ${{ vars[format('SENTRY_DSN_{0}', matrix.app.envSuffix)] }}
           VITE_PUBLIC_POSTHOG_KEY: ${{ vars[format('POSTHOG_KEY_{0}', matrix.app.envSuffix)] }}
+          NUXT_PUBLIC_SENTRY_DSN: ${{ vars[format('SENTRY_DSN_{0}', matrix.app.envSuffix)] }}
+          NUXT_PUBLIC_POSTHOG_KEY: ${{ vars[format('POSTHOG_KEY_{0}', matrix.app.envSuffix)] }}
           SENTRY_PROJECT: ${{ vars[format('SENTRY_PROJECT_{0}', matrix.app.envSuffix)] }}
           SENTRY_ORG: ${{ vars.SENTRY_ORG }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}

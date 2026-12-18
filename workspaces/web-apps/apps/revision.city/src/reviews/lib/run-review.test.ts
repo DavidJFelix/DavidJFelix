@@ -12,6 +12,7 @@ import {REVIEWERS} from './reviewers'
 import {type RunReviewParams, type RunStep, runReview} from './run-review'
 import {createMemorySummaryCommentLock} from './summary-comment-lock'
 import type {LogWideEvent, WideEvent} from './wide-event'
+import {createRunStep, type DurableStep} from './workflow-step'
 
 const headSha = 'a'.repeat(40)
 const runId = 'review-run'
@@ -896,6 +897,51 @@ test('runReview fails the check run and throws when a step after the start fails
     output: {title: 'The review failed', summary: 'Error: GitHub is down for @​someone'},
   })
   expect([...runs.values()]).toEqual([finishedRun({status: 'failed'})])
+})
+
+// Tries a failed step again as the Workflow does: as often as the config of
+// the step lets it.
+const workflowRetries: DurableStep = {
+  do: async (_name, config, run) => {
+    const tryAttempt = async (attempt: number): ReturnType<typeof run> =>
+      run({attempt}).catch((error: unknown) => {
+        if (attempt > (config.retries?.limit ?? 0)) {
+          throw error
+        }
+        return tryAttempt(attempt + 1)
+      })
+    return tryAttempt(1)
+  },
+}
+
+test('runReview fails the check run when GitHub answers again after more retries than a review step gets', async () => {
+  const stepRetries = 3
+  const outageAttempts = 5 * (stepRetries + 1)
+  const github = fakeGitHub({
+    [FILES]: () => {
+      throw new Error('GitHub is down')
+    },
+    [CHECK_RUN]: () => {
+      if (github.sent(CHECK_RUN).length <= outageAttempts) {
+        throw new Error('The check run update failed')
+      }
+      return {}
+    },
+  })
+  const step = createRunStep({
+    step: workflowRetries,
+    config: {retries: {limit: stepRetries, delay: '30 seconds'}},
+  })
+
+  await expect(runReview(runParams({step, request: github.request}))).rejects.toThrow(
+    'GitHub is down',
+  )
+
+  expect(github.sent(CHECK_RUN)).toHaveLength(outageAttempts + 1)
+  expect(github.sent(CHECK_RUN).at(-1)?.body).toMatchObject({
+    conclusion: 'failure',
+    output: {title: 'The review failed'},
+  })
 })
 
 const failWrite = async () => {

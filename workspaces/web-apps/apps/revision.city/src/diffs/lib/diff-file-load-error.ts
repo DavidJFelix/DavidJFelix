@@ -1,15 +1,17 @@
+import {DEFAULT_MESSAGES, i18n} from '@pierre/diffs'
+
 import {isRecord, readOptionalString} from '@/lib/json-read'
 
-const FALLBACK_TEXT = 'Could not load the file. Try again.'
-const STATUS_WITH_TEXT_FOR_PEOPLE = {
-  signInNeeded: 401,
-  fileTooLarge: 413,
-  notTextFile: 422,
-  rateLimited: 429,
-}
-const STATUSES_WITH_TEXT_FOR_PEOPLE: ReadonlySet<number> = new Set(
-  Object.values(STATUS_WITH_TEXT_FOR_PEOPLE),
-)
+import {MAX_EXPANDED_FILE_BYTES} from './diff-file-expansion'
+import {createLoaderError, getLoaderErrorStatus} from './loader-error'
+
+const FAILED_TO_LOAD_LINES = DEFAULT_MESSAGES.failedToLoadUnchangedLines
+const REASON_BY_STATUS: ReadonlyMap<number, string> = new Map([
+  [401, 'sign in with GitHub'],
+  [413, `file is over ${MAX_EXPANDED_FILE_BYTES / 1_000_000} MB`],
+  [422, 'not a text file'],
+  [429, 'rate limited, try again later'],
+])
 
 export interface CreateDiffFileLoadErrorParams {
   body: string
@@ -17,24 +19,24 @@ export interface CreateDiffFileLoadErrorParams {
 }
 
 export function createDiffFileLoadError({body, status}: CreateDiffFileLoadErrorParams): Error {
-  const jsonError = readJSONError(body)
-  const detail = jsonError ?? body
-  return new Error(
-    detail === ''
-      ? `Diffs file loader failed (${status}).`
-      : `Diffs file loader failed (${status}): ${detail}`,
-    {cause: {jsonError, status}},
-  )
+  const detail = readJSONError(body) ?? body
+  return createLoaderError({
+    message:
+      detail === ''
+        ? `Diffs file loader failed (${status}).`
+        : `Diffs file loader failed (${status}): ${detail}`,
+    status,
+  })
 }
 
-// Other answers can hold an upstream answer, HTML or a stack.
-export function getDiffFileLoadErrorText(error: unknown): string {
-  if (!(error instanceof Error) || !isRecord(error.cause)) {
-    return FALLBACK_TEXT
-  }
-  const {jsonError, status} = error.cause
-  const isForPeople = typeof status === 'number' && STATUSES_WITH_TEXT_FOR_PEOPLE.has(status)
-  return isForPeople && typeof jsonError === 'string' ? jsonError : FALLBACK_TEXT
+export function setSeparatorFailureLabel(error: unknown) {
+  const reason = REASON_BY_STATUS.get(getLoaderErrorStatus(error))
+  i18n.set({
+    messages: {
+      failedToLoadUnchangedLines:
+        reason === undefined ? FAILED_TO_LOAD_LINES : `${FAILED_TO_LOAD_LINES}: ${reason}`,
+    },
+  })
 }
 
 function readJSONError(body: string): string | undefined {

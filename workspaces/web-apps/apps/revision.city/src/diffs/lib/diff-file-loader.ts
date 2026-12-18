@@ -16,15 +16,10 @@ type DiffFileLoaderFetch = (
   init?: Parameters<typeof fetch>[1],
 ) => ReturnType<typeof fetch>
 
-export interface DiffFileLoadFailure {
-  error: unknown
-  fileName: string
-}
-
 interface DiffFileLoaderOptions {
   endpoint?: string
   fetch?: DiffFileLoaderFetch
-  onFailure?: (failure: DiffFileLoadFailure) => void
+  onFailure?: (error: unknown) => void
 }
 
 interface LoadedDiffFilesResponse {
@@ -106,7 +101,7 @@ function createDiffFileLoader({
           fetcher,
         }).catch((error: unknown) => {
           loadedFilesCache.delete(cacheKey)
-          onFailure?.({error, fileName: fileDiff.name})
+          onFailure?.(error)
           throw error
         })
         loadedFilesCache.set(cacheKey, promise)

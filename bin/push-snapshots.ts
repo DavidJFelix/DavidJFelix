@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 // The push job of bot-update-snapshots.yml. Each refresh job ran one app's
 // suite with a read-only token and uploaded its changed baselines as a patch.
-// This job has the write token and runs no code of the PR's dependencies, so it
-// commits only files in a `*-snapshots` folder of a planned app.
+// This job has the write token, so it commits only files in a `*-snapshots`
+// folder of a planned app.
 
 import {$} from 'bun'
 import {APPS_DIR} from './plan-affected-apps'
@@ -72,7 +72,9 @@ const applyPatches = async (dirs: readonly string[]): Promise<RefreshResult> => 
   if (updated.length > 0) {
     await $`git apply --index ${updated.map(patchFile)}`
   }
-  const staged = (await $`git diff --cached --name-only -z`.text()).split('\0').filter(Boolean)
+  const staged = (await $`git diff --cached --name-only --no-renames -z`.text())
+    .split('\0')
+    .filter(Boolean)
   const refused = staged.filter((path) => !isBaselinePath({path, dirs}))
   if (refused.length > 0) {
     throw new Error(`A patch changes files outside the baseline folders: ${refused.join(', ')}`)

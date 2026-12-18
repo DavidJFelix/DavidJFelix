@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Emits the GitHub Actions matrix of web-apps affected by a change, so the
-// preview and deploy workflows fan out over exactly the apps that changed
-// instead of one hand-written workflow per app. When no app is affected (a
+// preview, deploy and screenshot refresh workflows fan out over exactly the
+// apps that changed instead of one hand-written workflow per app. When no app is affected (a
 // repo-root tooling change), it emits every app in the matrix, because that
 // change can change every build.
 //

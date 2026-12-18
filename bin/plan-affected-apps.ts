@@ -246,7 +246,8 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     devD1DatabaseId: '049aa621-3f9d-4f84-84b5-a36140cac59d',
     productionUrl: 'https://revision.city',
     probes: [
-      // Sign-in has its GitHub App credentials. The route always answers 200.
+      // Sign-in has its GitHub App credentials, its token key secret and its
+      // database. The route always answers 200.
       {
         method: 'GET',
         path: '/api/auth/github/config',

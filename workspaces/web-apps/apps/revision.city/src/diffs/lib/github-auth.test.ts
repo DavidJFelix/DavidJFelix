@@ -11,10 +11,16 @@ import {
   withSetCookieHeaders,
 } from './github-auth'
 import {decodeProxyState, encodeProxyState} from './preview-auth'
+import {createTestAccounts} from './test-sign-in'
 
 const ORIGIN = 'https://revision.city'
 const OTHER_ORIGIN = 'https://example.com'
 const CREDENTIALS = {clientId: 'Iv1.test-client', clientSecret: 'shh-secret'}
+// One memory store for the file. Each sign-in gets its own random session id.
+const accounts = await createTestAccounts()
+const readAccounts = async () => accounts
+const AUTH = {credentials: CREDENTIALS, readAccounts}
+const NO_ACCOUNTS = {credentials: CREDENTIALS, readAccounts: async () => undefined}
 
 // fetch by call signature only: lib.dom types `typeof fetch` with a required
 // static `preconnect`, which a plain stub cannot (and need not) satisfy.
@@ -36,7 +42,7 @@ const stubGitHubFetch = (
     }
     if (url.startsWith('https://api.github.com/user')) {
       return jsonResponse(
-        overrides.user ?? {login: 'test-user', avatar_url: 'https://a.test/i.png'},
+        overrides.user ?? {id: 42, login: 'test-user', avatar_url: 'https://a.test/i.png'},
         overrides.userStatus ?? 200,
       )
     }
@@ -58,9 +64,9 @@ const withoutAppCredentials = () => {
 async function signIn(
   fetchImpl = stubGitHubFetch(),
 ): Promise<{sessionCookie: string; callbackResponse: Response}> {
-  const login = handleGitHubLoginRequest(
+  const login = await handleGitHubLoginRequest(
     new Request(`${ORIGIN}/api/auth/github/login?returnTo=/diffs/o/r/pull/1`),
-    {credentials: CREDENTIALS},
+    AUTH,
   )
   const stateCookie = cookiePair(getSetCookies(login)[0] ?? '')
   const state = new URL(login.headers.get('location') ?? '').searchParams.get('state')
@@ -69,18 +75,18 @@ async function signIn(
     new Request(`${ORIGIN}/api/auth/github/callback?code=abc&state=${state}`, {
       headers: {cookie: stateCookie},
     }),
-    {credentials: CREDENTIALS, fetch: fetchImpl},
+    {...AUTH, fetch: fetchImpl},
   )
   const sessionCookie = getSetCookies(callbackResponse)
     .map(cookiePair)
-    .find((pair) => pair.startsWith('diffs-github-auth=') && !pair.endsWith('='))
+    .find((pair) => pair.startsWith('revision-city-session=') && !pair.endsWith('='))
   return {sessionCookie: sessionCookie ?? '', callbackResponse}
 }
 
-test('login redirects to GitHub authorize with client id, callback URL, and a state cookie', () => {
-  const response = handleGitHubLoginRequest(
+test('login redirects to GitHub authorize with client id, callback URL, and a state cookie', async () => {
+  const response = await handleGitHubLoginRequest(
     new Request(`${ORIGIN}/api/auth/github/login?returnTo=/diffs/o/r/pull/1`),
-    {credentials: CREDENTIALS},
+    AUTH,
   )
 
   expect(response.status).toBe(302)
@@ -98,24 +104,36 @@ test('login redirects to GitHub authorize with client id, callback URL, and a st
   expect(stateCookie).toContain('Path=/')
 })
 
-test('login omits Secure on plain-HTTP local dev', () => {
-  const response = handleGitHubLoginRequest(
+test('login omits Secure on plain-HTTP local dev', async () => {
+  const response = await handleGitHubLoginRequest(
     new Request('http://localhost:3005/api/auth/github/login'),
-    {credentials: CREDENTIALS},
+    AUTH,
   )
   expect(getSetCookies(response)[0]).not.toContain('Secure')
 })
 
-test('login returns 503 when the app credentials are not configured', () => {
+test('login returns 503 when the app credentials are not configured', async () => {
   withoutAppCredentials()
-  const response = handleGitHubLoginRequest(new Request(`${ORIGIN}/api/auth/github/login`))
+  const response = await handleGitHubLoginRequest(new Request(`${ORIGIN}/api/auth/github/login`))
   expect(response.status).toBe(503)
 })
 
-test('login reads the app credentials from the environment', () => {
+test('login returns 503 without the account database or keys', async () => {
+  const response = await handleGitHubLoginRequest(
+    new Request(`${ORIGIN}/api/auth/github/login`),
+    NO_ACCOUNTS,
+  )
+
+  expect(response.status).toBe(503)
+  expect(getSetCookies(response)).toEqual([])
+})
+
+test('login reads the app credentials from the environment', async () => {
   vi.stubEnv('GITHUB_APP_CLIENT_ID', CREDENTIALS.clientId)
   vi.stubEnv('GITHUB_APP_CLIENT_SECRET', CREDENTIALS.clientSecret)
-  const response = handleGitHubLoginRequest(new Request(`${ORIGIN}/api/auth/github/login`))
+  const response = await handleGitHubLoginRequest(new Request(`${ORIGIN}/api/auth/github/login`), {
+    readAccounts,
+  })
 
   expect(response.status).toBe(302)
   const location = new URL(response.headers.get('location') ?? '')
@@ -134,13 +152,46 @@ test('callback returns 503 when the app credentials are not configured', async (
   expect(fetchImpl).not.toHaveBeenCalled()
 })
 
-test('callback exchanges the code, stores the session cookie, and returns to the diff', async () => {
+test('callback returns 503 without the account database or keys, before it exchanges the code', async () => {
+  const login = await handleGitHubLoginRequest(new Request(`${ORIGIN}/api/auth/github/login`), AUTH)
+  const stateCookie = cookiePair(getSetCookies(login)[0] ?? '')
+  const state = new URL(login.headers.get('location') ?? '').searchParams.get('state')
+  const fetchImpl = stubGitHubFetch()
+
+  const response = await handleGitHubOAuthCallbackRequest(
+    new Request(`${ORIGIN}/api/auth/github/callback?code=abc&state=${state}`, {
+      headers: {cookie: stateCookie},
+    }),
+    {...NO_ACCOUNTS, fetch: fetchImpl},
+  )
+
+  expect(response.status).toBe(503)
+  expect(fetchImpl).not.toHaveBeenCalled()
+  expect(getSetCookies(response)).toEqual([expect.stringMatching(/^diffs-github-oauth-state=;/u)])
+})
+
+test('callback exchanges the code, starts a session, and returns to the diff', async () => {
   const fetchImpl = stubGitHubFetch()
   const {sessionCookie, callbackResponse} = await signIn(fetchImpl)
 
   expect(callbackResponse.status).toBe(302)
   expect(callbackResponse.headers.get('location')).toBe('/diffs/o/r/pull/1')
-  expect(sessionCookie).not.toBe('')
+  expect(sessionCookie).toMatch(/^revision-city-session=[\w-]{43}$/u)
+  expect(getSetCookies(callbackResponse)).toEqual(
+    expect.arrayContaining([
+      'diffs-github-auth=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax; Secure',
+      `${sessionCookie}; Max-Age=15552000; Path=/; HttpOnly; SameSite=Lax; Secure`,
+    ]),
+  )
+  const auth = await resolveGitHubAuth(
+    new Request(`${ORIGIN}/api/diffs/diff`, {headers: {cookie: sessionCookie}}),
+    AUTH,
+  )
+  expect(auth.session).toEqual({
+    accessToken: 'ghu_token',
+    login: 'test-user',
+    avatarUrl: 'https://a.test/i.png',
+  })
   // The state cookie is cleared alongside setting the session.
   expect(
     getSetCookies(callbackResponse).some((cookie) =>
@@ -158,8 +209,8 @@ test('callback exchanges the code, stores the session cookie, and returns to the
 })
 
 test('callback rejects a state mismatch without setting a session', async () => {
-  const login = handleGitHubLoginRequest(new Request(`${ORIGIN}/api/auth/github/login`), {
-    credentials: CREDENTIALS,
+  const login = await handleGitHubLoginRequest(new Request(`${ORIGIN}/api/auth/github/login`), {
+    ...AUTH,
   })
   const stateCookie = cookiePair(getSetCookies(login)[0] ?? '')
 
@@ -167,11 +218,11 @@ test('callback rejects a state mismatch without setting a session', async () => 
     new Request(`${ORIGIN}/api/auth/github/callback?code=abc&state=forged`, {
       headers: {cookie: stateCookie},
     }),
-    {credentials: CREDENTIALS, fetch: stubGitHubFetch()},
+    {...AUTH, fetch: stubGitHubFetch()},
   )
 
   expect(response.status).toBe(400)
-  expect(getSetCookies(response).some((c) => c.startsWith('diffs-github-auth='))).toBe(false)
+  expect(getSetCookies(response).some((c) => c.startsWith('revision-city-session='))).toBe(false)
 })
 
 test('post-install callback redirects a signed-in visitor back without exchanging the code', async () => {
@@ -183,7 +234,7 @@ test('post-install callback redirects a signed-in visitor back without exchangin
       `${ORIGIN}/api/auth/github/callback?code=unverified&installation_id=149599025&setup_action=install`,
       {headers: {cookie: sessionCookie}},
     ),
-    {credentials: CREDENTIALS, fetch: setupFetch},
+    {...AUTH, fetch: setupFetch},
   )
 
   expect(response.status).toBe(302)
@@ -194,9 +245,9 @@ test('post-install callback redirects a signed-in visitor back without exchangin
 })
 
 test('post-install callback keeps the return path from a pending state cookie', async () => {
-  const login = handleGitHubLoginRequest(
+  const login = await handleGitHubLoginRequest(
     new Request(`${ORIGIN}/api/auth/github/login?returnTo=/diffs/o/r/pull/1`),
-    {credentials: CREDENTIALS},
+    AUTH,
   )
   const stateCookie = cookiePair(getSetCookies(login)[0] ?? '')
   const {sessionCookie} = await signIn()
@@ -205,7 +256,7 @@ test('post-install callback keeps the return path from a pending state cookie', 
     new Request(`${ORIGIN}/api/auth/github/callback?code=unverified&setup_action=update`, {
       headers: {cookie: `${sessionCookie}; ${stateCookie}`},
     }),
-    {credentials: CREDENTIALS, fetch: stubGitHubFetch()},
+    {...AUTH, fetch: stubGitHubFetch()},
   )
 
   expect(response.status).toBe(302)
@@ -217,7 +268,7 @@ test('post-install callback starts a state-bound sign-in for a signed-out visito
     new Request(
       `${ORIGIN}/api/auth/github/callback?code=unverified&installation_id=149599025&setup_action=install`,
     ),
-    {credentials: CREDENTIALS, fetch: stubGitHubFetch()},
+    {...AUTH, fetch: stubGitHubFetch()},
   )
 
   expect(response.status).toBe(302)
@@ -235,11 +286,11 @@ test('post-install callback starts a state-bound sign-in for a signed-out visito
 test('callback with a GitHub error param returns to the diff signed out', async () => {
   const response = await handleGitHubOAuthCallbackRequest(
     new Request(`${ORIGIN}/api/auth/github/callback?error=access_denied`),
-    {credentials: CREDENTIALS, fetch: stubGitHubFetch()},
+    {...AUTH, fetch: stubGitHubFetch()},
   )
   expect(response.status).toBe(302)
   expect(response.headers.get('location')).toBe('/diffs')
-  expect(getSetCookies(response).some((c) => c.startsWith('diffs-github-auth='))).toBe(false)
+  expect(getSetCookies(response).some((c) => c.startsWith('revision-city-session='))).toBe(false)
 })
 
 test('callback surfaces a token-exchange error response as a 502 and logs its cause', async () => {
@@ -361,6 +412,27 @@ test('callback logs the status and message when the user lookup fails', async ()
   consoleError.mockRestore()
 })
 
+test('callback refuses a user lookup without a GitHub user id', async () => {
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const {callbackResponse} = await signIn(stubGitHubFetch({user: {login: 'test-user'}}))
+
+  expect(callbackResponse.status).toBe(502)
+  expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({step: 'user lookup', error: 'no login'}),
+  )
+  consoleError.mockRestore()
+})
+
+test('callback keeps an empty avatar when GitHub sends none', async () => {
+  const {sessionCookie} = await signIn(stubGitHubFetch({user: {id: 42, login: 'test-user'}}))
+
+  const auth = await resolveGitHubAuth(
+    new Request(`${ORIGIN}/api/diffs/diff`, {headers: {cookie: sessionCookie}}),
+    AUTH,
+  )
+  expect(auth.session?.avatarUrl).toBe('')
+})
+
 // Answers the code exchange, then gives the user lookup the response that `user` makes.
 const stubUserLookup = (user: () => Promise<Response>) =>
   vi.fn<FetchLike>(async (input) => {
@@ -403,11 +475,43 @@ test('callback logs the cause when the user lookup request throws', async () => 
   consoleError.mockRestore()
 })
 
+test('callback answers 502 and logs the cause when the code exchange request throws', async () => {
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const {callbackResponse} = await signIn(
+    vi.fn<FetchLike>(async () => {
+      throw new TypeError('fetch failed')
+    }),
+  )
+
+  expect(callbackResponse.status).toBe(502)
+  expect(consoleError).toHaveBeenCalledExactlyOnceWith({
+    event: 'github auth failure',
+    step: 'code exchange',
+    outcome: 'unavailable',
+    error: 'TypeError: fetch failed',
+  })
+  consoleError.mockRestore()
+})
+
+test('callback refuses a state cookie that is not JSON', async () => {
+  const fetchImpl = stubGitHubFetch()
+
+  const response = await handleGitHubOAuthCallbackRequest(
+    new Request(`${ORIGIN}/api/auth/github/callback?code=abc&state=forged`, {
+      headers: {cookie: 'diffs-github-oauth-state=%7Bnot-json'},
+    }),
+    {...AUTH, fetch: fetchImpl},
+  )
+
+  expect(response.status).toBe(400)
+  expect(fetchImpl).not.toHaveBeenCalled()
+})
+
 test('session reports the signed-in login without exposing the token', async () => {
   const {sessionCookie} = await signIn()
   const response = await handleGitHubSessionRequest(
     new Request(`${ORIGIN}/api/auth/github/session`, {headers: {cookie: sessionCookie}}),
-    {credentials: CREDENTIALS, fetch: stubGitHubFetch()},
+    {...AUTH, fetch: stubGitHubFetch()},
   )
 
   const data = (await response.json()) as Record<string, unknown>
@@ -422,20 +526,21 @@ test('session reports the signed-in login without exposing the token', async () 
 test('session reports anonymous without a cookie', async () => {
   const response = await handleGitHubSessionRequest(
     new Request(`${ORIGIN}/api/auth/github/session`),
-    {credentials: CREDENTIALS, fetch: stubGitHubFetch()},
+    {...AUTH, fetch: stubGitHubFetch()},
   )
   expect(await response.json()).toEqual({authenticated: false})
 })
 
-test('logout clears the session cookie and returns to the diff', async () => {
+test('logout clears the session cookie and the old cookie, and returns to the diff', async () => {
   const response = await handleGitHubLogoutRequest(
     new Request(`${ORIGIN}/api/auth/github/logout?returnTo=/diffs/o/r/pull/1`),
   )
   expect(response.status).toBe(302)
   expect(response.headers.get('location')).toBe('/diffs/o/r/pull/1')
-  const [cleared] = getSetCookies(response)
-  expect(cleared).toContain('diffs-github-auth=;')
-  expect(cleared).toContain('Max-Age=0')
+  expect(getSetCookies(response)).toEqual([
+    'revision-city-session=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax; Secure',
+    'diffs-github-auth=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax; Secure',
+  ])
 })
 
 const logoutRequest = (sessionCookie: string): Request =>
@@ -445,85 +550,54 @@ const logoutRequest = (sessionCookie: string): Request =>
 
 const expectClearedSessionCookie = (response: Response) => {
   expect(response.headers.get('location')).toBe('/diffs/o/r/pull/1')
-  expect(getSetCookies(response)[0]).toContain('diffs-github-auth=;')
+  expect(getSetCookies(response)[0]).toContain('revision-city-session=;')
 }
 
-test('logout revokes the session token at GitHub before it clears the cookie', async () => {
-  const {sessionCookie} = await signIn()
-  const fetchImpl = vi.fn<FetchLike>(async () => new Response(null, {status: 204}))
+const resolveSession = async (sessionCookie: string) =>
+  (
+    await resolveGitHubAuth(
+      new Request(`${ORIGIN}/api/diffs/diff`, {headers: {cookie: sessionCookie}}),
+      AUTH,
+    )
+  ).session
 
-  const response = await handleGitHubLogoutRequest(logoutRequest(sessionCookie), {
-    credentials: CREDENTIALS,
+test('logout ends the session of this browser and keeps the other session of the user, with no GitHub call', async () => {
+  const {sessionCookie: ended} = await signIn()
+  const {sessionCookie: kept} = await signIn()
+  const fetchImpl = vi.fn<FetchLike>()
+
+  const response = await handleGitHubLogoutRequest(logoutRequest(ended), {
+    ...AUTH,
     fetch: fetchImpl,
   })
 
-  expect(fetchImpl).toHaveBeenCalledOnce()
-  const [url, init] = fetchImpl.mock.calls[0] ?? []
-  expect(url).toBe(`https://api.github.com/applications/${CREDENTIALS.clientId}/token`)
-  expect(init?.method).toBe('DELETE')
-  expect(new Headers(init?.headers).get('authorization')).toBe(
-    `Basic ${btoa(`${CREDENTIALS.clientId}:${CREDENTIALS.clientSecret}`)}`,
-  )
-  expect(init?.body).toBe(JSON.stringify({access_token: 'ghu_token'}))
-  expect(init?.signal).toBeInstanceOf(AbortSignal)
   expectClearedSessionCookie(response)
+  expect(await resolveSession(ended)).toBeUndefined()
+  expect(await resolveSession(kept)).toBeDefined()
+  expect(fetchImpl).not.toHaveBeenCalled()
 })
 
-test('logout still clears the cookie and logs the cause when GitHub refuses the revoke', async () => {
-  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+test('logout without the account database or keys still clears the cookie', async () => {
   const {sessionCookie} = await signIn()
 
-  const response = await handleGitHubLogoutRequest(logoutRequest(sessionCookie), {
-    credentials: CREDENTIALS,
-    fetch: async () => jsonResponse({message: 'Validation Failed'}, 422),
-  })
+  const response = await handleGitHubLogoutRequest(logoutRequest(sessionCookie), NO_ACCOUNTS)
 
   expectClearedSessionCookie(response)
-  expect(consoleError).toHaveBeenCalledExactlyOnceWith({
-    event: 'github auth failure',
-    step: 'token revoke',
-    status: 422,
-    error: 'Validation Failed',
-  })
-  consoleError.mockRestore()
+  expect(await resolveSession(sessionCookie)).toBeDefined()
 })
 
-test('logout still clears the cookie and logs the cause when the revoke request throws', async () => {
-  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+test('logout refuses a request from another site and keeps the session', async () => {
   const {sessionCookie} = await signIn()
-
-  const response = await handleGitHubLogoutRequest(logoutRequest(sessionCookie), {
-    credentials: CREDENTIALS,
-    fetch: async () => {
-      throw new TypeError('network down')
-    },
-  })
-
-  expectClearedSessionCookie(response)
-  expect(consoleError).toHaveBeenCalledExactlyOnceWith({
-    event: 'github auth failure',
-    step: 'token revoke',
-    error: 'TypeError: network down',
-  })
-  consoleError.mockRestore()
-})
-
-test('logout refuses a request from another site without a GitHub call or a cleared cookie', async () => {
-  const {sessionCookie} = await signIn()
-  const fetchImpl = vi.fn<FetchLike>()
   const request = new Request(`${ORIGIN}/api/auth/github/logout`, {
     method: 'POST',
     headers: {cookie: sessionCookie, origin: OTHER_ORIGIN},
   })
 
-  const response = await handleGitHubLogoutRequest(request, {
-    credentials: CREDENTIALS,
-    fetch: fetchImpl,
-  })
+  const response = await handleGitHubLogoutRequest(request, AUTH)
 
   expect(response.status).toBe(403)
-  expect(fetchImpl).not.toHaveBeenCalled()
   expect(getSetCookies(response)).toEqual([])
+  expect(await resolveSession(sessionCookie)).toBeDefined()
 })
 
 test('logout accepts a request from this site', async () => {
@@ -532,154 +606,108 @@ test('logout accepts a request from this site', async () => {
     headers: {origin: ORIGIN},
   })
 
-  const response = await handleGitHubLogoutRequest(request, {credentials: CREDENTIALS})
+  const response = await handleGitHubLogoutRequest(request, AUTH)
 
   expect(response.status).toBe(302)
   expectClearedSessionCookie(response)
 })
 
-test('logout without a session makes no GitHub call', async () => {
-  const fetchImpl = vi.fn<FetchLike>()
+test('logout without a session reads no accounts', async () => {
+  const readAccountsSpy = vi.fn<typeof readAccounts>(readAccounts)
 
   const response = await handleGitHubLogoutRequest(logoutRequest(''), {
-    credentials: CREDENTIALS,
-    fetch: fetchImpl,
+    readAccounts: readAccountsSpy,
   })
 
-  expect(fetchImpl).not.toHaveBeenCalled()
+  expect(readAccountsSpy).not.toHaveBeenCalled()
   expectClearedSessionCookie(response)
 })
 
-test('resolveGitHubAuth returns the access token for a non-expiring session', async () => {
+test('resolveGitHubAuth returns the access token of a valid session and sets no cookie', async () => {
   const {sessionCookie} = await signIn()
   const auth = await resolveGitHubAuth(
     new Request(`${ORIGIN}/api/diffs/diff`, {headers: {cookie: sessionCookie}}),
-    {credentials: CREDENTIALS, fetch: stubGitHubFetch()},
+    AUTH,
   )
   expect(auth.session?.accessToken).toBe('ghu_token')
   expect(auth.setCookieHeaders).toEqual([])
 })
 
-test('resolveGitHubAuth refreshes an expired token and re-issues the cookie', async () => {
-  const {sessionCookie} = await signIn(
-    stubGitHubFetch({
-      token: {
-        access_token: 'ghu_old',
-        expires_in: 1,
-        refresh_token: 'ghr_refresh',
-        refresh_token_expires_in: 15_811_200,
-      },
-    }),
-  )
+const OLD_COOKIE = `diffs-github-auth=${encodeURIComponent(
+  JSON.stringify({accessToken: 'ghu_old', login: 'test-user'}),
+)}`
+const CLEARED_OLD_COOKIE = 'diffs-github-auth=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax; Secure'
+const CLEARED_SESSION_COOKIE =
+  'revision-city-session=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax; Secure'
 
-  const refreshFetch = stubGitHubFetch({
-    token: {access_token: 'ghu_new', expires_in: 28_800, refresh_token: 'ghr_next'},
-  })
-  const auth = await resolveGitHubAuth(
-    new Request(`${ORIGIN}/api/diffs/diff`, {headers: {cookie: sessionCookie}}),
-    {credentials: CREDENTIALS, fetch: refreshFetch},
-  )
-
-  expect(auth.session?.accessToken).toBe('ghu_new')
-  expect(auth.setCookieHeaders[0]).toContain('diffs-github-auth=')
-  const body = refreshFetch.mock.calls[0]?.[1]?.body as URLSearchParams
-  expect(body.get('grant_type')).toBe('refresh_token')
-  expect(body.get('refresh_token')).toBe('ghr_refresh')
-})
-
-test('resolveGitHubAuth drops the session when the refresh fails', async () => {
-  const {sessionCookie} = await signIn(
-    stubGitHubFetch({
-      token: {access_token: 'ghu_old', expires_in: 1, refresh_token: 'ghr_refresh'},
-    }),
-  )
+test('resolveGitHubAuth refuses and clears the old cookie that held the token, with no account read', async () => {
+  const readAccountsSpy = vi.fn<typeof readAccounts>(readAccounts)
 
   const auth = await resolveGitHubAuth(
-    new Request(`${ORIGIN}/api/diffs/diff`, {headers: {cookie: sessionCookie}}),
-    {credentials: CREDENTIALS, fetch: stubGitHubFetch({token: {error: 'bad_refresh_token'}})},
+    new Request(`${ORIGIN}/api/diffs/diff`, {headers: {cookie: OLD_COOKIE}}),
+    {readAccounts: readAccountsSpy},
   )
 
-  expect(auth.session).toBeUndefined()
-  expect(auth.setCookieHeaders[0]).toContain('diffs-github-auth=;')
+  expect(auth).toEqual({session: undefined, setCookieHeaders: [CLEARED_OLD_COOKIE]})
+  expect(readAccountsSpy).not.toHaveBeenCalled()
 })
 
-test('resolveGitHubAuth drops an expired session that has no refresh token', async () => {
-  const {sessionCookie} = await signIn(
-    stubGitHubFetch({token: {access_token: 'ghu_old', expires_in: 1}}),
+test('resolveGitHubAuth clears the old cookie next to a valid session', async () => {
+  const {sessionCookie} = await signIn()
+
+  const auth = await resolveGitHubAuth(
+    new Request(`${ORIGIN}/api/diffs/diff`, {headers: {cookie: `${OLD_COOKIE}; ${sessionCookie}`}}),
+    AUTH,
   )
-  const refreshFetch = stubGitHubFetch()
+
+  expect(auth.session?.accessToken).toBe('ghu_token')
+  expect(auth.setCookieHeaders).toEqual([CLEARED_OLD_COOKIE])
+})
+
+test('resolveGitHubAuth clears a malformed session cookie with no account read', async () => {
+  const readAccountsSpy = vi.fn<typeof readAccounts>(readAccounts)
+
+  const auth = await resolveGitHubAuth(
+    new Request(`${ORIGIN}/api/diffs/diff`, {headers: {cookie: 'revision-city-session=not-an-id'}}),
+    {readAccounts: readAccountsSpy},
+  )
+
+  expect(auth).toEqual({session: undefined, setCookieHeaders: [CLEARED_SESSION_COOKIE]})
+  expect(readAccountsSpy).not.toHaveBeenCalled()
+})
+
+test('resolveGitHubAuth clears the cookie of an ended session', async () => {
+  const {sessionCookie} = await signIn()
+  await handleGitHubLogoutRequest(logoutRequest(sessionCookie), AUTH)
 
   const auth = await resolveGitHubAuth(
     new Request(`${ORIGIN}/api/diffs/diff`, {headers: {cookie: sessionCookie}}),
-    {credentials: CREDENTIALS, fetch: refreshFetch},
+    AUTH,
+  )
+
+  expect(auth).toEqual({session: undefined, setCookieHeaders: [CLEARED_SESSION_COOKIE]})
+})
+
+test('resolveGitHubAuth reads a session of another host as signed out', async () => {
+  const {sessionCookie} = await signIn()
+
+  const auth = await resolveGitHubAuth(
+    new Request(`${OTHER_ORIGIN}/api/diffs/diff`, {headers: {cookie: sessionCookie}}),
+    AUTH,
   )
 
   expect(auth.session).toBeUndefined()
-  expect(auth.setCookieHeaders[0]).toContain('diffs-github-auth=;')
-  expect(refreshFetch).not.toHaveBeenCalled()
 })
 
-const signInWithExpiredToken = async (): Promise<string> => {
-  const {sessionCookie} = await signIn(
-    stubGitHubFetch({
-      token: {access_token: 'ghu_old', expires_in: 1, refresh_token: 'ghr_refresh'},
-    }),
-  )
-  return sessionCookie
-}
-
-test.each([
-  {name: 'an HTML 503', fetch: async () => new Response('<html>down</html>', {status: 503})},
-  {name: 'a 502 with no error field', fetch: async () => jsonResponse({message: 'down'}, 502)},
-  {
-    name: 'a network error',
-    fetch: async () => {
-      throw new TypeError('fetch failed')
-    },
-  },
-])('resolveGitHubAuth keeps the cookie when the refresh gets $name', async ({fetch}) => {
-  const sessionCookie = await signInWithExpiredToken()
-  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+test('resolveGitHubAuth keeps the session cookie but signs out without the account database or keys', async () => {
+  const {sessionCookie} = await signIn()
 
   const auth = await resolveGitHubAuth(
     new Request(`${ORIGIN}/api/diffs/diff`, {headers: {cookie: sessionCookie}}),
-    {credentials: CREDENTIALS, fetch: vi.fn<FetchLike>(fetch)},
+    NO_ACCOUNTS,
   )
 
-  expect(auth.session).toBeUndefined()
-  expect(auth.setCookieHeaders).toEqual([])
-  expect(consoleError).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({step: 'token refresh', outcome: 'unavailable'}),
-  )
-  consoleError.mockRestore()
-})
-
-test('resolveGitHubAuth drops the session when GitHub refuses the refresh with a 400', async () => {
-  const sessionCookie = await signInWithExpiredToken()
-  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-
-  const auth = await resolveGitHubAuth(
-    new Request(`${ORIGIN}/api/diffs/diff`, {headers: {cookie: sessionCookie}}),
-    {
-      credentials: CREDENTIALS,
-      fetch: stubGitHubFetch({token: {error: 'bad_refresh_token'}, tokenStatus: 400}),
-    },
-  )
-
-  expect(auth.session).toBeUndefined()
-  expect(auth.setCookieHeaders[0]).toContain('diffs-github-auth=;')
-  expect(consoleError).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({step: 'token refresh', status: 400, outcome: 'refused'}),
-  )
-  consoleError.mockRestore()
-})
-
-test('resolveGitHubAuth ignores a malformed cookie', async () => {
-  const auth = await resolveGitHubAuth(
-    new Request(`${ORIGIN}/api/diffs/diff`, {headers: {cookie: 'diffs-github-auth=not-json'}}),
-    {credentials: CREDENTIALS, fetch: stubGitHubFetch()},
-  )
-  expect(auth.session).toBeUndefined()
+  expect(auth).toEqual({session: undefined, setCookieHeaders: []})
 })
 
 const logoutWithReturnTo = (returnTo: string): Promise<Response> =>
@@ -724,7 +752,7 @@ test('manage-access redirects a signed-in visitor to their installation on GitHu
   const response = await handleGitHubManageAccessRequest(
     new Request(`${ORIGIN}/api/auth/github/installations`, {headers: {cookie: sessionCookie}}),
     {
-      credentials: CREDENTIALS,
+      ...AUTH,
       fetch: vi.fn<FetchLike>(async () =>
         jsonResponse({
           installations: [
@@ -746,22 +774,22 @@ test('manage-access redirects a signed-in visitor to their installation on GitHu
 test('manage-access starts the sign-in when there is no session to manage', async () => {
   const response = await handleGitHubManageAccessRequest(
     new Request(`${ORIGIN}/api/auth/github/installations?returnTo=/diffs/o/r/pull/1`),
-    {credentials: CREDENTIALS},
+    AUTH,
   )
 
   expect(response.status).toBe(302)
   expect(response.headers.get('location')).toContain('https://github.com/login/oauth/authorize')
 })
 
-test('withSetCookieHeaders appends every cookie to the response', () => {
+test('withSetCookieHeaders appends every cookie to the response', async () => {
   const response = withSetCookieHeaders(new Response('ok'), ['a=1; Path=/', 'b=2; Path=/'])
   expect(getSetCookies(response)).toEqual(['a=1; Path=/', 'b=2; Path=/'])
 })
 
-test('config reports the callback URL this origin will ask GitHub for', () => {
-  const response = handleGitHubAuthConfigRequest(
+test('config reports the callback URL this origin will ask GitHub for', async () => {
+  const response = await handleGitHubAuthConfigRequest(
     new Request('https://pr-409-revision-city.nullserve.workers.dev/api/auth/github/config'),
-    {credentials: CREDENTIALS},
+    AUTH,
   )
 
   expect(response.status).toBe(200)
@@ -771,17 +799,31 @@ test('config reports the callback URL this origin will ask GitHub for', () => {
   })
 })
 
+test('config reports not configured without the account database or keys', async () => {
+  const response = await handleGitHubAuthConfigRequest(
+    new Request(`${ORIGIN}/api/auth/github/config`),
+    NO_ACCOUNTS,
+  )
+
+  await expect(response.json()).resolves.toMatchObject({configured: false})
+})
+
 test('config reports missing credentials without inventing a failure', async () => {
   withoutAppCredentials()
-  const response = handleGitHubAuthConfigRequest(new Request(`${ORIGIN}/api/auth/github/config`))
+  const response = await handleGitHubAuthConfigRequest(
+    new Request(`${ORIGIN}/api/auth/github/config`),
+  )
 
   await expect(response.json()).resolves.toMatchObject({configured: false})
 })
 
 test('config never returns a credential value', async () => {
-  const response = handleGitHubAuthConfigRequest(new Request(`${ORIGIN}/api/auth/github/config`), {
-    credentials: CREDENTIALS,
-  })
+  const response = await handleGitHubAuthConfigRequest(
+    new Request(`${ORIGIN}/api/auth/github/config`),
+    {
+      ...AUTH,
+    },
+  )
 
   expect(await response.text()).not.toContain(CREDENTIALS.clientSecret)
 })
@@ -791,10 +833,10 @@ const PREVIEW = 'https://pr-40-revision-city-dev.nullserve.workers.dev'
 const PREVIEW_CALLBACK = `${PREVIEW}/api/auth/github/callback`
 const PROXY_CONFIG = {proxyURL: DEV_WORKER}
 
-test('a preview asks the dev worker to run the dance, naming its own callback', () => {
-  const response = handleGitHubLoginRequest(
+test('a preview asks the dev worker to run the dance, naming its own callback', async () => {
+  const response = await handleGitHubLoginRequest(
     new Request(`${PREVIEW}/api/auth/github/login?returnTo=/diffs/o/r/pull/1`),
-    {credentials: CREDENTIALS, previewConfig: PROXY_CONFIG},
+    {...AUTH, previewConfig: PROXY_CONFIG},
   )
 
   const location = new URL(response.headers.get('location') ?? '')
@@ -806,22 +848,22 @@ test('a preview asks the dev worker to run the dance, naming its own callback', 
   expect(getSetCookies(response)[0]).toContain('diffs-github-oauth-state')
 })
 
-test('production never proxies, even with a dev worker configured', () => {
-  const response = handleGitHubLoginRequest(new Request(`${ORIGIN}/api/auth/github/login`), {
-    credentials: CREDENTIALS,
+test('production never proxies, even with a dev worker configured', async () => {
+  const response = await handleGitHubLoginRequest(new Request(`${ORIGIN}/api/auth/github/login`), {
+    ...AUTH,
     previewConfig: PROXY_CONFIG,
   })
 
   expect(new URL(response.headers.get('location') ?? '').origin).toBe('https://github.com')
 })
 
-test('the dev worker stuffs state and keeps no cookie of its own', () => {
+test('the dev worker stuffs state and keeps no cookie of its own', async () => {
   const login = new URL(`${DEV_WORKER}/api/auth/github/login`)
   login.searchParams.set('proxyAuthTo', PREVIEW_CALLBACK)
   login.searchParams.set('state', 'preview-csrf')
 
-  const response = handleGitHubLoginRequest(new Request(login), {
-    credentials: CREDENTIALS,
+  const response = await handleGitHubLoginRequest(new Request(login), {
+    ...AUTH,
     previewConfig: PROXY_CONFIG,
   })
 
@@ -841,13 +883,13 @@ test.each([
     'a look-alike host',
     'https://pr-40-revision-city-dev.nullserve.workers.dev.evil.com/api/auth/github/callback',
   ],
-])('the dev worker will not proxy to %s', (_case, proxyAuthTo) => {
+])('the dev worker will not proxy to %s', async (_case, proxyAuthTo) => {
   const login = new URL(`${DEV_WORKER}/api/auth/github/login`)
   login.searchParams.set('proxyAuthTo', proxyAuthTo)
   login.searchParams.set('state', 'preview-csrf')
 
-  const response = handleGitHubLoginRequest(new Request(login), {
-    credentials: CREDENTIALS,
+  const response = await handleGitHubLoginRequest(new Request(login), {
+    ...AUTH,
     previewConfig: PROXY_CONFIG,
   })
 
@@ -864,7 +906,7 @@ test('the dev worker hands the code back without exchanging it', async () => {
 
   const response = await handleGitHubOAuthCallbackRequest(
     new Request(`${DEV_WORKER}/api/auth/github/callback?code=the-code&state=${state}`),
-    {credentials: CREDENTIALS, fetch: fetchImpl, previewConfig: PROXY_CONFIG},
+    {...AUTH, fetch: fetchImpl, previewConfig: PROXY_CONFIG},
   )
 
   const location = new URL(response.headers.get('location') ?? '')
@@ -873,9 +915,9 @@ test('the dev worker hands the code back without exchanging it', async () => {
   expect(location.searchParams.get('state')).toBe('preview-csrf')
   // No token minted here, and none handed across: only the code travels.
   expect(fetchImpl).not.toHaveBeenCalled()
-  expect(getSetCookies(response).some((header) => header.startsWith('diffs-github-auth='))).toBe(
-    false,
-  )
+  expect(
+    getSetCookies(response).some((header) => header.startsWith('revision-city-session=')),
+  ).toBe(false)
 })
 
 test('the dev worker refuses a target that is not a preview callback', async () => {
@@ -886,7 +928,7 @@ test('the dev worker refuses a target that is not a preview callback', async () 
 
   const response = await handleGitHubOAuthCallbackRequest(
     new Request(`${DEV_WORKER}/api/auth/github/callback?code=the-code&state=${state}`),
-    {credentials: CREDENTIALS, fetch: stubGitHubFetch(), previewConfig: PROXY_CONFIG},
+    {...AUTH, fetch: stubGitHubFetch(), previewConfig: PROXY_CONFIG},
   )
 
   expect(response.status).toBe(400)
@@ -898,13 +940,13 @@ test('the dev worker refuses a target that is not a preview callback', async () 
 const FOREIGN_PREVIEW_CALLBACK =
   'https://pr-40-revision-city-dev.other.workers.dev/api/auth/github/callback'
 
-test('the dev worker will not proxy to a preview on another subdomain', () => {
+test('the dev worker will not proxy to a preview on another subdomain', async () => {
   const login = new URL(`${DEV_WORKER}/api/auth/github/login`)
   login.searchParams.set('proxyAuthTo', FOREIGN_PREVIEW_CALLBACK)
   login.searchParams.set('state', 'preview-csrf')
 
-  const response = handleGitHubLoginRequest(new Request(login), {
-    credentials: CREDENTIALS,
+  const response = await handleGitHubLoginRequest(new Request(login), {
+    ...AUTH,
     previewConfig: PROXY_CONFIG,
   })
 
@@ -917,20 +959,20 @@ test('the dev worker refuses to hand a code to a preview on another subdomain', 
 
   const response = await handleGitHubOAuthCallbackRequest(
     new Request(`${DEV_WORKER}/api/auth/github/callback?code=the-code&state=${state}`),
-    {credentials: CREDENTIALS, fetch: stubGitHubFetch(), previewConfig: PROXY_CONFIG},
+    {...AUTH, fetch: stubGitHubFetch(), previewConfig: PROXY_CONFIG},
   )
 
   expect(response.status).toBe(400)
   expect(response.headers.get('location')).toBe(null)
 })
 
-test('production runs an ordinary sign-in when asked to proxy', () => {
+test('production runs an ordinary sign-in when asked to proxy', async () => {
   const login = new URL(`${ORIGIN}/api/auth/github/login`)
   login.searchParams.set('proxyAuthTo', PREVIEW_CALLBACK)
   login.searchParams.set('state', 'preview-csrf')
 
-  const response = handleGitHubLoginRequest(new Request(login), {
-    credentials: CREDENTIALS,
+  const response = await handleGitHubLoginRequest(new Request(login), {
+    ...AUTH,
     previewConfig: PROXY_CONFIG,
   })
 
@@ -946,7 +988,7 @@ test('production never forwards a code off the site', async () => {
 
   const response = await handleGitHubOAuthCallbackRequest(
     new Request(`${ORIGIN}/api/auth/github/callback?code=the-code&state=${state}`),
-    {credentials: CREDENTIALS, fetch: fetchImpl},
+    {...AUTH, fetch: fetchImpl},
   )
 
   expect(response.status).toBe(400)
@@ -955,9 +997,9 @@ test('production never forwards a code off the site', async () => {
 })
 
 test('the preview exchanges the code against the redirect_uri that authorized it', async () => {
-  const loginResponse = handleGitHubLoginRequest(
+  const loginResponse = await handleGitHubLoginRequest(
     new Request(`${PREVIEW}/api/auth/github/login?returnTo=/diffs/o/r/pull/1`),
-    {credentials: CREDENTIALS, previewConfig: PROXY_CONFIG},
+    {...AUTH, previewConfig: PROXY_CONFIG},
   )
   const stateCookie = cookiePair(getSetCookies(loginResponse)[0] ?? '')
   const csrf = new URL(loginResponse.headers.get('location') ?? '').searchParams.get('state')
@@ -967,7 +1009,7 @@ test('the preview exchanges the code against the redirect_uri that authorized it
     new Request(`${PREVIEW}/api/auth/github/callback?code=the-code&state=${csrf}`, {
       headers: {cookie: stateCookie},
     }),
-    {credentials: CREDENTIALS, fetch: fetchImpl, previewConfig: PROXY_CONFIG},
+    {...AUTH, fetch: fetchImpl, previewConfig: PROXY_CONFIG},
   )
 
   // GitHub requires the exchange to present the same redirect_uri the authorize
@@ -977,16 +1019,19 @@ test('the preview exchanges the code against the redirect_uri that authorized it
   const body = init?.body instanceof URLSearchParams ? init.body : undefined
   expect(body?.get('redirect_uri')).toBe(`${DEV_WORKER}/api/auth/github/callback`)
   expect(response.headers.get('location')).toBe('/diffs/o/r/pull/1')
-  expect(getSetCookies(response).some((header) => header.startsWith('diffs-github-auth='))).toBe(
-    true,
-  )
+  expect(
+    getSetCookies(response).some((header) => header.startsWith('revision-city-session=')),
+  ).toBe(true)
 })
 
 test('the preview refuses a code whose csrf does not match its cookie', async () => {
-  const loginResponse = handleGitHubLoginRequest(new Request(`${PREVIEW}/api/auth/github/login`), {
-    credentials: CREDENTIALS,
-    previewConfig: PROXY_CONFIG,
-  })
+  const loginResponse = await handleGitHubLoginRequest(
+    new Request(`${PREVIEW}/api/auth/github/login`),
+    {
+      ...AUTH,
+      previewConfig: PROXY_CONFIG,
+    },
+  )
   const stateCookie = cookiePair(getSetCookies(loginResponse)[0] ?? '')
 
   const fetchImpl = stubGitHubFetch()
@@ -994,7 +1039,7 @@ test('the preview refuses a code whose csrf does not match its cookie', async ()
     new Request(`${PREVIEW}/api/auth/github/callback?code=the-code&state=not-the-csrf`, {
       headers: {cookie: stateCookie},
     }),
-    {credentials: CREDENTIALS, fetch: fetchImpl, previewConfig: PROXY_CONFIG},
+    {...AUTH, fetch: fetchImpl, previewConfig: PROXY_CONFIG},
   )
 
   expect(response.status).toBe(400)

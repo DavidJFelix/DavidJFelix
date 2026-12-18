@@ -19,8 +19,8 @@ export interface GitHubSession {
 const LOADING_SESSION: GitHubSession = {status: 'loading'}
 const ANONYMOUS_SESSION: GitHubSession = {status: 'anonymous'}
 
-// Reports whether the browser holds a GitHub session cookie. The token itself
-// is HttpOnly and never reaches this code; server routes read it directly.
+// Reports the GitHub session of this browser. The token never reaches this
+// code; server routes read it from the account database.
 export function useGitHubSession(): GitHubSession {
   return useSessionFromStore(toLatestSession)
 }

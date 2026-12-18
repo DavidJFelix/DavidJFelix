@@ -47,10 +47,13 @@ const sharedEnv = {
 }
 
 // GitHub App sign-in (src/diffs/lib/github-auth.ts, served under
-// /api/auth/github) reads two secrets from the worker env: GITHUB_APP_CLIENT_ID
-// and GITHUB_APP_CLIENT_SECRET. Set them with `cf workers secrets update`.
-// Without them the auth routes return 503, the viewer stays public-only, and a
-// signed-out diff has no API fallback when the public github.com route fails.
+// /api/auth/github) reads three secrets from the worker env:
+// GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET, and GITHUB_TOKEN_KEYS.
+// GITHUB_TOKEN_KEYS holds the keys that encrypt the GitHub tokens in the `DB`
+// database (src/accounts/lib/token-cipher.ts). Set them with `cf workers
+// secrets update`. Without the two client secrets a signed-out diff has no API
+// fallback when the public github.com route fails. Without any of the three or
+// the `DB` binding the auth routes return 503 and the viewer stays public-only.
 // The app's public slug is not config -- it is a constant in
 // src/diffs/lib/github-repo-access.ts, since one app serves every deploy today.
 //
@@ -61,6 +64,7 @@ const sharedEnv = {
 const localSecrets = {
   GITHUB_APP_CLIENT_ID: bindings.secret(),
   GITHUB_APP_CLIENT_SECRET: bindings.secret(),
+  GITHUB_TOKEN_KEYS: bindings.secret(),
   GITHUB_APP_PRIVATE_KEY: bindings.secret(),
   GITHUB_WEBHOOK_SECRET: bindings.secret(),
   OPENROUTER_API_KEY: bindings.secret(),

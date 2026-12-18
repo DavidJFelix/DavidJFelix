@@ -240,3 +240,39 @@ test('reports an SSO or rate-limit block on the repository as its own case', asy
   expect(failure?.remedy).toBeUndefined()
   expect(failure?.message).toContain('blocked access to acme/widgets')
 })
+
+// Previews are versions of the dev worker, which signs in through its own app.
+test('offers the install page of the app that the worker names', async () => {
+  vi.stubEnv('GITHUB_APP_SLUG', 'revision-city-dev')
+
+  const url = await resolveGitHubManageAccessURL({
+    fetch: stubGitHub({}),
+    login: 'acme',
+    token: TOKEN,
+  })
+  const failure = await diagnoseGitHubAccess({
+    fetch: stubGitHub({}),
+    source: PULL_SOURCE,
+    status: 404,
+    token: TOKEN,
+  })
+
+  const devInstallURL = 'https://github.com/apps/revision-city-dev/installations/new'
+  expect(url).toBe(devInstallURL)
+  expect(failure?.remedy).toEqual({kind: 'grant-repo-access', url: devInstallURL})
+})
+
+test.each(['', 'Revision City', '../settings', 'revisioncity/installations'])(
+  'falls back to the production app when the worker names %j',
+  async (slug) => {
+    vi.stubEnv('GITHUB_APP_SLUG', slug)
+
+    const url = await resolveGitHubManageAccessURL({
+      fetch: stubGitHub({}),
+      login: 'acme',
+      token: TOKEN,
+    })
+
+    expect(url).toBe(INSTALL_URL)
+  },
+)

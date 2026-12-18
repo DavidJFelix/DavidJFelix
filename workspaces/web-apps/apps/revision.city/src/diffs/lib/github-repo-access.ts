@@ -5,10 +5,9 @@ import {type AppInstallation, readAppInstallations} from './github-app-installat
 import {encodeURLSegment, type GitHubDiffSource, type GitHubRepo} from './github-diff-source'
 import {isNullish} from './nullish'
 
-// The app's install page. Its slug is public -- the tail of the app's
-// github.com/apps URL -- and hardcoded because there is one app today. Running a
-// second environment would mean a second app, and this would become config.
-const GITHUB_APP_INSTALL_URL = 'https://github.com/apps/revisioncity/installations/new'
+// cSpell:ignore revisioncity -- the production GitHub App's slug
+const PRODUCTION_GITHUB_APP_SLUG = 'revisioncity'
+const GITHUB_APP_SLUG_PATTERN = /^[a-z0-9-]+$/u
 // GitHub answers 404 rather than 403 for repositories a token cannot see, so
 // all three statuses mean "look closer" rather than "the diff is missing".
 const ACCESS_FAILURE_STATUSES = new Set([401, 403, 404])
@@ -132,7 +131,7 @@ async function describeMissingRepoAccess({
     !isNullish(login) &&
     canConfigureInstallation(ownerInstallation, login)
       ? ownerInstallation.settingsURL
-      : GITHUB_APP_INSTALL_URL
+      : readGitHubAppInstallURL()
   // Granting access to someone else's account or organization may be a
   // permission the visitor does not hold; GitHub turns the same flow into a
   // request to an owner, which is worth saying before they click.
@@ -168,7 +167,16 @@ export async function resolveGitHubManageAccessURL({
   const soleInstallation = installations.length === 1 ? installations[0] : undefined
   return !isNullish(soleInstallation) && canConfigureInstallation(soleInstallation, login)
     ? soleInstallation.settingsURL
-    : GITHUB_APP_INSTALL_URL
+    : readGitHubAppInstallURL()
+}
+
+// Production and the dev worker, whose versions are the previews, sign in
+// through different GitHub Apps.
+function readGitHubAppInstallURL(): string {
+  const slug = process.env.GITHUB_APP_SLUG
+  const appSlug =
+    !isNullish(slug) && GITHUB_APP_SLUG_PATTERN.test(slug) ? slug : PRODUCTION_GITHUB_APP_SLUG
+  return `https://github.com/apps/${appSlug}/installations/new`
 }
 
 // The installation list covers every installation the visitor can reach through

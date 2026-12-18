@@ -5,7 +5,8 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./src/server-routes.ts"
+    ".": "./src/server-routes.ts",
+    "./browser": "./src/browser-start.ts"
   },
   "scripts": {
     "lint": "biome check . && oxlint",
@@ -19,10 +20,20 @@
   "dependencies": {
     "@davidjfelix/observability": "workspace:*"
   },
+  "peerDependencies": {
+    "@sentry/react": "catalog:",
+    "@tanstack/react-router": "catalog:",
+    "posthog-js": "catalog:"
+  },
   "devDependencies": {
     "@davidjfelix/tsconfig": "workspace:*",
+    "@sentry/react": "catalog:",
+    "@tanstack/react-router": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "oxlint-tsgolint": "catalog:",
+    "posthog-js": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "typescript": "catalog:typescript-7",
     "vitest": "catalog:"
   }

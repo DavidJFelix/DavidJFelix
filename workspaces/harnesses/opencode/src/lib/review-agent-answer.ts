@@ -4,6 +4,7 @@
 export interface TranscriptMessage {
   type: string
   content?: readonly {type: string}[]
+  finish?: string
   tokens?: {
     input: number
     output: number
@@ -28,6 +29,7 @@ export interface ReviewAgentAnswer extends AnswerUsage {
   reason?: string
   model: string
   toolCalls: number
+  answerCallWithoutReasoning: boolean
 }
 
 const NO_USAGE: AnswerUsage = {
@@ -59,3 +61,20 @@ export const countToolCalls = (messages: readonly TranscriptMessage[]): number =
 // does not know, has its error only on the idle message.
 export const runError = (messages: readonly TranscriptMessage[]): string | undefined =>
   messages.findLast(({type}) => type === 'idle')?.error?.message
+
+interface CutReasonParams {
+  messages: readonly TranscriptMessage[]
+  isAnswerCall: boolean
+}
+
+// The provider can cut a reply before the cap of the model call, so the reason
+// gives the count. OpenCode keeps the reasoning tokens out of the output tokens.
+export function cutReason({messages, isAnswerCall}: CutReasonParams): string {
+  const reply = isAnswerCall ? 'the answer call without reasoning' : 'the model reply'
+  const tokens = messages.findLast(
+    ({type, finish}) => type === 'assistant' && finish === 'length',
+  )?.tokens
+  const count =
+    tokens === undefined ? '' : ` after ${tokens.output + tokens.reasoning} output tokens`
+  return `The provider cut ${reply}${count} (finish reason length).`
+}

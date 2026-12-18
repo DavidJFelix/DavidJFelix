@@ -63,9 +63,12 @@ export interface WebAppTarget {
   readonly devMode: string
   // ID of the production D1 database (the `DB` binding in
   // cloudflare.config.ts), '' for apps with no D1. The deploy applies the
-  // pending migrations in the app's drizzle/ before `cf deploy`. Dev workers
-  // bind no D1, so their matrix entries carry ''.
+  // pending migrations in the app's drizzle/ before `cf deploy`.
   readonly d1DatabaseId: string
+  // ID of the dev worker's own D1 database, '' when the dev worker binds none.
+  // The dev entry carries it as its `d1DatabaseId`, so the deploy applies the
+  // same migrations there. Previews share this database and apply nothing.
+  readonly devD1DatabaseId: string
   // Base URL of the live production site, from the first custom domain in the
   // app's config. The deploy smokes it after the deploy. '' for apps with no
   // custom domain, which skips that step. Only the production deploy entry
@@ -104,6 +107,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     envSuffix: 'ALCHEMY_STATE_VIEWER',
     devMode: '',
     d1DatabaseId: '',
+    devD1DatabaseId: '',
     productionUrl: '',
     probes: [],
   },
@@ -118,6 +122,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     envSuffix: 'CALENDAR_VISUALIZER',
     devMode: '',
     d1DatabaseId: '',
+    devD1DatabaseId: '',
     productionUrl: '',
     probes: [],
   },
@@ -132,6 +137,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     envSuffix: 'DAVIDJFELIX_COM',
     devMode: '',
     d1DatabaseId: '',
+    devD1DatabaseId: '',
     productionUrl: 'https://davidjfelix.com',
     probes: [],
   },
@@ -146,6 +152,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     envSuffix: 'DJF_IO',
     devMode: '',
     d1DatabaseId: '',
+    devD1DatabaseId: '',
     productionUrl: '',
     probes: [],
   },
@@ -160,6 +167,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     envSuffix: 'F311X',
     devMode: '',
     d1DatabaseId: '',
+    devD1DatabaseId: '',
     productionUrl: '',
     probes: [],
   },
@@ -174,6 +182,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     envSuffix: 'FORZAMONICA_COM',
     devMode: '',
     d1DatabaseId: '',
+    devD1DatabaseId: '',
     productionUrl: '',
     probes: [],
   },
@@ -188,6 +197,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     envSuffix: 'MONICANDAVID_COM',
     devMode: 'dev',
     d1DatabaseId: 'c9a92d20-9a49-4608-ae06-efc48d934cd3',
+    devD1DatabaseId: '',
     productionUrl: 'https://monicandavid.com',
     probes: [],
   },
@@ -202,6 +212,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     envSuffix: 'ONVIBES_ORG',
     devMode: '',
     d1DatabaseId: '',
+    devD1DatabaseId: '',
     productionUrl: 'https://onvibes.org',
     probes: [],
   },
@@ -216,6 +227,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     envSuffix: 'PKG_DOG',
     devMode: '',
     d1DatabaseId: '',
+    devD1DatabaseId: '',
     productionUrl: 'https://pkg.dog',
     probes: [],
   },
@@ -230,6 +242,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     envSuffix: 'RAVRUN',
     devMode: '',
     d1DatabaseId: '',
+    devD1DatabaseId: '',
     productionUrl: 'https://ravrun.com',
     probes: [],
   },
@@ -244,6 +257,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     envSuffix: 'REVISION_CITY',
     devMode: 'dev',
     d1DatabaseId: 'e62e3ce1-5045-4b3f-a557-b05a13b0095f',
+    devD1DatabaseId: '049aa621-3f9d-4f84-84b5-a36140cac59d',
     productionUrl: 'https://revision.city',
     probes: [
       // Sign-in has its GitHub App credentials. The route always answers 200.
@@ -268,6 +282,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     envSuffix: 'STARTCHI_COM',
     devMode: '',
     d1DatabaseId: '',
+    devD1DatabaseId: '',
     productionUrl: 'https://startchi.com',
     probes: [],
   },
@@ -305,7 +320,7 @@ export const planAffected = ({
         ...target,
         worker: `${target.worker}-${target.devMode}`,
         mode: target.devMode,
-        d1DatabaseId: '',
+        d1DatabaseId: target.devD1DatabaseId,
         productionUrl: '',
         probes: [],
       }

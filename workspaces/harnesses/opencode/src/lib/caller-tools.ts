@@ -3,11 +3,13 @@
 // the callback runs each tool call on the side of the caller.
 
 import {
-  CUT_REPLY_REASON,
+  answerCallOptions,
   capModelCall,
-  continuesCutReply,
+  type HookMessage,
+  latestReplyCut,
   type ModelCallOptions,
   requireToolCall,
+  withAnswerNote,
 } from './model-call'
 
 type JsonSchema = Readonly<Record<string, unknown>>
@@ -50,6 +52,17 @@ export interface ReviewAgentRequest {
   runTool?: (call: ToolCall) => Promise<ToolResult>
   // The most model calls in one request.
   maxSteps?: number
+  // A cut reply with no tool call, or a cut inside a call of this tool, makes the
+  // next model call the one answer call. It has no reasoning, only this tool, and
+  // a required tool call.
+  // The request ends at a second cut or when the answer call does not end the turn.
+  answerTool?: AnswerTool
+}
+
+export interface AnswerTool {
+  name: string
+  // The user message of the answer call.
+  note: string
 }
 
 // A request while its caller waits for the answer.
@@ -57,6 +70,9 @@ export type LiveRequest = Omit<ReviewAgentRequest, 'prompt' | 'model'> & {
   modelCalls: number
   isTurnEnded?: true
   onlyTool?: string
+  answerCallWithoutReasoning?: true
+  // The hook ended the request at a cut reply, so the answer names the tokens of the cut.
+  endedByCut?: true
 }
 
 interface ToolSet {
@@ -68,12 +84,23 @@ export const REVIEW_AGENT_ID = 'review'
 
 export const ENDED_BY_CALLER = 'ended by the caller'
 
+// The answer of the request names the output tokens of the cut in place of this.
+export const CUT_REPLY_REASON = 'The provider cut the model reply (finish reason length).'
+
+export const NO_ANSWER_REASON = 'The answer call without reasoning did not end the turn.'
+
 // Throws when the harness cannot run the request.
-export function toLiveRequest({system, tools, runTool, maxSteps}: ReviewAgentRequest): LiveRequest {
+export function toLiveRequest({
+  system,
+  tools,
+  runTool,
+  maxSteps,
+  answerTool,
+}: ReviewAgentRequest): LiveRequest {
   if ((tools?.length ?? 0) > 0 && runTool === undefined) {
     throw new Error('The request has tools but no runTool, so the harness cannot run a tool call.')
   }
-  return {system, tools, runTool, maxSteps, modelCalls: 0}
+  return {system, tools, runTool, maxSteps, answerTool, modelCalls: 0}
 }
 
 // OpenCode sets up one instance for each key, and the sessions with the same
@@ -104,7 +131,7 @@ interface AgentEditor {
 export interface ContextEvent {
   readonly sessionID: string
   system: {type: 'text'; text: string}[]
-  messages: readonly {role: string}[]
+  messages: readonly HookMessage[]
   options: ModelCallOptions
   tools: Record<string, {description: string; input: unknown}>
 }
@@ -140,7 +167,8 @@ export interface CallerToolsPluginParams {
   toolSetKey: string
   // The live requests by session id. The plugin counts the model calls of each
   // request, removes the request of a session whose callback fails, and marks
-  // the request whose callback ends the turn or names the only tool.
+  // the request whose callback ends the turn or names the only tool. It also
+  // marks the answer call and the end at a cut.
   requests: Map<string, LiveRequest>
 }
 
@@ -210,13 +238,32 @@ export function callerToolsPlugin({
         if (request.isTurnEnded === true) {
           throw new Error(`The caller ended the turn of session ${event.sessionID}.`)
         }
-        if (continuesCutReply(event.messages)) {
+        const isCut = latestReplyCut(event.messages, request.answerTool?.name)
+        if (
+          isCut &&
+          (request.answerTool === undefined || request.answerCallWithoutReasoning === true)
+        ) {
+          requests.set(event.sessionID, {...request, endedByCut: true})
           throw new Error(CUT_REPLY_REASON)
         }
-        requests.set(event.sessionID, {...request, modelCalls: request.modelCalls + 1})
+        if (request.answerCallWithoutReasoning === true) {
+          throw new Error(NO_ANSWER_REASON)
+        }
+        const answerTool = isCut ? request.answerTool : undefined
+        requests.set(event.sessionID, {
+          ...request,
+          modelCalls: request.modelCalls + 1,
+          ...(answerTool === undefined
+            ? {}
+            : {answerCallWithoutReasoning: true, onlyTool: answerTool.name}),
+        })
         event.system = [{type: 'text', text: request.system}]
-        event.options = capModelCall(event.options)
-        const {onlyTool} = request
+        event.options =
+          answerTool === undefined ? capModelCall(event.options) : answerCallOptions(event.options)
+        if (answerTool !== undefined) {
+          event.messages = withAnswerNote(event.messages, answerTool.note)
+        }
+        const onlyTool = answerTool?.name ?? request.onlyTool
         if (onlyTool !== undefined) {
           event.tools = Object.fromEntries(
             Object.entries(event.tools).filter(([name]) => name === onlyTool),

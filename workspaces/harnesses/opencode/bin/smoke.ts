@@ -9,7 +9,7 @@
 //    the system prompt of the request.
 // 2. `/smoke/cut` sends a request whose reply the model server cuts, as at the
 //    output token cap. The request must end after that one model call, with a
-//    reason that names the cap.
+//    reason that gives the output tokens of the cut.
 // 3. `/smoke/models` sends a request with a model of the model list of
 //    OpenCode, and one with a model that is not in the list. The first must
 //    reach the model server with its model. The second must end without a
@@ -23,18 +23,25 @@
 // 5. `/smoke/only-tool` sends a request whose tool result names submit_answer
 //    as the only tool. The next model call must have only that tool and the
 //    tool choice `required`, and the turn must end at the submit_answer call.
-// 6. `/smoke/steps` sends a request whose model makes two tool calls in its
+// 6. `/smoke/answer-call` sends three requests with an answer tool. The model
+//    server cuts the first reply of the first, the first submit_answer call of
+//    the second, and every reply of the third. The next model call of each must
+//    be the one answer call. It must have no reasoning, only submit_answer, the
+//    tool choice `required`, and the note as its last message. The first two must end at
+//    the submit_answer call. The third must end after the cut of its answer
+//    call, with a reason that names the answer call.
+// 7. `/smoke/steps` sends a request whose model makes two tool calls in its
 //    first model call and one in its second. The callback must get step 1
 //    with the first two calls and step 2 with the third.
-// 7. `/smoke/concurrent` sends many requests with the three read tools at the
+// 8. `/smoke/concurrent` sends many requests with the three read tools at the
 //    same time. Each must answer, each callback must get only the tool call of
 //    its request, and the first model calls of all requests must be open on
 //    the model server at the same time.
-// 8. `/smoke/storage` reads the database of the object after the first request
+// 9. `/smoke/storage` reads the database of the object after the first request
 //    and after all requests. OpenCode must have the same number of rows, so no
 //    request leaves its prompt, tool results or answer behind.
-// 9. Each model call of all requests must have the caps of a model call of the
-//    tool loop in revision.city.
+// 10. Each model call of all requests must have the caps of a model call of the
+//    tool loop in revision.city. An answer call has them without reasoning.
 //
 // The Worker serves these paths only when SMOKE_TEST is `true`, which only this
 // script sets.
@@ -54,6 +61,12 @@ const MODEL_DELAY_MS = 1_000
 const USAGE = {prompt_tokens: 1200, completion_tokens: 8, total_tokens: 1208, cost: 0.0001}
 // The model server cuts the reply to a request whose system prompt has this.
 const CUT_MARK = 'The cap cuts your reply.'
+// The model server cuts each reply with reasoning to a request whose system
+// prompt has this.
+const CUT_FIRST_MARK = 'The cap cuts your first reply.'
+// The model server cuts a submit_answer call with reasoning for a request whose
+// system prompt has this.
+const CUT_CALL_MARK = 'The cap cuts your first tool call.'
 // The model server makes two tool calls at once for a request whose system
 // prompt has this.
 const STEPS_MARK = 'Call two tools at once.'
@@ -63,6 +76,9 @@ const CAPS = {
   temperature: 1,
   top_p: 0.95,
 }
+const ANSWER_CALL_CAPS = {...CAPS, reasoning: {effort: 'none'}}
+// One for each request of `/smoke/answer-call`.
+const ANSWER_CALL_COUNT = 3
 
 // A new directory for the Durable Object storage of each run, so that each run
 // starts with an empty database.
@@ -123,12 +139,29 @@ const toolCalls = (system: string, names: readonly (string | undefined)[]) => ({
   })),
 })
 
+const sameJson = (actual: unknown, expected: unknown) =>
+  JSON.stringify(actual) === JSON.stringify(expected)
+
+const isAnswerCall = ({caps}: ModelCall) => sameJson(caps, ANSWER_CALL_CAPS)
+
+const cutsReply = (call: ModelCall) =>
+  call.system.includes(CUT_MARK) || (call.system.includes(CUT_FIRST_MARK) && !isAnswerCall(call))
+
+const cutsToolCall = (call: ModelCall) => call.system.includes(CUT_CALL_MARK) && !isAnswerCall(call)
+
 // The model calls the first tool once, then answers with the tool result. A
 // request without tools gets the answer `ready`. A model call that must call a
 // tool calls the first tool.
-function reply({system, tools, earlierReplies, toolChoice, last}: ModelCall): object {
+function reply(call: ModelCall): object {
+  const {system, tools, earlierReplies, toolChoice, last} = call
   if (toolChoice === 'required') {
     return toolCalls(system, [tools[0]])
+  }
+  if (cutsToolCall(call)) {
+    return toolCalls(system, ['submit_answer'])
+  }
+  if (cutsReply(call)) {
+    return {role: 'assistant', content: ANSWER}
   }
   if (system.includes(STEPS_MARK) && earlierReplies < 2) {
     return toolCalls(system, earlierReplies === 0 ? tools.slice(0, 2) : tools.slice(2, 3))
@@ -142,8 +175,8 @@ function reply({system, tools, earlierReplies, toolChoice, last}: ModelCall): ob
   }
 }
 
-function finishReason({system}: ModelCall, delta: object): string {
-  if (system.includes(CUT_MARK)) {
+function finishReason(call: ModelCall, delta: object): string {
+  if (cutsReply(call) || cutsToolCall(call)) {
     return 'length'
   }
   return 'tool_calls' in delta ? 'tool_calls' : 'stop'
@@ -229,7 +262,15 @@ async function get(path: string): Promise<unknown> {
 
 // OpenCode sends the tools in the order of their names.
 const sameTools = (actual: readonly string[], expected: readonly string[]) =>
-  JSON.stringify(actual) === JSON.stringify(expected.toSorted())
+  sameJson(actual, expected.toSorted())
+
+// OpenRouter takes the content of a message as text or as text parts.
+const textOf = (content: unknown): string =>
+  typeof content === 'string'
+    ? content
+    : records(content)
+        .map(({text}) => String(text))
+        .join('')
 
 const answerOf = (result: Record<string, unknown>) => (isRecord(result.answer) ? result.answer : {})
 
@@ -262,6 +303,8 @@ async function checkPrompt(): Promise<string | null> {
   return problem
 }
 
+const CUT_TOKENS = `after ${USAGE.completion_tokens} output tokens`
+
 // The answer keeps the usage of the cut reply.
 async function checkCut(): Promise<string | null> {
   const result = await get('/smoke/cut')
@@ -270,11 +313,54 @@ async function checkCut(): Promise<string | null> {
   const ended =
     isRecord(answer) &&
     answer.status === 'unanswered' &&
-    String(answer.reason).includes(String(CAPS.max_completion_tokens)) &&
-    answer.outputTokens === USAGE.completion_tokens
+    String(answer.reason).includes(`the model reply ${CUT_TOKENS}`) &&
+    answer.outputTokens === USAGE.completion_tokens &&
+    answer.answerCallWithoutReasoning === false
   return ended && calls.length === 1
     ? null
     : `/smoke/cut -> a cut reply did not end the request: ${JSON.stringify({result, calls})}`
+}
+
+// The cut tool call never reaches the callback.
+function checkAnswerCallCase(result: Record<string, unknown>): string | null {
+  const {system, note, calls} = result
+  const answer = answerOf(result)
+  const [first, second, ...others] = callsWithSystem(system)
+  const followsCut =
+    first !== undefined &&
+    sameJson(first.caps, CAPS) &&
+    second !== undefined &&
+    isAnswerCall(second) &&
+    sameTools(second.tools, ['submit_answer']) &&
+    second.toolChoice === 'required' &&
+    second.last?.role === 'user' &&
+    textOf(second.last.content) === note
+  if (!followsCut || others.length > 0) {
+    return `${String(system)} The model call after the cut was not the one answer call: ${JSON.stringify({first, second, others})}`
+  }
+  const isCutAgain = String(system).includes(CUT_MARK)
+  const ended = isCutAgain
+    ? answer.status === 'unanswered' &&
+      String(answer.reason).includes(`the answer call without reasoning ${CUT_TOKENS}`) &&
+      records(calls).length === 0
+    : answer.status === 'done' &&
+      answer.reason === 'ended by the caller' &&
+      sameJson(
+        records(calls).map(({name, step}) => `${String(step)} ${String(name)}`),
+        ['2 submit_answer'],
+      )
+  return ended && answer.answerCallWithoutReasoning === true
+    ? null
+    : `${String(system)} The answer call did not end the request: ${JSON.stringify(result)}`
+}
+
+async function checkAnswerCall(): Promise<string | null> {
+  const results = records(await get('/smoke/answer-call'))
+  const problems = results.map(checkAnswerCallCase).filter((problem) => problem !== null)
+  if (results.length === 0) {
+    problems.push('no request ran')
+  }
+  return problems.length === 0 ? null : `/smoke/answer-call -> ${problems.join('; ')}`
 }
 
 async function checkModels(): Promise<string | null> {
@@ -425,8 +511,13 @@ async function checkStorage(first: StorageSize): Promise<string | null> {
     : `/smoke/storage -> the requests left data behind: ${JSON.stringify({first, last})}`
 }
 
+// Only `/smoke/answer-call` has answer calls.
 function checkCaps(): string | null {
-  const uncapped = modelCalls.find(({caps}) => JSON.stringify(caps) !== JSON.stringify(CAPS))
+  const uncapped = modelCalls.find((call) => !sameJson(call.caps, CAPS) && !isAnswerCall(call))
+  const answerCalls = modelCalls.filter(isAnswerCall)
+  if (answerCalls.length !== ANSWER_CALL_COUNT) {
+    return `expected ${ANSWER_CALL_COUNT} answer calls, got ${JSON.stringify(answerCalls)}`
+  }
   return uncapped === undefined
     ? null
     : `a model call did not have the caps ${JSON.stringify(CAPS)}: ${JSON.stringify(uncapped)}`
@@ -442,6 +533,7 @@ async function check(): Promise<string | null> {
     (await checkCut()) ??
     (await checkModels()) ??
     (await checkTools()) ??
+    (await checkAnswerCall()) ??
     (await checkOnlyTool()) ??
     (await checkSteps()) ??
     (await checkConcurrent()) ??
@@ -456,7 +548,7 @@ try {
     const problem = await check()
     if (problem === null) {
       console.log(
-        'OK: the harness capped each model call, answered with two models, ran the tools of many requests with their steps, limited a request to one tool, and kept no session',
+        'OK: the harness capped each model call, made one answer call after a cut, answered with two models, ran the tools of many requests with their steps, limited a request to one tool, and kept no session',
       )
     } else {
       console.error(`::error::smoke test failed — ${problem}`)

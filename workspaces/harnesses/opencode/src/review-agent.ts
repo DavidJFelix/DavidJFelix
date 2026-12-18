@@ -12,6 +12,7 @@ import {
 } from './lib/caller-tools'
 import {
   countToolCalls,
+  cutReason,
   type ReviewAgentAnswer,
   runError,
   summarizeUsage,
@@ -116,13 +117,22 @@ export class ReviewAgent extends DurableObject<ReviewAgentEnv> {
         await session.setModel({providerID: PROVIDER_ID, id: model})
       }
       const {status, text, reason, messages} = await session.prompt(request.prompt)
-      const isTurnEnded = this.requests.get(session.id)?.isTurnEnded === true
+      const ended = this.requests.get(session.id)
+      const isAnswerCall = ended?.answerCallWithoutReasoning === true
       return {
-        ...(isTurnEnded
+        ...(ended?.isTurnEnded === true
           ? {status: 'done', reason: ENDED_BY_CALLER}
-          : {status, text, reason: runError(messages) ?? reason}),
+          : {
+              status,
+              text,
+              reason:
+                ended?.endedByCut === true
+                  ? cutReason({messages, isAnswerCall})
+                  : (runError(messages) ?? reason),
+            }),
         model,
         toolCalls: countToolCalls(messages),
+        answerCallWithoutReasoning: isAnswerCall,
         ...summarizeUsage(messages),
       }
     } finally {

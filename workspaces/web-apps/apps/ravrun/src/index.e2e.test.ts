@@ -183,3 +183,56 @@ test('browser back after an edit shows the earlier plan length', async ({page}) 
   await expect(planLength(page)).toHaveValue('20')
   await expect(page).toHaveURL(/[?&]weeks=20(&|$)/)
 })
+
+const searchParam = (page: Page, name: string) => new URL(page.url()).searchParams.get(name)
+
+for (const [label, name] of [
+  ['Goal time', 'goal'],
+  ['Recent race time', 'rt'],
+] as const) {
+  test(`typing in the middle of the ${label.toLowerCase()} keeps the caret in place`, async ({
+    page,
+  }) => {
+    await page.goto(`${FORM_URL}&${name}=4:30:00`)
+    const field = page.getByLabel(label)
+    await expect(field).toHaveValue('4:30:00')
+    await field.press('Home')
+    await field.press('ArrowRight')
+    await field.pressSequentially('59')
+    await expect(field).toHaveValue('459:30:00')
+    await expect.poll(() => searchParam(page, name)).toBe('459:30:00')
+  })
+}
+
+const raceDate = (page: Page) => page.getByLabel('Race date')
+
+test('a race date with its month deleted takes a new month', async ({page}) => {
+  await page.goto(`${FORM_URL}&race=2027-03-14`)
+  await expect(raceDate(page)).toHaveValue('2027-03-14')
+  await raceDate(page).press('Backspace')
+  await expect(raceDate(page)).toHaveValue('')
+  await raceDate(page).pressSequentially('05')
+  await expect(raceDate(page)).toHaveValue('2027-05-14')
+  await expect.poll(() => searchParam(page, 'race')).toBe('2027-05-14')
+})
+
+test('a race date left with a part missing gives the default date on blur', async ({page}) => {
+  await page.goto(`${FORM_URL}&race=2027-03-14`)
+  await expect(raceDate(page)).toHaveValue('2027-03-14')
+  await raceDate(page).press('Backspace')
+  await expect.poll(() => searchParam(page, 'race')).toBe('2027-03-14')
+  await raceDate(page).blur()
+  await expect(raceDate(page)).toHaveValue('2026-11-04')
+  await expect.poll(() => searchParam(page, 'race')).toBeNull()
+})
+
+for (const typed of ['', '60']) {
+  test(`a suggested plan length applies when the field holds "${typed}"`, async ({page}) => {
+    await page.goto(`${FORM_URL}&weeks=8`)
+    await expect(planLength(page)).toHaveValue('8')
+    await planLength(page).fill(typed)
+    await page.getByRole('button', {name: 'Use 12 weeks'}).click()
+    await expect(planLength(page)).toHaveValue('12')
+    await expect.poll(() => searchParam(page, 'weeks')).toBe('12')
+  })
+}

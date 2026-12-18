@@ -1,8 +1,8 @@
 import type {ChangeTypes} from '@pierre/diffs'
 
+import {getExpansionFailure, MAX_EXPANDED_FILE_BYTES} from './diff-file-expansion'
 import {type GitHubAuthOptions, resolveGitHubAuth, withSetCookieHeaders} from './github-auth'
 import {loadGitHubDiffFiles} from './github-diff-file-server'
-import {getLoaderErrorStatus} from './loader-error'
 import {isNullish} from './nullish'
 
 const CACHE_CONTROL = 'no-store'
@@ -54,17 +54,20 @@ export async function handleGitHubDiffFileRequest(
       createJSONResponse(
         await loadGitHubDiffFiles(
           {name, path, prevName, type},
-          {fetch: options.fetch, token, tokenSource: 'request'},
+          {
+            fetch: options.fetch,
+            maxFileBytes: MAX_EXPANDED_FILE_BYTES,
+            token,
+            tokenSource: 'request',
+          },
         ),
       ),
       auth.setCookieHeaders,
     )
   } catch (error) {
+    const failure = getExpansionFailure({error, fileName: name})
     return withSetCookieHeaders(
-      createJSONResponse(
-        {error: error instanceof Error ? error.message : 'Unknown error'},
-        {status: getLoaderErrorStatus(error)},
-      ),
+      createJSONResponse({error: failure.message}, {status: failure.status}),
       auth.setCookieHeaders,
     )
   }

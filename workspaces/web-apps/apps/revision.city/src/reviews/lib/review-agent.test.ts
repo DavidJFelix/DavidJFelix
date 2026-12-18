@@ -97,6 +97,7 @@ test('createReviewAgentAsk sends the tools and submit_answer with a callback and
     tools: [...tools.definitions, SUBMIT_ANSWER_TOOL],
     runTool: expect.any(Function),
     maxSteps: 16,
+    answerTool: {name: 'submit_answer', note: ANSWER_NOW},
   })
   expect(result).toEqual({text: findings, usage, reads: [{path: 'a.ts', sha: 'sha-a.ts'}]})
 })
@@ -111,6 +112,7 @@ test('createReviewAgentAsk sends only submit_answer for an ask without tools, an
     tools: [SUBMIT_ANSWER_TOOL],
     runTool: expect.any(Function),
     maxSteps: 16,
+    answerTool: {name: 'submit_answer', note: ANSWER_NOW},
   })
   expect(results).toEqual([[NOT_RUN_OVER_BUDGET], [ANSWER_IN]])
   expect(result).toEqual({text: findings, usage, reads: []})
@@ -591,6 +593,7 @@ test('createReviewAgentAsk logs one agent call event with the run, the review, t
     refusedSteps: 0,
     budgetEnded: false,
     answerOnly: false,
+    answerCallWithoutReasoning: false,
     toolCalls: 2,
     agentModel: 'vendor/agent-model',
     inputTokens: 100,
@@ -599,6 +602,22 @@ test('createReviewAgentAsk logs one agent call event with the run, the review, t
     cachedInputTokens: 30,
     costUsd: 0.001,
   })
+})
+
+test('createReviewAgentAsk logs an answer from the answer call without reasoning of the harness', async () => {
+  const log = vi.fn<LogWideEvent>()
+  const {agent} = runningSteps([[submitCall(findings)]], {answerCallWithoutReasoning: true})
+
+  const result = await ask(agent, log)({...params, tools: fakeTools()})
+
+  expect(result).toMatchObject({text: findings})
+  expect(log).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      outcome: 'success',
+      answerSource: 'submit',
+      answerCallWithoutReasoning: true,
+    }),
+  )
 })
 
 test('createReviewAgentAsk fails when the final text has no JSON answer, and logs the start of that text', async () => {

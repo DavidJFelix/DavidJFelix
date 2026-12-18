@@ -11,8 +11,8 @@ workspace check (`mise run check`), every harness check, and the repo-root, Mark
 Rust checks. Each harness keeps its own install root, so turbo does not reach it. The new
 `check:harness:opencode` task installs the harness and runs the steps of `ci-harnesses.yml`. The
 web-app smoke, the e2e suites, the battleground build, and the workflow linters stay separate. The
-spell check now skips `.parcel-cache`, the build cache of the joy-of-react projects: `check:all`
-builds them while the spell check runs, and the spell check failed on words in that cache.
+spell check now skips `.parcel-cache`, the build cache of the joy-of-react projects: a build leaves
+the cache on disk, and a later spell check failed on words in it.
 
 The alchemy-state-viewer `format` script does not run `biome format .`, but nothing goes unchecked:
 the app's `lint` script runs `biome check .`, which already fails on a badly formatted `.svelte`

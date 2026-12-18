@@ -18,10 +18,10 @@ import {
   type ResponseCache,
   readAppBudgetHold,
 } from './github-app-budget'
+import {type AppPublicTokenSource, readAppPublicTokenSource} from './github-app-public-token'
 import {
   type GitHubAppCredentials,
   type GitHubAuthSession,
-  readGitHubAppCredentials,
   resolveGitHubAuth,
   withSetCookieHeaders,
 } from './github-auth'
@@ -51,25 +51,25 @@ const APP_FALLBACK_WITHHELD_LOG_MESSAGE = 'diff app fallback withheld'
 const HIDDEN_PATCH_DOMAIN_RULES = [{domainRoot: 'tangled.org', defaultExtension: '.patch'}] as const
 
 export interface DiffRequestOptions {
-  // The app's own client id and secret. A signed-out visitor's diff falls back
-  // to GitHub's API with these as basic auth, which GitHub answers with public
-  // data only, at the app's rate limit instead of the anonymous per-address one
-  // the Worker shares with every other Worker. Read from the worker env when
-  // not given.
+  // The app's installation token for public reads. A signed-out visitor's diff
+  // falls back to GitHub's API with it, at the app's rate limit and not the
+  // anonymous limit of the Worker's address. Read from the worker env when not
+  // given.
+  appToken?: AppPublicTokenSource
+  // The app's client id and secret, only to refresh a signed-in visitor's
+  // token. Read from the worker env when not given.
   credentials?: GitHubAppCredentials
   fetch?: GitHubFetch
-  // Where the edge remembers GitHub's verdicts on those credentials, shared
+  // Where the edge remembers GitHub's verdicts on the app's token, shared
   // with the share-card lookup so both back off together. The Workers cache
   // when not given.
   cache?: ResponseCache
 }
 
 // How a GitHub API attempt identifies itself: as the signed-in visitor, whose
-// token also reaches private repositories, or as the app itself, which GitHub
-// honors for public data only.
-type GitHubAPIAuth =
-  | {kind: 'visitor'; token: string}
-  | {kind: 'app'; credentials: GitHubAppCredentials}
+// token also reaches private repositories, or as the app, whose token reads
+// public data only. The app's token is asked for only when its attempt is due.
+type GitHubAPIAuth = {kind: 'visitor'; token: string} | {kind: 'app'}
 
 type GitHubAPIAuthKind = GitHubAPIAuth['kind']
 
@@ -90,7 +90,8 @@ interface DirectPatchFetchTarget {
 interface GitHubPullPatchFetchTarget {
   kind: 'github-pull'
   auth: GitHubAPIAuthKind
-  authorization: GitHubAuthorization
+  // Absent until an app attempt gets the app's token.
+  authorization?: GitHubAuthorization
   compareLabel: string
   label?: string
   pullURL: string
@@ -136,7 +137,7 @@ export async function handleDiffRequest(
   const response = await createDiffResponse({
     request,
     session: auth.session,
-    credentials: options.credentials ?? readGitHubAppCredentials(),
+    appToken: options.appToken ?? readAppPublicTokenSource(),
     fetcher: options.fetch ?? fetch,
     cache: options.cache ?? defaultResponseCache(),
   })
@@ -146,7 +147,7 @@ export async function handleDiffRequest(
 interface CreateDiffResponseParams {
   request: Request
   session: GitHubAuthSession | undefined
-  credentials: GitHubAppCredentials | undefined
+  appToken: AppPublicTokenSource | undefined
   fetcher: GitHubFetch
   cache: ResponseCache | undefined
 }
@@ -154,7 +155,7 @@ interface CreateDiffResponseParams {
 async function createDiffResponse({
   request,
   session,
-  credentials,
+  appToken,
   fetcher,
   cache,
 }: CreateDiffResponseParams): Promise<Response> {
@@ -163,7 +164,7 @@ async function createDiffResponse({
   const domain = searchParams.get('domain')
   const url = searchParams.get('url')
   const token = session?.accessToken
-  const apiAuth = resolveGitHubAPIAuth({token, credentials})
+  const apiAuth = resolveGitHubAPIAuth({token, appToken})
 
   if (isNullish(path) && isNullish(url)) {
     return createErrorResponse({message: 'Path or URL parameter is required', status: 400})
@@ -183,6 +184,7 @@ async function createDiffResponse({
       patchRequest,
       requestSignal: request.signal,
       viewer: {login: session?.login, token},
+      appToken,
       fetcher,
       cache,
     })
@@ -196,21 +198,21 @@ async function createDiffResponse({
 
 interface ResolveGitHubAPIAuthParams {
   token: string | undefined
-  credentials: GitHubAppCredentials | undefined
+  appToken: AppPublicTokenSource | undefined
 }
 
 // A signed-in visitor's token sees everything their account can; everyone else
-// borrows the app's own credentials, when configured, so a public diff has a
-// second route off the anonymous lane.
+// borrows the app's token, when configured, so a public diff has a second
+// route off the anonymous lane.
 function resolveGitHubAPIAuth({
   token,
-  credentials,
+  appToken,
 }: ResolveGitHubAPIAuthParams): GitHubAPIAuth | undefined {
   if (!isNullish(token)) {
     return {kind: 'visitor', token}
   }
-  if (!isNullish(credentials)) {
-    return {kind: 'app', credentials}
+  if (!isNullish(appToken)) {
+    return {kind: 'app'}
   }
   return undefined
 }
@@ -511,10 +513,19 @@ function createGitHubDiffApiUrl(source: GitHubDiffSource): string {
   }
 }
 
-function toGitHubAuthorization(apiAuth: GitHubAPIAuth): GitHubAuthorization {
-  return apiAuth.kind === 'visitor'
-    ? {kind: 'token', token: apiAuth.token}
-    : {kind: 'app', credentials: apiAuth.credentials}
+function toGitHubAuthorization(apiAuth: GitHubAPIAuth): GitHubAuthorization | undefined {
+  return apiAuth.kind === 'visitor' ? {kind: 'token', token: apiAuth.token} : undefined
+}
+
+function withAppToken(target: PatchFetchTarget, token: string): PatchFetchTarget {
+  const authorization: GitHubAuthorization = {kind: 'token', token}
+  return target.kind === 'github-pull'
+    ? {
+        ...target,
+        authorization,
+        requestHeaders: createGitHubHeaders({media: 'json', authorization}),
+      }
+    : {...target, requestHeaders: createGitHubHeaders({media: 'diff', authorization})}
 }
 
 interface TextResponseOptions {
@@ -540,6 +551,7 @@ interface CreatePatchStreamResponseParams {
   patchRequest: ResolvedPatchRequest
   requestSignal: AbortSignal
   viewer: DiffViewerAuth
+  appToken: AppPublicTokenSource | undefined
   fetcher: GitHubFetch
   cache: ResponseCache | undefined
 }
@@ -554,6 +566,7 @@ async function createPatchStreamResponse({
   patchRequest,
   requestSignal,
   viewer,
+  appToken,
   fetcher,
   cache,
 }: CreatePatchStreamResponseParams): Promise<Response> {
@@ -587,7 +600,11 @@ async function createPatchStreamResponse({
       if (!requestSignal.aborted) {
         logUpstreamFailure({target: activeRequest, viewer, error})
       }
-      const fallbackRequest = await takeNextFallback({queue: fallbackRequests, readBudgetHold})
+      const fallbackRequest = await takeNextFallback({
+        queue: fallbackRequests,
+        readBudgetHold,
+        appToken,
+      })
       if (!isNullish(fallbackRequest)) {
         activeRequest = fallbackRequest
         continue
@@ -611,6 +628,7 @@ async function createPatchStreamResponse({
       queue: fallbackRequests,
       upstreamStatus: response.status,
       readBudgetHold,
+      appToken,
     })
     if (!isNullish(fallbackRequest)) {
       await response.body?.cancel().catch(() => {})
@@ -694,14 +712,17 @@ interface TakeNextFallbackParams {
   // What the failed attempt answered; nothing when it did not answer at all.
   upstreamStatus?: number
   readBudgetHold: () => Promise<AppBudgetHold | undefined>
+  appToken: AppPublicTokenSource | undefined
 }
 
 // The next fallback worth trying: one that can only repeat a 404 is passed
-// over, and so is one that would spend the app's budget while a hold is on it.
+// over, and so is one that would spend the app's budget while a hold is on it
+// or that gets no app token.
 async function takeNextFallback({
   queue,
   upstreamStatus,
   readBudgetHold,
+  appToken,
 }: TakeNextFallbackParams): Promise<PatchFetchTarget | undefined> {
   for (;;) {
     const next = queue.shift()
@@ -711,11 +732,15 @@ async function takeNextFallback({
     if (upstreamStatus === 404 && next.skipAfterNotFound === true) {
       continue
     }
-    const hold = next.auth === 'app' ? await readBudgetHold() : undefined
-    if (isNullish(hold)) {
+    if (next.auth !== 'app') {
       return next
     }
-    logAppFallbackWithheld({target: next, hold})
+    const hold = await readBudgetHold()
+    const token = isNullish(hold) ? await appToken?.() : undefined
+    if (!isNullish(token)) {
+      return withAppToken(next, token)
+    }
+    logAppFallbackWithheld({target: next, hold: hold ?? 'no-token'})
   }
 }
 
@@ -935,11 +960,11 @@ function describeError(error: unknown): string {
 
 interface LogAppFallbackWithheldParams {
   target: PatchFetchTarget
-  hold: AppBudgetHold
+  hold: AppBudgetHold | 'no-token'
 }
 
 // The line behind a signed-out failure with no fallback attempt on record: the
-// app's credentials were on hold, and this is why.
+// app's budget was on hold, or GitHub gave no app token, and this is why.
 function logAppFallbackWithheld({target, hold}: LogAppFallbackWithheldParams): void {
   console.warn(APP_FALLBACK_WITHHELD_LOG_MESSAGE, {
     target: target.label ?? 'upstream',

@@ -8,8 +8,8 @@ type FetchLike = (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>
 const REPO = {owner: 'acme', repo: 'widgets'}
 const NUMBER = '7'
 const PULLS_URL = 'https://api.github.com/repos/acme/widgets/pulls/'
-const CREDENTIALS = {clientId: 'client-id', clientSecret: 'client-secret'}
-const BASIC_AUTH = `Basic ${btoa('client-id:client-secret')}`
+const APP_TOKEN = async () => 'ghs_app'
+const APP_AUTH = 'Bearer ghs_app'
 const REJECTED_KEY = 'https://revision.city/.cache/github/credentials-rejected'
 const RATE_LIMITED_KEY = 'https://revision.city/.cache/github/rate-limited'
 const EXPECTED_PULL: PublicPullRequest = {
@@ -77,7 +77,7 @@ const cachedEntry = async (entries: Map<string, Response>) => {
   return {body, cacheControl: entry?.headers.get('Cache-Control')}
 }
 
-test('reads a public pull request with the app credentials as basic auth', async () => {
+test('reads a public pull request with the app token', async () => {
   let seen: RequestInit | undefined
   const fetchImpl = stubGitHub((init) => {
     seen = init
@@ -88,17 +88,17 @@ test('reads a public pull request with the app credentials as basic auth', async
     repo: REPO,
     number: NUMBER,
     fetch: fetchImpl,
-    credentials: CREDENTIALS,
+    appToken: APP_TOKEN,
     cache: undefined,
   })
 
   expect(pull).toEqual(EXPECTED_PULL)
-  expect(readHeader(seen, 'Authorization')).toBe(BASIC_AUTH)
+  expect(readHeader(seen, 'Authorization')).toBe(APP_AUTH)
   expect(readHeader(seen, 'Accept')).toBe('application/vnd.github+json')
   expect(readHeader(seen, 'Cookie')).toBeNull()
 })
 
-test('asks anonymously when the app has no credentials', async () => {
+test('asks anonymously when the app has no token', async () => {
   let seen: RequestInit | undefined
   const fetchImpl = stubGitHub((init) => {
     seen = init
@@ -150,6 +150,25 @@ test('reads a private or missing pull request as absent and remembers the miss b
   expect(first).toBeUndefined()
   expect(second).toBeUndefined()
   expect(fetchImpl).toHaveBeenCalledTimes(1)
+  expect(await cachedEntry(entries)).toEqual({
+    body: {pull: null},
+    cacheControl: 'public, max-age=300',
+  })
+})
+
+test('reads a pull request from a private repository as absent, even when the app token can see it', async () => {
+  const {cache, entries} = fakeCache()
+  const fetchImpl = stubGitHub(() => Response.json(pullPayload({base: {repo: {private: true}}})))
+
+  const pull = await fetchPublicPullRequest({
+    repo: REPO,
+    number: NUMBER,
+    fetch: fetchImpl,
+    appToken: APP_TOKEN,
+    cache,
+  })
+
+  expect(pull).toBeUndefined()
   expect(await cachedEntry(entries)).toEqual({
     body: {pull: null},
     cacheControl: 'public, max-age=300',
@@ -315,7 +334,7 @@ test('gives up when the body outlasts the deadline', async () => {
   expect(entries.size).toBe(0)
 })
 
-test('retries once without credentials when GitHub rejects them', async () => {
+test('retries once without the token when GitHub rejects it', async () => {
   const seen: Array<string | null> = []
   const fetchImpl = stubGitHub((init) => {
     seen.push(readHeader(init, 'Authorization'))
@@ -326,16 +345,16 @@ test('retries once without credentials when GitHub rejects them', async () => {
     repo: REPO,
     number: NUMBER,
     fetch: fetchImpl,
-    credentials: CREDENTIALS,
+    appToken: APP_TOKEN,
   })
 
   expect(pull?.title).toBe('Add widgets')
-  expect(seen).toEqual([BASIC_AUTH, null])
+  expect(seen).toEqual([APP_AUTH, null])
 })
 
 // A rejection is remembered at the edge, so it costs one extra call an hour
 // rather than one per lookup, and lifts on its own once the hour passes.
-test('withholds the credentials for an hour after GitHub rejects them', async () => {
+test('withholds the token for an hour after GitHub rejects it', async () => {
   const {cache, entries} = fakeCache()
   const seen: Array<string | null> = []
   const fetchImpl = stubGitHub((init) => {
@@ -348,20 +367,20 @@ test('withholds the credentials for an hour after GitHub rejects them', async ()
     repo: REPO,
     number: '7',
     fetch: fetchImpl,
-    credentials: CREDENTIALS,
+    appToken: APP_TOKEN,
     cache,
   })
   const second = await fetchPublicPullRequest({
     repo: REPO,
     number: '8',
     fetch: fetchImpl,
-    credentials: CREDENTIALS,
+    appToken: APP_TOKEN,
     cache,
   })
 
   expect(first?.title).toBe('Add widgets')
   expect(second?.title).toBe('Add widgets')
-  expect(seen).toEqual([BASIC_AUTH, null, null])
+  expect(seen).toEqual([APP_AUTH, null, null])
   expect(entries.get(REJECTED_KEY)?.headers.get('Cache-Control')).toBe('public, max-age=3600')
 })
 

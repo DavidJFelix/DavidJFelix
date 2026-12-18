@@ -8,7 +8,7 @@ import {
   type ResponseCache,
   readAppBudgetHold,
 } from './github-app-budget'
-import type {GitHubAppCredentials} from './github-auth'
+import type {AppPublicTokenSource} from './github-app-public-token'
 import {encodeURLSegment, type GitHubRepo} from './github-diff-source'
 import {isNullish} from './nullish'
 
@@ -39,10 +39,9 @@ export interface FetchPublicPullRequestParams {
   repo: GitHubRepo
   number: string
   fetch?: GitHubFetch
-  // The app's own client id and secret, sent as basic auth. GitHub answers
-  // such requests with public data only, at the app's rate limit instead of
-  // the anonymous per-address one the Worker shares with every other Worker.
-  credentials?: GitHubAppCredentials
+  // The app's installation token for public reads, so the lookup uses the
+  // app's rate limit and not the anonymous limit of the Worker's address.
+  appToken?: AppPublicTokenSource
   cache?: ResponseCache
   timeoutMs?: number
 }
@@ -53,15 +52,16 @@ type PullRequestLookup =
   | {kind: 'unavailable'}
 
 // Reads what GitHub tells anyone about a pull request, for the share card and
-// the page title. Deliberately never authenticates as the visitor or as an
-// installation: a card is served to whoever holds the link, so it may carry
-// only what the link already reveals to the public. A private or missing pull
-// request reads as undefined, and so does GitHub being unreachable.
+// the page title. Never authenticates as the visitor: a card is served to
+// whoever holds the link, so it may carry only what the link already reveals
+// to the public. The app's token has no permission on private repositories, and
+// an answer from a private repository still reads as missing. A private or
+// missing pull request reads as undefined, and so does GitHub being unreachable.
 export async function fetchPublicPullRequest({
   repo,
   number,
   fetch: fetcher = fetch,
-  credentials,
+  appToken,
   cache = defaultResponseCache(),
   timeoutMs = DEFAULT_TIMEOUT_MS,
 }: FetchPublicPullRequestParams): Promise<PublicPullRequest | undefined> {
@@ -73,7 +73,7 @@ export async function fetchPublicPullRequest({
     return cached.kind === 'found' ? cached.pull : undefined
   }
 
-  const lookup = await lookupPullRequest({repo, number, fetcher, credentials, cache, timeoutMs})
+  const lookup = await lookupPullRequest({repo, number, fetcher, appToken, cache, timeoutMs})
   if (lookup.kind === 'unavailable') {
     return undefined
   }
@@ -85,7 +85,7 @@ interface LookupPullRequestParams {
   repo: GitHubRepo
   number: string
   fetcher: GitHubFetch
-  credentials: GitHubAppCredentials | undefined
+  appToken: AppPublicTokenSource | undefined
   cache: ResponseCache | undefined
   timeoutMs: number
 }
@@ -94,7 +94,7 @@ async function lookupPullRequest({
   repo,
   number,
   fetcher,
-  credentials,
+  appToken,
   cache,
   timeoutMs,
 }: LookupPullRequestParams): Promise<PullRequestLookup> {
@@ -106,22 +106,22 @@ async function lookupPullRequest({
     controller.abort()
   }, timeoutMs)
   try {
-    // A spent limit is GitHub's answer for everyone until the reset; rejected
-    // credentials only take the app's name off the request.
+    // A spent limit is GitHub's answer for everyone until the reset; a rejected
+    // token only takes the app's name off the request.
     const hold = await readAppBudgetHold({cache})
     if (hold === 'rate-limited') {
       return {kind: 'unavailable'}
     }
-    const offered =
-      isNullish(credentials) || hold === 'credentials-rejected' ? undefined : credentials
-    let answer = await fetchJSON({url, fetcher, credentials: offered, signal: controller.signal})
-    let noted = await noteAnswer({cache, answer, offered: !isNullish(offered)})
-    // GitHub rejecting the app's own credentials would otherwise take every
-    // card down with it: one anonymous retry keeps public cards working at the
-    // lower limit, and the rejection is remembered so later lookups skip the
-    // attempt until the credentials are fixed.
+    const token =
+      isNullish(appToken) || hold === 'credentials-rejected' ? undefined : await appToken()
+    let answer = await fetchJSON({url, fetcher, token, signal: controller.signal})
+    let noted = await noteAnswer({cache, answer, offered: !isNullish(token)})
+    // GitHub rejecting the app's token would otherwise take every card down
+    // with it: one anonymous retry keeps public cards working at the lower
+    // limit, and the rejection is remembered so later lookups skip the attempt
+    // for an hour.
     if (noted === 'credentials-rejected') {
-      answer = await fetchJSON({url, fetcher, credentials: undefined, signal: controller.signal})
+      answer = await fetchJSON({url, fetcher, token: undefined, signal: controller.signal})
       noted = await noteAnswer({cache, answer, offered: false})
     }
     if (isNullish(answer)) {
@@ -134,6 +134,9 @@ async function lookupPullRequest({
       return {kind: 'unavailable'}
     }
 
+    if (isPrivateRepositoryAnswer(answer.data)) {
+      return {kind: 'missing'}
+    }
     const pull = parseGitHubPullRequest(answer.data)
     return isNullish(pull) ? {kind: 'unavailable'} : {kind: 'found', pull}
   } finally {
@@ -158,7 +161,7 @@ function noteAnswer({cache, answer, offered}: NoteAnswerParams) {
 interface FetchJSONParams {
   url: string
   fetcher: GitHubFetch
-  credentials: GitHubAppCredentials | undefined
+  token: string | undefined
   signal: AbortSignal
 }
 
@@ -175,13 +178,13 @@ interface JSONAnswer {
 async function fetchJSON({
   url,
   fetcher,
-  credentials,
+  token,
   signal,
 }: FetchJSONParams): Promise<JSONAnswer | undefined> {
   try {
     const response = await fetcher(url, {
       cache: 'no-store',
-      headers: createHeaders(credentials),
+      headers: createHeaders(token),
       signal,
     })
     if (!response.ok) {
@@ -194,11 +197,17 @@ async function fetchJSON({
   }
 }
 
-function createHeaders(credentials: GitHubAppCredentials | undefined): Record<string, string> {
+function createHeaders(token: string | undefined): Record<string, string> {
   return createGitHubHeaders({
     media: 'json',
-    authorization: isNullish(credentials) ? undefined : {kind: 'app', credentials},
+    authorization: isNullish(token) ? undefined : {kind: 'token', token},
   })
+}
+
+function isPrivateRepositoryAnswer(data: unknown): boolean {
+  const base = isRecord(data) ? data.base : undefined
+  const repo = isRecord(base) ? base.repo : undefined
+  return isRecord(repo) && repo.private === true
 }
 
 function parseGitHubPullRequest(data: unknown): PublicPullRequest | undefined {

@@ -91,32 +91,81 @@ async function importKeyEntry({version, keyBytes}: KeyEntry): Promise<VersionedK
   return {version, key}
 }
 
-export interface EncryptTokenParams extends TokenPlace {
-  keyring: TokenKeyring
-  token: string
-}
-
-export interface EncryptedToken {
+export interface SealedText {
   ciphertext: string
   keyVersion: number
 }
 
-export async function encryptToken({
-  keyring,
-  token,
-  ...place
-}: EncryptTokenParams): Promise<EncryptedToken> {
+export interface SealTextParams {
+  keyring: TokenKeyring
+  text: string
+  // The place of the text, such as its user and field. Sealed text opens only
+  // with the same context.
+  context: readonly string[]
+}
+
+export async function sealText({keyring, text, context}: SealTextParams): Promise<SealedText> {
   const {version, key} = keyring.newestKey
   const nonce = crypto.getRandomValues(new Uint8Array(NONCE_BYTES))
   const sealed = await crypto.subtle.encrypt(
-    {name: 'AES-GCM', iv: nonce, additionalData: associatedData(place)},
+    {name: 'AES-GCM', iv: nonce, additionalData: associatedData(context)},
     key,
-    new TextEncoder().encode(token),
+    new TextEncoder().encode(text),
   )
   return {
     ciphertext: encodeBase64Url(new Uint8Array([...nonce, ...new Uint8Array(sealed)])),
     keyVersion: version,
   }
+}
+
+export interface OpenTextParams extends SealedText {
+  keyring: TokenKeyring
+  context: readonly string[]
+}
+
+export type OpenedText = {isReadable: true; text: string} | {isReadable: false}
+
+export async function openText({
+  keyring,
+  ciphertext,
+  keyVersion,
+  context,
+}: OpenTextParams): Promise<OpenedText> {
+  const key = keyring.keysByVersion.get(keyVersion)
+  if (isNullish(key)) {
+    return {isReadable: false}
+  }
+  try {
+    const bytes = decodeBase64Url(ciphertext)
+    const plaintext = await crypto.subtle.decrypt(
+      {
+        name: 'AES-GCM',
+        iv: bytes.subarray(0, NONCE_BYTES),
+        additionalData: associatedData(context),
+      },
+      key,
+      bytes.subarray(NONCE_BYTES),
+    )
+    return {isReadable: true, text: new TextDecoder().decode(plaintext)}
+  } catch {
+    return {isReadable: false}
+  }
+}
+
+export interface EncryptTokenParams extends TokenPlace {
+  keyring: TokenKeyring
+  token: string
+}
+
+export type EncryptedToken = SealedText
+
+export function encryptToken({
+  keyring,
+  token,
+  userId,
+  field,
+}: EncryptTokenParams): Promise<EncryptedToken> {
+  return sealText({keyring, text: token, context: [userId, field]})
 }
 
 export interface DecryptTokenParams extends TokenPlace, EncryptedToken {
@@ -125,32 +174,18 @@ export interface DecryptTokenParams extends TokenPlace, EncryptedToken {
 
 export type DecryptedToken = {isReadable: true; token: string} | {isReadable: false}
 
-const UNREADABLE: DecryptedToken = {isReadable: false}
-
 export async function decryptToken({
   keyring,
   ciphertext,
   keyVersion,
-  ...place
+  userId,
+  field,
 }: DecryptTokenParams): Promise<DecryptedToken> {
-  const key = keyring.keysByVersion.get(keyVersion)
-  if (isNullish(key)) {
-    return UNREADABLE
-  }
-  try {
-    const bytes = decodeBase64Url(ciphertext)
-    const plaintext = await crypto.subtle.decrypt(
-      {name: 'AES-GCM', iv: bytes.subarray(0, NONCE_BYTES), additionalData: associatedData(place)},
-      key,
-      bytes.subarray(NONCE_BYTES),
-    )
-    return {isReadable: true, token: new TextDecoder().decode(plaintext)}
-  } catch {
-    return UNREADABLE
-  }
+  const opened = await openText({keyring, ciphertext, keyVersion, context: [userId, field]})
+  return opened.isReadable ? {isReadable: true, token: opened.text} : {isReadable: false}
 }
 
 // A change to these bytes makes every stored token unreadable.
-function associatedData({userId, field}: TokenPlace): Uint8Array<ArrayBuffer> {
-  return new TextEncoder().encode(JSON.stringify([userId, field]))
+function associatedData(context: readonly string[]): Uint8Array<ArrayBuffer> {
+  return new TextEncoder().encode(JSON.stringify(context))
 }

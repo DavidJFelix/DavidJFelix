@@ -1,8 +1,7 @@
 import {expect, test, vi} from 'vitest'
 
-import {encodeCookiePayload} from '@/diffs/lib/github-auth'
 import {clearGitHubDiffFileServerCache} from '@/diffs/lib/github-diff-file-server'
-import {signInForTest} from '@/diffs/lib/test-sign-in'
+import {OLD_SESSION_COOKIE, signInForTest} from '@/diffs/lib/test-sign-in'
 import {MAX_FILES_PER_REQUEST} from './symbol-diff-client'
 import {handleSymbolDiffRequest} from './symbol-diff-endpoint'
 
@@ -12,7 +11,6 @@ const CODEBERG_PULL_API = 'https://codeberg.org/api/v1/repos/acme/widgets/pulls/
 const GITHUB_PULL = '/acme/widgets/pull/7'
 const CREDENTIALS = {clientId: 'Iv1.test-client', clientSecret: 'test-secret'}
 const {cookie: SESSION_COOKIE, readAccounts} = await signInForTest()
-const OLD_SESSION_COOKIE = `diffs-github-auth=${encodeCookiePayload({accessToken: 'ghu_old', login: 'reviewer'})}`
 
 // fetch by call signature only: lib.dom types `typeof fetch` with a required
 // static `preconnect`, which a stub cannot (and need not) satisfy.

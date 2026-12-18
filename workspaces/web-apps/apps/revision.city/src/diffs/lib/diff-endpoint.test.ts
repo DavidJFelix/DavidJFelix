@@ -2,8 +2,7 @@ import {expect, test, vi} from 'vitest'
 
 import {handleDiffRequest} from './diff-endpoint'
 import type {ResponseCache} from './github-app-budget'
-import {encodeCookiePayload} from './github-auth'
-import {signInForTest} from './test-sign-in'
+import {OLD_SESSION_COOKIE, signInForTest} from './test-sign-in'
 
 type FetchLike = (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>
 
@@ -29,7 +28,6 @@ const REJECTED_KEY = 'https://revision.city/.cache/github/credentials-rejected'
 const RATE_LIMITED_KEY = 'https://revision.city/.cache/github/rate-limited'
 const RESERVED_KEY = 'https://revision.city/.cache/github/budget-reserved'
 const {cookie: SESSION_COOKIE, readAccounts} = await signInForTest({accessToken: TOKEN})
-const OLD_SESSION_COOKIE = `diffs-github-auth=${encodeCookiePayload({accessToken: TOKEN, login: 'reviewer'})}`
 
 interface UpstreamCall {
   url: string

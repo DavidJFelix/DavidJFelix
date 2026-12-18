@@ -1,8 +1,7 @@
 import {expect, test, vi} from 'vitest'
 
-import {encodeCookiePayload} from './github-auth'
 import {handleGitHubCompareStatusRequest} from './github-compare-status-endpoint'
-import {signInForTest} from './test-sign-in'
+import {OLD_SESSION_COOKIE, signInForTest} from './test-sign-in'
 
 // fetch by call signature only: lib.dom types `typeof fetch` with a required
 // static `preconnect`, which a stub cannot (and need not) satisfy.
@@ -12,7 +11,6 @@ const ORIGIN = 'https://revision.city'
 const CREDENTIALS = {clientId: 'Iv1.test-client', clientSecret: 'test-secret'}
 const COMPARE_PATH = '/owner/repo/compare/main...feature'
 const {cookie: SESSION_COOKIE, readAccounts} = await signInForTest()
-const OLD_SESSION_COOKIE = `diffs-github-auth=${encodeCookiePayload({accessToken: 'ghu_old', login: 'reviewer'})}`
 
 function statusRequest(path: string | undefined, cookie?: string): Request {
   const query = path === undefined ? '' : `?${new URLSearchParams({path})}`

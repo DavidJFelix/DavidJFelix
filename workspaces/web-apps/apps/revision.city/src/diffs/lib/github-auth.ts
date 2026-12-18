@@ -7,6 +7,7 @@ import {
 } from '@/accounts/lib/account-session'
 import type {GitHubUser} from '@/accounts/lib/account-store'
 import {readSessionId} from '@/accounts/lib/session-id'
+import {openText, sealText, type TokenKeyring} from '@/accounts/lib/token-cipher'
 import {readWorkerAccounts} from '@/accounts/worker-accounts'
 import {createGitHubApiUrl, createGitHubHeaders, type GitHubFetch} from '@/lib/github-http'
 import {isRecord, readOptionalString} from '@/lib/json-read'
@@ -30,7 +31,8 @@ export const SESSION_COOKIE_NAME = 'revision-city-session'
 // The cookie that held the GitHub token before the account database.
 const OLD_SESSION_COOKIE_NAME = 'diffs-github-auth'
 const STATE_COOKIE_NAME = 'diffs-github-oauth-state'
-const STATE_COOKIE_MAX_AGE_SECONDS = 10 * 60
+const STATE_LIFETIME_MS = 10 * 60 * 1000
+const STATE_CONTEXT = 'oauth-state'
 const DEFAULT_RETURN_PATH = '/diffs'
 const CALLBACK_PATH = '/api/auth/github/callback'
 const LOGIN_PATH = '/api/auth/github/login'
@@ -68,7 +70,11 @@ export async function handleGitHubLoginRequest(
   options: GitHubAuthOptions = {},
 ): Promise<Response> {
   const credentials = options.credentials ?? readGitHubAppCredentials()
-  if (isNullish(credentials) || isNullish(await readAccountsOf(options))) {
+  if (isNullish(credentials)) {
+    return createAuthUnavailableResponse()
+  }
+  const accounts = await readAccountsOf(options)
+  if (isNullish(accounts)) {
     return createAuthUnavailableResponse()
   }
 
@@ -77,6 +83,12 @@ export async function handleGitHubLoginRequest(
   const state = crypto.randomUUID()
   const secure = isSecureRequest(requestURL)
   const previewConfig = options.previewConfig ?? readPreviewAuthConfig()
+  const stateCookieParams = {
+    keyring: accounts.keyring,
+    host: requestURL.host,
+    now: new Date(),
+    secure,
+  }
 
   // A per-PR preview cannot be an OAuth redirect target -- GitHub rejects a
   // redirect_uri it does not know, and per-PR hostnames cannot be registered
@@ -87,17 +99,15 @@ export async function handleGitHubLoginRequest(
     proxyLogin.searchParams.set('proxyAuthTo', `https://${requestURL.hostname}${CALLBACK_PATH}`)
     proxyLogin.searchParams.set('state', state)
     return createRedirectResponse(proxyLogin.href, [
-      serializeCookie({
-        name: STATE_COOKIE_NAME,
-        // The exchange must present the same redirect_uri the authorize used,
-        // and that was the dev worker's callback, not this preview's.
-        value: encodeCookiePayload({
+      await serializeStateCookie({
+        ...stateCookieParams,
+        stateCookie: {
           state,
           returnPath,
+          // The exchange must present the same redirect_uri the authorize used,
+          // and that was the dev worker's callback, not this preview's.
           exchangeRedirectURI: new URL(CALLBACK_PATH, previewConfig.proxyURL).href,
-        }),
-        maxAgeSeconds: STATE_COOKIE_MAX_AGE_SECONDS,
-        secure,
+        },
       }),
     ])
   }
@@ -126,14 +136,7 @@ export async function handleGitHubLoginRequest(
     authorizeURL.href,
     isProxying
       ? []
-      : [
-          serializeCookie({
-            name: STATE_COOKIE_NAME,
-            value: encodeCookiePayload({state, returnPath}),
-            maxAgeSeconds: STATE_COOKIE_MAX_AGE_SECONDS,
-            secure,
-          }),
-        ],
+      : [await serializeStateCookie({...stateCookieParams, stateCookie: {state, returnPath}})],
   )
 }
 
@@ -152,7 +155,16 @@ export async function handleGitHubOAuthCallbackRequest(
   const requestURL = new URL(request.url)
   const secure = isSecureRequest(requestURL)
   const clearStateCookie = serializeExpiredCookie(STATE_COOKIE_NAME, secure)
-  const stateCookie = readStateCookie(request)
+  const accounts = await readAccountsOf(options)
+  if (isNullish(accounts)) {
+    return withSetCookieHeaders(createAuthUnavailableResponse(), [clearStateCookie])
+  }
+  const stateCookie = await readStateCookie({
+    request,
+    keyring: accounts.keyring,
+    host: requestURL.host,
+    now: new Date(),
+  })
   const returnPath = stateCookie?.returnPath ?? DEFAULT_RETURN_PATH
 
   // The user declined authorization (or GitHub reported another error): land
@@ -200,11 +212,6 @@ export async function handleGitHubOAuthCallbackRequest(
     return createAuthTextResponse('Invalid OAuth state. Start the sign-in again.', 400, [
       clearStateCookie,
     ])
-  }
-
-  const accounts = await readAccountsOf(options)
-  if (isNullish(accounts)) {
-    return withSetCookieHeaders(createAuthUnavailableResponse(), [clearStateCookie])
   }
 
   const fetcher = options.fetch ?? fetch
@@ -631,29 +638,74 @@ interface GitHubOAuthStateCookie {
   exchangeRedirectURI?: string
 }
 
-function readStateCookie(request: Request): GitHubOAuthStateCookie | undefined {
-  const payload = readCookiePayload(request, STATE_COOKIE_NAME)
-  if (isNullish(payload) || typeof payload.state !== 'string' || payload.state === '') {
+interface StateCookieParams {
+  keyring: TokenKeyring
+  host: string
+  now: Date
+}
+
+interface SerializeStateCookieParams extends StateCookieParams {
+  stateCookie: GitHubOAuthStateCookie
+  secure: boolean
+}
+
+// Sealed for this host with the token keys, so a state cookie that another
+// host or a script wrote does not verify.
+async function serializeStateCookie({
+  keyring,
+  host,
+  now,
+  stateCookie,
+  secure,
+}: SerializeStateCookieParams): Promise<string> {
+  const expiresAt = now.getTime() + STATE_LIFETIME_MS
+  const sealed = await sealText({
+    keyring,
+    text: JSON.stringify({...stateCookie, expiresAt}),
+    context: [STATE_CONTEXT, host],
+  })
+  return serializeCookie({
+    name: STATE_COOKIE_NAME,
+    value: `${sealed.keyVersion}.${sealed.ciphertext}`,
+    maxAgeSeconds: STATE_LIFETIME_MS / 1000,
+    secure,
+  })
+}
+
+interface ReadStateCookieParams extends StateCookieParams {
+  request: Request
+}
+
+async function readStateCookie({
+  request,
+  keyring,
+  host,
+  now,
+}: ReadStateCookieParams): Promise<GitHubOAuthStateCookie | undefined> {
+  const value = parseCookies(request.headers.get('cookie')).get(STATE_COOKIE_NAME)
+  const [keyVersion, ciphertext] = value?.split('.') ?? []
+  if (isNullish(keyVersion) || isNullish(ciphertext)) {
+    return undefined
+  }
+  const opened = await openText({
+    keyring,
+    ciphertext,
+    keyVersion: Number(keyVersion),
+    context: [STATE_CONTEXT, host],
+  })
+  const payload = opened.isReadable ? parseJSON(opened.text) : undefined
+  if (
+    !isRecord(payload) ||
+    typeof payload.state !== 'string' ||
+    typeof payload.expiresAt !== 'number' ||
+    payload.expiresAt <= now.getTime()
+  ) {
     return undefined
   }
   return {
     state: payload.state,
     returnPath: sanitizeReturnPath(readOptionalString(payload.returnPath) ?? null),
     exchangeRedirectURI: readOptionalString(payload.exchangeRedirectURI),
-  }
-}
-
-function readCookiePayload(request: Request, name: string): Record<string, unknown> | undefined {
-  const value = parseCookies(request.headers.get('cookie')).get(name)
-  if (isNullish(value)) {
-    return undefined
-  }
-
-  try {
-    const payload: unknown = JSON.parse(decodeURIComponent(value))
-    return isRecord(payload) ? payload : undefined
-  } catch {
-    return undefined
   }
 }
 
@@ -699,10 +751,6 @@ function serializeCookie({name, value, maxAgeSeconds, secure}: SerializeCookiePa
     attributes.push('Secure')
   }
   return attributes.join('; ')
-}
-
-export function encodeCookiePayload(payload: Record<string, unknown>): string {
-  return encodeURIComponent(JSON.stringify(payload))
 }
 
 const RETURN_PATH_BASE = new URL('https://return-path.invalid')

@@ -169,6 +169,22 @@ test.each(stores)(
   },
 )
 
+test.each(stores)(
+  'the %s store revokes one session and keeps the other session of the user',
+  async (_name, create) => {
+    const store = await create()
+    await signIn(store, {githubUser: author, sessionIdHash: 'hash-1'})
+    await signIn(store, {githubUser: author, sessionIdHash: 'hash-2'})
+
+    await store.revokeSession({sessionIdHash: 'hash-1', revokedAt: days(1)})
+    await store.revokeSession({sessionIdHash: 'hash-1', revokedAt: days(2)})
+    await store.revokeSession({sessionIdHash: 'hash-unknown', revokedAt: days(1)})
+
+    expect(await readSession(store, 'hash-1')).toBeUndefined()
+    expect(await readSession(store, 'hash-2')).toBeDefined()
+  },
+)
+
 test('the sqlite store reads a session in one query', async () => {
   const {db, queries} = await createMigratedDatabase()
   const store = createSqliteAccountStore(db)

@@ -22,6 +22,7 @@ const target = (overrides: Partial<WebAppTarget> = {}): WebAppTarget => ({
   envSuffix: 'EXAMPLE_COM',
   devMode: '',
   d1DatabaseId: '',
+  devD1DatabaseId: '',
   productionUrl: '',
   probes: [],
   ...overrides,
@@ -59,9 +60,9 @@ test('deploys an app with a dev mode as both workers', () => {
   ])
 })
 
-test('keeps the D1 database on the production entry only', () => {
-  // The deploy applies migrations for the entry's database. The dev worker
-  // binds no D1, so its entry must not apply production's migrations again.
+test('keeps the production D1 database off a dev worker that binds none', () => {
+  // The deploy applies migrations for the entry's database. A dev worker that
+  // binds no D1 must not apply production's migrations again.
   const targets = [target({devMode: 'dev', d1DatabaseId: 'example-id'})]
 
   expect(
@@ -69,6 +70,19 @@ test('keeps the D1 database on the production entry only', () => {
       (entry) => entry.d1DatabaseId,
     ),
   ).toEqual(['example-id', ''])
+})
+
+test('gives the dev entry the D1 database of the dev worker', () => {
+  const targets = [
+    target({devMode: 'dev', d1DatabaseId: 'production-id', devD1DatabaseId: 'dev-id'}),
+  ]
+  const databaseIds = (kind: PlanAffectedParams['kind']) =>
+    planAffected({affectedPaths: [`${APPS_DIR}/example.com`], kind, targets}).map(
+      (entry) => entry.d1DatabaseId,
+    )
+
+  expect(databaseIds('deploy')).toEqual(['production-id', 'dev-id'])
+  expect(databaseIds('preview')).toEqual(['dev-id'])
 })
 
 test('keeps the production URL on the production deploy entry only', () => {
@@ -596,6 +610,11 @@ test('registry names the worker that each mode of the app config builds', async 
   )
 })
 
+const d1DatabaseIds = (worker: WorkerSettings | undefined) =>
+  Object.values(worker?.env ?? {})
+    .filter((binding) => binding.type === 'd1')
+    .map((binding) => binding.id)
+
 test('registry names the D1 database of every app with migrations', async () => {
   // The deploy applies the migrations in drizzle/ to the entry's database. An
   // app that binds a D1 database without a registry entry would deploy with
@@ -603,16 +622,15 @@ test('registry names the D1 database of every app with migrations', async () => 
   const cfApps = WEB_APP_TARGETS.filter((app) => app.cli === 'cf')
   const databases = await Promise.all(
     cfApps.map(async (app) => {
-      const production = await configuredWorker(app.dir, 'production')
       const journal = new URL(
         `../${APPS_DIR}/${app.dir}/drizzle/meta/_journal.json`,
         import.meta.url,
       )
       return {
         dir: app.dir,
-        ids: Object.values(production?.env ?? {})
-          .filter((binding) => binding.type === 'd1')
-          .map((binding) => binding.id),
+        ids: d1DatabaseIds(await configuredWorker(app.dir, 'production')),
+        devIds:
+          app.devMode === '' ? [] : d1DatabaseIds(await configuredWorker(app.dir, app.devMode)),
         migrations: await Bun.file(journal).exists(),
       }
     }),
@@ -621,6 +639,7 @@ test('registry names the D1 database of every app with migrations', async () => 
     cfApps.map((app) => ({
       dir: app.dir,
       ids: app.d1DatabaseId ? [app.d1DatabaseId] : [],
+      devIds: app.devD1DatabaseId ? [app.devD1DatabaseId] : [],
       migrations: app.d1DatabaseId !== '',
     })),
   )

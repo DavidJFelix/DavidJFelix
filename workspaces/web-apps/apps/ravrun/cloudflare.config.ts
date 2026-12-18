@@ -35,6 +35,8 @@ export default defineConfig({
     },
     env: {
       ASSETS: bindings.assets(),
+      // The deployed version's id, for the share card route.
+      CF_VERSION_METADATA: bindings.versionMetadata(),
     },
   },
 })

@@ -1,7 +1,7 @@
 import {ogCard} from '@davidjfelix/og/card'
 import {viteRuntime} from '@davidjfelix/og/runtime/vite'
+import {readDeployedVersion} from '@davidjfelix/og/version'
 import {createFileRoute} from '@tanstack/react-router'
-import {readDeployedVersion} from '@/deployed-version'
 import {cardTheme, site} from '@/site'
 
 const card = ogCard({

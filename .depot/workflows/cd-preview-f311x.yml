@@ -135,6 +135,8 @@ jobs:
       # mirrors entirely.
       - name: setup playwright
         uses: ./.depot/actions/setup-playwright
+        with:
+          working-directory: workspaces/web-apps/apps/f311x
       # PREVIEW_URL set => playwright.config.ts skips the local boot and points
       # at the deployed preview. `bun run` (not `mise run`) avoids the e2e
       # task's local build dependency, which the preview path doesn't need.

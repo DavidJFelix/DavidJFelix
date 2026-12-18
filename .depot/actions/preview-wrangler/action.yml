@@ -148,39 +148,16 @@ runs:
         CF_ACCESS_CLIENT_SECRET: ${{ inputs.cf-access-client-secret }}
       run: bun "$GITHUB_WORKSPACE/bin/smoke-url.ts"
 
-    # Browsers and apt debs both restore from cache; warm runs skip the apt
-    # mirrors entirely. Inlined from .depot/actions/setup-playwright (keep in
-    # sync): nesting that action here breaks -- run steps inside a nested
-    # composite do not inherit the job's default working-directory, so the
-    # version resolve and `bun x` would run at the repo root and fail.
-    - name: resolve playwright version
-      id: pw-version
+    # A nested composite runs at the repo root, so give it the app directory.
+    - name: app directory
+      id: app-dir
       shell: bash
-      run: |
-        version=$(node -p "require('@playwright/test/package.json').version")
-        echo "version=$version" >> "$GITHUB_OUTPUT"
+      run: echo "path=$PWD" >> "$GITHUB_OUTPUT"
 
-    - name: cache playwright browsers
-      id: pw-cache
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - name: setup playwright
+      uses: ./.depot/actions/setup-playwright
       with:
-        path: ~/.cache/ms-playwright
-        key: playwright-${{ runner.os }}-${{ steps.pw-version.outputs.version }}
-
-    - name: cache playwright system deps
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ~/.cache/playwright-apt
-        key: playwright-apt-${{ runner.os }}-${{ steps.pw-version.outputs.version }}
-
-    - name: playwright install
-      if: steps.pw-cache.outputs.cache-hit != 'true'
-      shell: bash
-      run: bun x playwright install chromium
-
-    - name: playwright install-deps
-      shell: bash
-      run: bun "$GITHUB_WORKSPACE/bin/install-playwright-deps.ts"
+        working-directory: ${{ steps.app-dir.outputs.path }}
 
     # PREVIEW_URL set => playwright.config.ts skips the local boot and points at
     # the deployed preview. `bun run` (not `mise run`) avoids the e2e task's

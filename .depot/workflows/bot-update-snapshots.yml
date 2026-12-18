@@ -87,6 +87,8 @@ jobs:
         uses: ./.depot/actions/setup-web-apps
       - name: setup playwright
         uses: ./.depot/actions/setup-playwright
+        with:
+          working-directory: workspaces/web-apps/apps/${{ matrix.app.dir }}
       - name: turbo run build
         working-directory: ${{ github.workspace }}
         env:

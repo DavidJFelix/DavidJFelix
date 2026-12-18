@@ -18,6 +18,42 @@ export const vitePreview = (port: number): Boot => ({
   command: ['node_modules/.bin/vite', 'preview', '--host', '127.0.0.1', '--port', String(port)],
 })
 
+/** Boots the build with `astro preview`; `--ignore-lock` keeps it attached under an agent. */
+export const astroPreview = (port: number): Boot => ({
+  command: [
+    'node_modules/.bin/astro',
+    'preview',
+    '--host',
+    '127.0.0.1',
+    '--port',
+    String(port),
+    '--ignore-lock',
+  ],
+})
+
+export interface WranglerDevParams {
+  readonly port: number
+  /** Arguments before the port, for example the worker entry when no wrangler.toml names it. */
+  readonly args?: readonly string[]
+}
+
+/**
+ * Boots the built worker with `wrangler dev`, for an app that the Cloudflare Vite plugin does not
+ * build. Run wrangler itself, not a framework preview that wraps it: a kill does not reach it then.
+ */
+export const wranglerDev = ({port, args = []}: WranglerDevParams): Boot => ({
+  command: [
+    'node_modules/.bin/wrangler',
+    'dev',
+    ...args,
+    '--port',
+    String(port),
+    '--ip',
+    '127.0.0.1',
+  ],
+  env: {WRANGLER_SEND_METRICS: 'false'},
+})
+
 /** An extra check that runs with the routes, for example of a backend route. */
 export interface SmokeCheck {
   /** Printed after `OK:` when the check passes. */

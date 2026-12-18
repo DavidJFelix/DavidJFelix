@@ -34,16 +34,19 @@ it (`djf.io`):
 
 - **Contract**: `mise run smoke` (declares `depends = ["build"]`) boots the app's _production build_
   locally and asserts the critical path serves -- each key route returns 200 as a complete document
-  whose hashed client assets also serve; an app with a backend also exercises it (f311x POSTs the
-  chat endpoint and requires the echo stream). Deterministic and secret-free, so it runs on every
-  PR.
-- **Boot per stack** (reference scripts live in each app's `bin/smoke-local.ts`, bun): static Astro
-  -> `astro preview`; Vite SPA -> `vite preview`; Cloudflare Worker / SSR -> `vite preview` or
-  `astro preview` too, because the Cloudflare plugins make them serve the built worker in workerd
-  from `.cloudflare/output` (`astro preview` also takes `--ignore-lock`, so it stays in the
-  foreground under an agent); Nitro and Alchemy apps -> `wrangler dev` on the built worker. Spawn
-  the preview **binary directly** (`node_modules/.bin/...`), not via `bun run` -- killing the runner
-  wrapper doesn't cascade to the server, so it outlives teardown and holds the port.
+  with no dev-mode entry, and every JS and CSS file it names serves as a file; an app with a backend
+  also exercises it (f311x POSTs the chat endpoint and requires the echo stream). Deterministic and
+  secret-free, so it runs on every PR. The contract and the runner live in
+  [`@davidjfelix/smoke`](../../workspaces/web-apps/packages/smoke/README.md); each app's
+  `bin/smoke-local.ts` only calls `runLocalSmoke` with its port, routes, boot, and extra checks.
+- **Boot per stack** (`vitePreview`, `astroPreview`, `wranglerDev` in `@davidjfelix/smoke/local`):
+  static Astro -> `astro preview`; Vite SPA -> `vite preview`; Cloudflare Worker / SSR ->
+  `vite preview` or `astro preview` too, because the Cloudflare plugins make them serve the built
+  worker in workerd from `.cloudflare/output` (`astro preview` also takes `--ignore-lock`, so it
+  stays in the foreground under an agent); Nitro and Alchemy apps -> `wrangler dev` on the built
+  worker. A boot runs the preview **binary directly** (`node_modules/.bin/...`), not via `bun run`
+  -- killing the runner wrapper doesn't cascade to the server, so it outlives teardown and holds the
+  port.
 - **Knobs**: `SMOKE_*` env vars (URLs / routes / port) keep the same checks pointable at a local
   boot now and a per-PR preview deploy later.
 - **CI**: a `smoke` job per deployed app, mirroring the `vitest` job.

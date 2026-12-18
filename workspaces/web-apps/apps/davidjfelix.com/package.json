@@ -30,6 +30,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "catalog:",
+    "@davidjfelix/smoke": "workspace:*",
     "@playwright/test": "catalog:",
     "@sentry/cloudflare": "catalog:",
     "@types/bun": "catalog:",

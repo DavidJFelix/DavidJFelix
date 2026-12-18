@@ -203,6 +203,7 @@
       },
       "devDependencies": {
         "@astrojs/check": "catalog:",
+        "@davidjfelix/smoke": "workspace:*",
         "@pandacss/dev": "catalog:",
         "@pandacss/preset-base": "catalog:",
         "@pandacss/preset-panda": "catalog:",
@@ -230,6 +231,7 @@
       },
       "devDependencies": {
         "@astrojs/check": "catalog:",
+        "@davidjfelix/smoke": "workspace:*",
         "@playwright/test": "catalog:",
         "@sentry/cloudflare": "catalog:",
         "@types/bun": "catalog:",
@@ -333,6 +335,7 @@
       },
       "devDependencies": {
         "@cloudflare/workers-types": "catalog:",
+        "@davidjfelix/smoke": "workspace:*",
         "@davidjfelix/tsconfig": "workspace:*",
         "@effect/platform-node": "4.2.1",
         "@playwright/test": "catalog:",
@@ -495,6 +498,7 @@
         "zod": "catalog:",
       },
       "devDependencies": {
+        "@davidjfelix/smoke": "workspace:*",
         "@nuxtjs/color-mode": "4.2.0",
         "@pandacss/dev": "catalog:",
         "@pandacss/preset-base": "catalog:",

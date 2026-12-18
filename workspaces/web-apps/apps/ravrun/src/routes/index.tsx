@@ -110,12 +110,17 @@ interface ResolvedConfig {
   today: string
 }
 
+function toSafeWeeks(weeks: number): number {
+  return Math.min(52, Math.max(4, Math.round(weeks)))
+}
+
+function toSafeMileage(mileage: number): number {
+  return Math.max(1, mileage)
+}
+
 function resolveConfig(search: PlanSearch): ResolvedConfig {
   const distance = search.dist ?? 'marathon'
-  const durationWeeks = Math.min(
-    52,
-    Math.max(4, Math.round(search.weeks ?? DEFAULT_DURATION_WEEKS[distance])),
-  )
+  const durationWeeks = toSafeWeeks(search.weeks ?? DEFAULT_DURATION_WEEKS[distance])
   const today = search.today ?? format(new Date(), 'yyyy-MM-dd')
   const recentTimeSeconds = durationSeconds(search.rt)
   return {
@@ -124,7 +129,7 @@ function resolveConfig(search: PlanSearch): ResolvedConfig {
     today,
     raceDate: search.race ?? format(addDays(parseISO(today), durationWeeks * 7), 'yyyy-MM-dd'),
     goalTimeSeconds: durationSeconds(search.goal),
-    weeklyMileage: Math.max(1, search.wm ?? 20),
+    weeklyMileage: toSafeMileage(search.wm ?? 20),
     recentRace:
       search.rd !== undefined && recentTimeSeconds !== undefined
         ? {distanceMiles: RACE_DISTANCE_MILES[search.rd], timeSeconds: recentTimeSeconds}
@@ -219,27 +224,21 @@ function PlanForm({config, search, onChange}: PlanFormProps) {
           onChange={(event) => onChange({goal: event.target.value || undefined})}
         />
       </label>
-      <label className="flex flex-col gap-1 text-sm">
-        Plan length (weeks)
-        <input
-          type="number"
-          min={4}
-          max={52}
-          className={FIELD_CLASS}
-          value={config.durationWeeks}
-          onChange={(event) => onChange({weeks: asNumber(event.target.value)})}
-        />
-      </label>
-      <label className="flex flex-col gap-1 text-sm">
-        Current weekly mileage
-        <input
-          type="number"
-          min={1}
-          className={FIELD_CLASS}
-          value={config.weeklyMileage}
-          onChange={(event) => onChange({wm: asNumber(event.target.value)})}
-        />
-      </label>
+      <NumberField
+        label="Plan length (weeks)"
+        min={4}
+        max={52}
+        value={config.durationWeeks}
+        toSafeValue={toSafeWeeks}
+        onChange={(weeks) => onChange({weeks})}
+      />
+      <NumberField
+        label="Current weekly mileage"
+        min={1}
+        value={config.weeklyMileage}
+        toSafeValue={toSafeMileage}
+        onChange={(wm) => onChange({wm})}
+      />
       <label className="flex flex-col gap-1 text-sm">
         Recent race
         <select
@@ -280,6 +279,56 @@ function PlanForm({config, search, onChange}: PlanFormProps) {
         </select>
       </label>
     </form>
+  )
+}
+
+interface NumberFieldProps {
+  label: string
+  min: number
+  max?: number
+  value: number
+  toSafeValue: (value: number) => number
+  onChange: (value: number | undefined) => void
+}
+
+// Without the draft, the safe value would replace a partly typed number at each keystroke.
+function NumberField({label, min, max, value, toSafeValue, onChange}: NumberFieldProps) {
+  const [draft, setDraft] = useState<string>()
+  const acceptedNumber = (text: string) => {
+    const typed = asNumber(text)
+    return typed !== undefined && toSafeValue(typed) === typed ? typed : undefined
+  }
+  const storeDraft = () => {
+    // The URL has an accepted draft already; a second write could undo a browser back or forward.
+    if (draft !== undefined && acceptedNumber(draft) === undefined) {
+      onChange(asNumber(draft))
+    }
+    setDraft(undefined)
+  }
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      {label}
+      <input
+        type="number"
+        min={min}
+        max={max}
+        className={FIELD_CLASS}
+        value={draft ?? value}
+        onChange={(event) => {
+          setDraft(event.target.value)
+          const accepted = acceptedNumber(event.target.value)
+          if (accepted !== undefined) {
+            onChange(accepted)
+          }
+        }}
+        onBlur={storeDraft}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            storeDraft()
+          }
+        }}
+      />
+    </label>
   )
 }
 

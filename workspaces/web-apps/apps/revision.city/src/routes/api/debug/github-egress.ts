@@ -80,8 +80,16 @@ const BROWSER_AGENT =
 
 const TARGETS: ProbeTarget[] = [
   {name: 'diff no agent', url: DIFF_URL, init: {redirect: 'manual'}},
-  {name: 'diff browser agent', url: DIFF_URL, init: {headers: {'User-Agent': BROWSER_AGENT}, redirect: 'manual'}},
-  {name: 'diff other agent', url: DIFF_URL, init: {headers: {'User-Agent': 'probe-7f3a'}, redirect: 'manual'}},
+  {
+    name: 'diff browser agent',
+    url: DIFF_URL,
+    init: {headers: {'User-Agent': BROWSER_AGENT}, redirect: 'manual'},
+  },
+  {
+    name: 'diff other agent',
+    url: DIFF_URL,
+    init: {headers: {'User-Agent': 'probe-7f3a'}, redirect: 'manual'},
+  },
   {
     name: 'token form browser agent',
     url: 'https://github.com/login/oauth/access_token',

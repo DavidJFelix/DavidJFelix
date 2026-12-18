@@ -109,8 +109,11 @@ interface PushCommitParams {
 const pushCommit = async ({message, token, repo, branch}: PushCommitParams): Promise<string> => {
   const bot = 'github-actions[bot]'
   await $`git -c user.name=${bot} -c user.email=41898282+${bot}@users.noreply.github.com commit --no-verify -m ${message}`
-  // The checkout keeps no credential, so the push names the token in its URL.
-  await $`git push https://x-access-token:${token}@github.com/${repo}.git HEAD:refs/heads/${branch}`
+  // The checkout keeps no credential. gh's git helper reads the token from GH_TOKEN, so it is not
+  // in the push URL or argument list.
+  const env = {...process.env, GH_TOKEN: token}
+  await $`gh auth setup-git`.env(env)
+  await $`git push https://github.com/${repo}.git HEAD:refs/heads/${branch}`.env(env)
   return (await $`git rev-parse --short HEAD`.text()).trim()
 }
 

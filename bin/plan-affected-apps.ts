@@ -10,7 +10,7 @@
 // it, no path list required. The registry below adds what turbo cannot know --
 // each app's worker name, smoke routes, and deploy CLI.
 //
-// Usage: bun bin/plan-affected-apps.ts <preview|deploy>
+// Usage: bun bin/plan-affected-apps.ts <preview|deploy|snapshots>
 //   TURBO_SCM_BASE / TURBO_SCM_HEAD scope the comparison (set by the caller).
 //   Writes `apps=<json>` to GITHUB_OUTPUT when running under Actions.
 
@@ -41,6 +41,9 @@ export type WebAppTarget = {
   // workflow, because its lifecycle is different.
   readonly preview: 'matrix' | 'none'
   readonly deploy: 'matrix' | 'none'
+  // 'matrix' -- the screenshot refresh bot (bot-update-snapshots.yml) covers
+  // the app; 'none' -- the app has no screenshot baselines.
+  readonly snapshots: 'matrix' | 'none'
   // Suffix of this app's per-app Actions variables (SENTRY_DSN_<suffix>,
   // POSTHOG_KEY_<suffix>, SENTRY_PROJECT_<suffix>), which the deploy matrix
   // resolves by name instead of hardcoding one app's vars per workflow.
@@ -95,6 +98,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     cli: 'cf',
     preview: 'none',
     deploy: 'matrix',
+    snapshots: 'none',
     envSuffix: 'ALCHEMY_STATE_VIEWER',
     devMode: '',
     d1DatabaseId: '',
@@ -108,6 +112,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     cli: 'cf',
     preview: 'matrix',
     deploy: 'matrix',
+    snapshots: 'matrix',
     envSuffix: 'CALENDAR_VISUALIZER',
     devMode: '',
     d1DatabaseId: '',
@@ -121,6 +126,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     cli: 'cf',
     preview: 'matrix',
     deploy: 'matrix',
+    snapshots: 'matrix',
     envSuffix: 'DAVIDJFELIX_COM',
     devMode: '',
     d1DatabaseId: '',
@@ -134,6 +140,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     cli: 'cf',
     preview: 'matrix',
     deploy: 'matrix',
+    snapshots: 'matrix',
     envSuffix: 'DJF_IO',
     devMode: '',
     d1DatabaseId: '',
@@ -147,6 +154,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     cli: 'wrangler',
     preview: 'none',
     deploy: 'none',
+    snapshots: 'matrix',
     envSuffix: 'F311X',
     devMode: '',
     d1DatabaseId: '',
@@ -160,6 +168,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     cli: 'cf',
     preview: 'matrix',
     deploy: 'matrix',
+    snapshots: 'matrix',
     envSuffix: 'FORZAMONICA_COM',
     devMode: '',
     d1DatabaseId: '',
@@ -173,6 +182,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     cli: 'cf',
     preview: 'matrix',
     deploy: 'matrix',
+    snapshots: 'matrix',
     envSuffix: 'MONICANDAVID_COM',
     devMode: 'dev',
     d1DatabaseId: 'c9a92d20-9a49-4608-ae06-efc48d934cd3',
@@ -186,6 +196,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     cli: 'cf',
     preview: 'matrix',
     deploy: 'matrix',
+    snapshots: 'matrix',
     envSuffix: 'ONVIBES_ORG',
     devMode: '',
     d1DatabaseId: '',
@@ -199,6 +210,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     cli: 'wrangler',
     preview: 'matrix',
     deploy: 'matrix',
+    snapshots: 'matrix',
     envSuffix: 'PKG_DOG',
     devMode: '',
     d1DatabaseId: '',
@@ -212,6 +224,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     cli: 'cf',
     preview: 'matrix',
     deploy: 'matrix',
+    snapshots: 'matrix',
     envSuffix: 'RAVRUN',
     devMode: '',
     d1DatabaseId: '',
@@ -225,6 +238,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     cli: 'cf',
     preview: 'matrix',
     deploy: 'matrix',
+    snapshots: 'matrix',
     envSuffix: 'REVISION_CITY',
     devMode: 'dev',
     d1DatabaseId: 'e62e3ce1-5045-4b3f-a557-b05a13b0095f',
@@ -248,6 +262,7 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     cli: 'cf',
     preview: 'matrix',
     deploy: 'matrix',
+    snapshots: 'matrix',
     envSuffix: 'STARTCHI_COM',
     devMode: '',
     d1DatabaseId: '',
@@ -260,7 +275,7 @@ export type PlanAffectedParams = {
   // Package paths turbo reported as affected, e.g.
   // ['workspaces/web-apps/apps/djf.io'].
   readonly affectedPaths: readonly string[]
-  readonly kind: 'preview' | 'deploy'
+  readonly kind: 'preview' | 'deploy' | 'snapshots'
   readonly targets?: readonly WebAppTarget[]
 }
 
@@ -279,7 +294,9 @@ export const planAffected = ({
         productionUrl: kind === 'deploy' ? target.productionUrl : '',
         probes: kind === 'deploy' ? target.probes : [],
       }
-      if (target.devMode === '') {
+      // The refresh bot boots a production build on the runner, also for an
+      // app whose preview is its dev mode.
+      if (target.devMode === '' || kind === 'snapshots') {
         return [production]
       }
       const dev = {
@@ -331,8 +348,8 @@ export const parseAffectedPaths = (stdout: string): string[] => {
 
 if (import.meta.main) {
   const kind = process.argv[2]
-  if (kind !== 'preview' && kind !== 'deploy') {
-    console.error('::error::usage: plan-affected-apps.ts <preview|deploy>')
+  if (kind !== 'preview' && kind !== 'deploy' && kind !== 'snapshots') {
+    console.error('::error::usage: plan-affected-apps.ts <preview|deploy|snapshots>')
     process.exit(1)
   }
 

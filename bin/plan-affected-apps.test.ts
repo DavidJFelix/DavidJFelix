@@ -17,6 +17,7 @@ const target = (overrides: Partial<WebAppTarget> = {}): WebAppTarget => ({
   cli: 'cf',
   preview: 'matrix',
   deploy: 'matrix',
+  snapshots: 'matrix',
   envSuffix: 'EXAMPLE_COM',
   devMode: '',
   d1DatabaseId: '',
@@ -55,6 +56,14 @@ test('deploys an app with a dev mode as both workers', () => {
     {...targets[0], mode: ''},
     {...targets[0], worker: 'example-com-dev', mode: 'dev'},
   ])
+})
+
+test('refreshes the screenshots of an app with a dev mode once, from a production build', () => {
+  const targets = [target({devMode: 'dev'})]
+
+  expect(
+    planAffected({affectedPaths: [`${APPS_DIR}/example.com`], kind: 'snapshots', targets}),
+  ).toEqual([{...targets[0], mode: '', productionUrl: '', probes: []}])
 })
 
 test('keeps the D1 database on the production entry only', () => {
@@ -264,6 +273,19 @@ test('registry covers every app in the workspace', async () => {
     .map((entry) => entry.name)
 
   expect(dirs.toSorted()).toEqual(WEB_APP_TARGETS.map((app) => app.dir).toSorted())
+})
+
+test('the screenshot bot covers exactly the apps with screenshot baselines', async () => {
+  const baselines = new Bun.Glob('**/*-snapshots/')
+  const found = await Promise.all(
+    WEB_APP_TARGETS.map(async (app) => {
+      const cwd = new URL(`../${APPS_DIR}/${app.dir}`, import.meta.url).pathname
+      const folders = await Array.fromAsync(baselines.scan({cwd, onlyFiles: false}))
+      const has = folders.some((path) => !path.includes('node_modules'))
+      return {dir: app.dir, snapshots: has ? 'matrix' : 'none'}
+    }),
+  )
+  expect(found).toEqual(WEB_APP_TARGETS.map(({dir, snapshots}) => ({dir, snapshots})))
 })
 
 // The parts of an app's worker settings the registry must agree with.

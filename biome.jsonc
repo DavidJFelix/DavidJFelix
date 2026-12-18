@@ -50,7 +50,7 @@
         "noUselessStringRaw": "info",
         "useArrowFunction": "warn",
         "useLiteralKeys": "info",
-        // oxlint's typescript/prefer-optional-chain is type-aware only
+        // oxlint's typescript/prefer-optional-chain is a nursery rule
         "useOptionalChain": "warn",
         "useSimpleNumberKeys": "warn",
       },
@@ -76,7 +76,7 @@
       },
       "style": {
         "noDescendingSpecificity": "warn",
-        // oxlint's typescript/consistent-type-exports is type-aware only
+        // oxlint's typescript/consistent-type-exports does not report `export {type A}`
         "useExportType": "warn",
         "useVueMultiWordComponentNames": "info",
       },

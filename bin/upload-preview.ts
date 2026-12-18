@@ -12,13 +12,14 @@
 // The alias makes the URL deterministic, so there is no random worker suffix to
 // resolve, as there is for the Alchemy stage of f311x. The script reads the
 // account subdomain from a *.workers.dev URL that the CLI prints, then builds
-// the alias URL. It needs no other secret or API call.
+// the alias URL with bin/preview-url.ts. It needs no other secret or API call.
 //
 // Run from the app directory after the build: cf reads the worker name and the
 // build mode from the Build Output, wrangler reads the app's wrangler.toml.
 // WORKER_NAME must match that worker name.
 
 import {appendFileSync} from 'node:fs'
+import {previewUrl} from './preview-url'
 
 // The CLI that uploads the app's versions (plan-affected-apps.ts `cli`).
 export type PreviewCli = 'cf' | 'wrangler'
@@ -42,7 +43,7 @@ export function parsePreviewUrl(
         '(`previewUrls`, and a workers.dev subdomain configured) for this worker?',
     )
   }
-  return `https://pr-${prNumber}-${workerName}.${match[1]}.workers.dev/`
+  return previewUrl({prNumber, workerName, subdomain: match[1]})
 }
 
 export interface UploadCommandParams {

@@ -77,6 +77,28 @@ test('reads the subdomain from any workers.dev URL in the output', () => {
   )
 })
 
+test.each(['djf-io', 'revision-city-dev', 'pkg-dog'])(
+  'the URL for worker %s is the alias URL that cf prints',
+  (workerName) => {
+    const aliasUrl = `https://pr-12-${workerName}.felixdj.workers.dev`
+    const output = `Version Preview Alias URL: ${aliasUrl}\n`
+
+    expect(parsePreviewUrl(output, {prNumber: '12', workerName})).toBe(`${aliasUrl}/`)
+  },
+)
+
+test.each([
+  ['an empty output', ''],
+  ['a workers.dev host with no subdomain', 'Preview: https://ravrun.workers.dev\n'],
+  ['a plain http URL', 'Preview: http://abc-ravrun.felixdj.workers.dev\n'],
+  ['a URL on another domain', 'Preview: https://abc-ravrun.felixdj.example.dev\n'],
+  ['a host cut before the domain', 'Preview: https://abc-ravrun.felixdj.workers\n'],
+])('throws on %s', (_case, output) => {
+  expect(() => parsePreviewUrl(output, {prNumber: '3', workerName: 'ravrun'})).toThrow(
+    /previewUrls/,
+  )
+})
+
 test('throws when no preview URL is present (preview URLs not enabled)', () => {
   const stdout = 'Uploaded version but no preview URL was generated.\n'
   expect(() => parsePreviewUrl(stdout, {prNumber: '3', workerName: 'onvibes'})).toThrow(

@@ -6,6 +6,6 @@ import {defineConfig} from 'drizzle-kit'
 // no database credentials.
 export default defineConfig({
   dialect: 'sqlite',
-  schema: './src/reviews/lib/schema.ts',
+  schema: ['./src/reviews/lib/schema.ts', './src/accounts/lib/schema.ts'],
   out: './drizzle',
 })

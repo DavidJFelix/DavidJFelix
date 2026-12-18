@@ -1,5 +1,9 @@
 import {ogSite, ogTags} from '@davidjfelix/og'
-import {createThemeBootstrapScript, type ThemeColorPair} from '@davidjfelix/theme/bootstrap'
+import {
+  createThemeBootstrapScript,
+  type ThemeBootstrapOptions,
+  type ThemeColorPair,
+} from '@davidjfelix/theme/bootstrap'
 import {ThemeProvider} from '@davidjfelix/theme/react'
 import {TanStackDevtools} from '@tanstack/react-devtools'
 import {createRootRoute, HeadContent, ScriptOnce, Scripts} from '@tanstack/react-router'
@@ -12,10 +16,9 @@ import appCss from '../styles.css?url'
 // oklch(0.145 0 0)).
 const THEME_COLORS: ThemeColorPair = {light: '#ffffff', dark: '#0a0a0a'}
 
-const themeBootstrapScript = createThemeBootstrapScript({
-  storageKey: 'theme',
-  themeColors: THEME_COLORS,
-})
+const THEME_OPTIONS: ThemeBootstrapOptions = {storageKey: 'theme', themeColors: THEME_COLORS}
+
+const themeBootstrapScript = createThemeBootstrapScript(THEME_OPTIONS)
 
 export const Route = createRootRoute({
   // The leaf match carries the requested path, so og:url and the canonical
@@ -51,7 +54,7 @@ function RootDocument({children}: {children: React.ReactNode}) {
         {/* Resolves the persisted (or OS) color scheme before first paint so
             the page never flashes the wrong scheme. */}
         <ScriptOnce>{themeBootstrapScript}</ScriptOnce>
-        <ThemeProvider themeColors={THEME_COLORS}>{children}</ThemeProvider>
+        <ThemeProvider {...THEME_OPTIONS}>{children}</ThemeProvider>
         <TanStackDevtools
           config={{position: 'bottom-right'}}
           plugins={[

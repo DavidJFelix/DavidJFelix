@@ -67,6 +67,9 @@ it (`djf.io`):
   calendar-visualizer and forzamonica.com follow the same recipe. (Under Astro's `getViteConfig` the
   per-file `text` table renders empty -- cosmetic; `text-summary` and threshold enforcement work.)
 - **`mise run test` / `mise run check` at the repo root** fan the task out to every workspace member
-  (`turbo run`), for a one-command "verify the whole monorepo" -- complementing the per-app,
-  path-filtered CI. They run each app with `CI=true` so tools behave CI-faithfully (no watch modes
-  or TTY prompts).
+  (`turbo run`) -- complementing the per-app, path-filtered CI. They run each app with `CI=true` so
+  tools behave CI-faithfully (no watch modes or TTY prompts).
+- **`mise run check:all`** is the one command that verifies the whole repository. It runs
+  `mise run check`, the harness checks (each harness keeps its own install root, so turbo does not
+  reach it), and the repo-root, Markdown, spelling, and Rust checks. The web-app smoke
+  (`mise run smoke`) and the e2e suites stay separate commands.

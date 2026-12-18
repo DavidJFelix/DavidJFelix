@@ -23,6 +23,7 @@
   "dependencies": {
     "@ark-ui/vue": "^5.37.2",
     "@davidjfelix/og": "workspace:*",
+    "@davidjfelix/theme": "workspace:*",
     "@sentry/browser": "catalog:",
     "h3": "^2.0.0",
     "nuxt": "^4.4.8",

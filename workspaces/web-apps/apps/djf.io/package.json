@@ -11,7 +11,7 @@
     "preview": "astro preview",
     "astro": "astro",
     "typecheck": "astro check",
-    "lint": "biome check . && oxlint",
+    "lint": "biome check . && oxlint && bun bin/check-prose.ts",
     "lint:fix": "biome check --write . && oxlint --fix",
     "format": "oxfmt --check . && biome format . && prettier --check --no-error-on-unmatched-pattern \"**/*.md\" \"**/*.mdx\"",
     "format:fix": "oxfmt . && biome format --write . && prettier --write --no-error-on-unmatched-pattern \"**/*.md\" \"**/*.mdx\"",

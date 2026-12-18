@@ -6,7 +6,8 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/routes.ts",
-    "./sentry": "./src/sentry-relay.ts"
+    "./sentry": "./src/sentry-relay.ts",
+    "./posthog": "./src/posthog-relay.ts"
   },
   "scripts": {
     "lint": "biome check . && oxlint",

@@ -1,16 +1,16 @@
 // cSpell:ignore revisioncity rerequested -- the GitHub App's slug, the action of a Re-run click
 
-import {createHmac} from 'node:crypto'
+import {createHash, createHmac} from 'node:crypto'
 import {expect, test, vi} from 'vitest'
-import {createMemoryReviewRunStore, type ReviewRun, type ReviewRunStatus} from './review-run-store'
 import {
+  type CheckRunWorkParams,
   decideDismiss,
   decideRerun,
   decideReviewRun,
   decideThreadSync,
-  type HandleReviewWebhookParams,
   handleReviewWebhook,
-  type ReviewWorkflowBinding,
+  type ReviewRunParams,
+  type WorkflowBinding,
 } from './webhook'
 import type {LogWideEvent} from './wide-event'
 
@@ -71,11 +71,11 @@ function webhookRequest({
   return new Request('https://revision.city/api/github/webhook', {method: 'POST', headers, body})
 }
 
-const fakeWorkflow = (): ReviewWorkflowBinding & {
-  create: ReturnType<typeof vi.fn<ReviewWorkflowBinding['create']>>
+const fakeWorkflow = <Params = ReviewRunParams>(): WorkflowBinding<Params> & {
+  create: ReturnType<typeof vi.fn<WorkflowBinding<Params>['create']>>
 } => ({
-  create: vi.fn<ReviewWorkflowBinding['create']>(async () => ({})),
-  get: vi.fn<ReviewWorkflowBinding['get']>(async () => {
+  create: vi.fn<WorkflowBinding<Params>['create']>(async () => ({})),
+  get: vi.fn<WorkflowBinding<Params>['get']>(async () => {
     throw new Error('instance.not_found')
   }),
 })
@@ -327,119 +327,8 @@ const threadEvent = {
   thread: {comments: [{user: {login: 'revisioncity[bot]'}}, {user: {login: 'DavidJFelix'}}]},
 }
 
-// A sync that passes check run 31.
-const resolvingSync = () =>
-  vi.fn<NonNullable<HandleReviewWebhookParams['syncCheckRun']>>(async () => ({
-    result: 'resolved',
-    checkRunId: 31,
-    status: 'resolved',
-  }))
-
-test('handleReviewWebhook syncs the check run when a thread of the app is resolved', async () => {
-  const workflow = fakeWorkflow()
-  const syncCheckRun = resolvingSync()
-  const log = fakeLog()
-
-  const response = await handleReviewWebhook({
-    request: webhookRequest({payload: threadEvent, event: 'pull_request_review_thread'}),
-    secret,
-    workflow,
-    syncCheckRun,
-    log,
-  })
-
-  expect(response.status).toBe(200)
-  expect(await response.json()).toEqual({status: 'resolved'})
-  expect(syncCheckRun).toHaveBeenCalledWith({
-    installationId: 5,
-    repositoryId: 9,
-    owner: 'DavidJFelix',
-    name: 'DavidJFelix',
-    pullNumber: 769,
-  })
-  expect(workflow.create).not.toHaveBeenCalled()
-  expect(log.mock.calls).toEqual([
-    [
-      deliveryEvent({
-        githubEvent: 'pull_request_review_thread',
-        action: 'resolved',
-        decision: 'resolved',
-      }),
-    ],
-  ])
-})
-
-// A run that runReview stored for check run 31 of the pull request in the
-// events.
-const storedRun = (changes: Partial<ReviewRun> = {}): ReviewRun => ({
-  runId: 'run-1',
-  pullRequestKey: 'davidjfelix/davidjfelix#769',
-  headSha,
-  checkRunId: 31,
-  status: 'failed-resolvable',
-  reportedFindingCount: 1,
-  highestReportedSeverity: 'high',
-  startedAt: new Date('2026-12-12T10:00:00Z'),
-  finishedAt: new Date('2026-12-12T10:05:00Z'),
-  ...changes,
-})
-
-// The test reads the stored run from `runs`.
-function storeWith(run: ReviewRun) {
-  const runs = new Map([[run.runId, run]])
-  return {reviewRunStore: createMemoryReviewRunStore(runs), runs}
-}
-
-test.each<{result: 'resolved' | 'reopened'; before: ReviewRunStatus; after: ReviewRunStatus}>([
-  {result: 'resolved', before: 'failed-resolvable', after: 'resolved'},
-  {result: 'reopened', before: 'resolved', after: 'failed-resolvable'},
-])(
-  'handleReviewWebhook stores the new status of a check run that a thread sync $result',
-  async ({result, before, after}) => {
-    const {reviewRunStore, runs} = storeWith(storedRun({status: before}))
-
-    const response = await handleReviewWebhook({
-      request: webhookRequest({payload: threadEvent, event: 'pull_request_review_thread'}),
-      secret,
-      workflow: fakeWorkflow(),
-      syncCheckRun: async () => ({result, checkRunId: 31, status: after}),
-      reviewRunStore,
-    })
-
-    expect(await response.json()).toEqual({status: result})
-    expect(runs.get('run-1')).toEqual(storedRun({status: after}))
-  },
-)
-
-test('handleReviewWebhook stores nothing when a thread sync changes nothing', async () => {
-  const {reviewRunStore} = storeWith(storedRun())
-  const setStatus = vi.spyOn(reviewRunStore, 'setStatusByCheckRunId')
-
-  const response = await handleReviewWebhook({
-    request: webhookRequest({payload: threadEvent, event: 'pull_request_review_thread'}),
-    secret,
-    workflow: fakeWorkflow(),
-    syncCheckRun: async () => ({result: 'unchanged'}),
-    reviewRunStore,
-  })
-
-  expect(await response.json()).toEqual({status: 'unchanged'})
-  expect(setStatus).not.toHaveBeenCalled()
-})
-
-test('handleReviewWebhook ignores a thread event on a deployment without the app key', async () => {
-  const response = await handleReviewWebhook({
-    request: webhookRequest({payload: threadEvent, event: 'pull_request_review_thread'}),
-    secret,
-    workflow: fakeWorkflow(),
-  })
-
-  expect(response.status).toBe(202)
-  expect(await response.json()).toMatchObject({status: 'ignored'})
-})
-
 test('handleReviewWebhook ignores a thread that the app did not start', async () => {
-  const syncCheckRun = resolvingSync()
+  const checkRunWorkflow = fakeWorkflow<CheckRunWorkParams>()
 
   const response = await handleReviewWebhook({
     request: webhookRequest({
@@ -448,14 +337,14 @@ test('handleReviewWebhook ignores a thread that the app did not start', async ()
     }),
     secret,
     workflow: fakeWorkflow(),
-    syncCheckRun,
+    checkRunWorkflow,
   })
 
   expect(await response.json()).toEqual({
     status: 'ignored',
     reason: 'The app did not start the thread',
   })
-  expect(syncCheckRun).not.toHaveBeenCalled()
+  expect(checkRunWorkflow.create).not.toHaveBeenCalled()
 })
 
 test('decideThreadSync syncs on an unresolved thread of the app', () => {
@@ -492,161 +381,179 @@ const checkRunEvent = {
   sender: {login: 'DavidJFelix'},
 }
 
-test('handleReviewWebhook dismisses the check run when its button is clicked', async () => {
-  const dismissCheckRun = vi.fn<NonNullable<HandleReviewWebhookParams['dismissCheckRun']>>(
-    async () => 'dismissed',
-  )
-  const log = fakeLog()
+const installation = {installationId: 5, repositoryId: 9, owner: 'DavidJFelix', name: 'DavidJFelix'}
 
-  const response = await handleReviewWebhook({
-    request: webhookRequest({payload: checkRunEvent, event: 'check_run'}),
-    secret,
-    workflow: fakeWorkflow(),
-    dismissCheckRun,
-    log,
-  })
-
-  expect(response.status).toBe(200)
-  expect(await response.json()).toEqual({status: 'dismissed'})
-  expect(dismissCheckRun).toHaveBeenCalledWith({
-    installationId: 5,
-    repositoryId: 9,
-    owner: 'DavidJFelix',
-    name: 'DavidJFelix',
-    checkRunId: 31,
-    login: 'DavidJFelix',
-  })
-  expect(log.mock.calls).toEqual([
-    [deliveryEvent({githubEvent: 'check_run', action: 'requested_action', decision: 'dismissed'})],
-  ])
-})
-
-test('handleReviewWebhook stores the dismissed status of the check run', async () => {
-  const {reviewRunStore, runs} = storeWith(storedRun({status: 'failed'}))
-
-  const response = await handleReviewWebhook({
-    request: webhookRequest({payload: checkRunEvent, event: 'check_run'}),
-    secret,
-    workflow: fakeWorkflow(),
-    dismissCheckRun: async () => 'dismissed',
-    reviewRunStore,
-  })
-
-  expect(await response.json()).toEqual({status: 'dismissed'})
-  expect(runs.get('run-1')).toEqual(storedRun({status: 'dismissed'}))
-})
-
-test.each(['refused', 'unchanged'] as const)(
-  'handleReviewWebhook stores nothing when the dismissal is %s',
-  async (result) => {
-    const {reviewRunStore} = storeWith(storedRun({status: 'failed'}))
-    const setStatus = vi.spyOn(reviewRunStore, 'setStatusByCheckRunId')
-
-    const response = await handleReviewWebhook({
-      request: webhookRequest({payload: checkRunEvent, event: 'check_run'}),
-      secret,
-      workflow: fakeWorkflow(),
-      dismissCheckRun: async () => result,
-      reviewRunStore,
-    })
-
-    expect(await response.json()).toEqual({status: result})
-    expect(setStatus).not.toHaveBeenCalled()
-  },
-)
-
-// The handlers below pass check run 31 on each of these events, and the answer
-// names the new status.
-const passingEvents = [
+// Each of these deliveries queues work for a check run.
+const workDeliveries = [
   {
-    name: 'a thread sync',
+    name: 'a resolved thread of the app',
     event: 'pull_request_review_thread',
     payload: threadEvent,
-    status: 'resolved',
+    work: {kind: 'thread-sync', ...installation, pullNumber: 769},
+    notSetUpReason: 'Threads are not set up on this deployment',
   },
-  {name: 'a dismissal', event: 'check_run', payload: checkRunEvent, status: 'dismissed'},
-]
+  {
+    name: 'a click on the dismiss button',
+    event: 'check_run',
+    payload: checkRunEvent,
+    work: {kind: 'dismiss', ...installation, checkRunId: 31, login: 'DavidJFelix'},
+    notSetUpReason: 'Dismissing is not set up on this deployment',
+  },
+] as const
 
-const passingHandlers = () => ({
-  syncCheckRun: resolvingSync(),
-  dismissCheckRun: vi.fn<NonNullable<HandleReviewWebhookParams['dismissCheckRun']>>(
-    async () => 'dismissed',
-  ),
-})
-
-test.each(passingEvents)(
-  'handleReviewWebhook answers $name as usual when the review run store fails, and warns',
-  async ({event, payload, status}) => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const handlers = passingHandlers()
+test.each(workDeliveries)(
+  'handleReviewWebhook queues $name and answers 202 without a call to GitHub',
+  async ({event, payload, work}) => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+    vi.stubGlobal('fetch', fetch)
+    const workflow = fakeWorkflow()
+    const checkRunWorkflow = fakeWorkflow<CheckRunWorkParams>()
     const log = fakeLog()
 
     const response = await handleReviewWebhook({
       request: webhookRequest({payload, event}),
       secret,
-      workflow: fakeWorkflow(),
-      ...handlers,
-      reviewRunStore: {
-        ...createMemoryReviewRunStore(),
-        setStatusByCheckRunId: async () => {
-          throw new Error('D1 is down')
-        },
-      },
+      workflow,
+      checkRunWorkflow,
       log,
     })
 
-    expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({status})
-    expect(log).toHaveBeenCalledWith(expect.objectContaining({decision: status}))
-    expect(
-      handlers.syncCheckRun.mock.calls.length + handlers.dismissCheckRun.mock.calls.length,
-    ).toBe(1)
-    expect(warn).toHaveBeenCalledWith('Could not store the review run status', {
-      checkRunId: 31,
-      status,
-      error: 'Error: D1 is down',
-    })
-    warn.mockRestore()
+    expect(response.status).toBe(202)
+    expect(await response.json()).toEqual({status: 'queued'})
+    expect(checkRunWorkflow.create.mock.calls).toEqual([
+      [{id: `${work.kind}-${deliveryId}`, params: {...work, deliveryId}}],
+    ])
+    expect(workflow.create).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+    expect(log.mock.calls).toEqual([
+      [deliveryEvent({githubEvent: event, action: payload.action, decision: 'queued'})],
+    ])
   },
 )
 
-test.each(passingEvents)(
-  'handleReviewWebhook changes no stored run on $name when no run owns the check run',
-  async ({event, payload, status}) => {
-    const otherRun = storedRun({checkRunId: 32, status: 'failed'})
-    const {reviewRunStore, runs} = storeWith(otherRun)
+test('handleReviewWebhook answers duplicate when the check run instance already exists', async () => {
+  const checkRunWorkflow = fakeWorkflow<CheckRunWorkParams>()
+  checkRunWorkflow.create.mockRejectedValue(new Error('(instance.already_exists)'))
+  checkRunWorkflow.get = async () => ({})
+  const log = fakeLog()
 
+  const response = await handleReviewWebhook({
+    request: webhookRequest({payload: threadEvent, event: 'pull_request_review_thread'}),
+    secret,
+    workflow: fakeWorkflow(),
+    checkRunWorkflow,
+    log,
+  })
+
+  expect(response.status).toBe(202)
+  expect(await response.json()).toEqual({status: 'duplicate'})
+  expect(log).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({decision: 'duplicate'}))
+})
+
+test('handleReviewWebhook throws when the check run instance cannot be created', async () => {
+  const checkRunWorkflow = fakeWorkflow<CheckRunWorkParams>()
+  checkRunWorkflow.create.mockRejectedValue(new Error('workflow unavailable'))
+  const log = fakeLog()
+
+  await expect(
+    handleReviewWebhook({
+      request: webhookRequest({payload: checkRunEvent, event: 'check_run'}),
+      secret,
+      workflow: fakeWorkflow(),
+      checkRunWorkflow,
+      log,
+    }),
+  ).rejects.toThrow('workflow unavailable')
+  expect(log).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({decision: 'error', error: 'Error: workflow unavailable'}),
+  )
+})
+
+const threadBody = JSON.stringify(threadEvent)
+const threadBodyHash = createHash('sha256').update(threadBody).digest('hex')
+
+test.each([
+  {
+    name: 'only the hex digits and hyphens of the delivery id',
+    delivery: 'A1/b2_c3-Z',
+    once: 'A1b2c3-',
+  },
+  {name: 'the hash of the body without a delivery id', once: threadBodyHash},
+  {
+    name: 'the hash of the body when no character of the delivery id stays',
+    delivery: 'xyz',
+    once: threadBodyHash,
+  },
+])('handleReviewWebhook puts $name in the check run instance id', async ({delivery, once}) => {
+  const headers = new Headers({
+    'x-github-event': 'pull_request_review_thread',
+    'x-hub-signature-256': sign(threadBody),
+  })
+  if (delivery !== undefined) {
+    headers.set('x-github-delivery', delivery)
+  }
+  const checkRunWorkflow = fakeWorkflow<CheckRunWorkParams>()
+
+  await handleReviewWebhook({
+    request: new Request('https://revision.city/api/github/webhook', {
+      method: 'POST',
+      headers,
+      body: threadBody,
+    }),
+    secret,
+    workflow: fakeWorkflow(),
+    checkRunWorkflow,
+  })
+
+  expect(checkRunWorkflow.create).toHaveBeenCalledWith(
+    expect.objectContaining({id: `thread-sync-${once}`}),
+  )
+})
+
+test.each(workDeliveries)(
+  'handleReviewWebhook ignores $name on a deployment without the check run Workflow',
+  async ({event, payload, notSetUpReason}) => {
     const response = await handleReviewWebhook({
       request: webhookRequest({payload, event}),
       secret,
       workflow: fakeWorkflow(),
-      ...passingHandlers(),
-      reviewRunStore,
     })
 
-    expect(await response.json()).toEqual({status})
-    expect([...runs.values()]).toEqual([otherRun])
+    expect(response.status).toBe(202)
+    expect(await response.json()).toEqual({status: 'ignored', reason: notSetUpReason})
   },
 )
 
-test.each([
-  {name: 'without the app key', payload: checkRunEvent, withDismiss: false},
-  {name: 'for another check run action', payload: {...checkRunEvent, action: 'completed'}},
-])('handleReviewWebhook ignores a check run event $name', async ({payload, withDismiss = true}) => {
-  const dismissCheckRun = vi.fn<NonNullable<HandleReviewWebhookParams['dismissCheckRun']>>(
-    async () => 'dismissed',
-  )
+test.each(workDeliveries)(
+  'handleReviewWebhook answers 401 to $name with a bad signature and queues nothing',
+  async ({event, payload}) => {
+    const checkRunWorkflow = fakeWorkflow<CheckRunWorkParams>()
+
+    const response = await handleReviewWebhook({
+      request: webhookRequest({payload, event, signature: sign('{}')}),
+      secret,
+      workflow: fakeWorkflow(),
+      checkRunWorkflow,
+    })
+
+    expect(response.status).toBe(401)
+    expect(checkRunWorkflow.create).not.toHaveBeenCalled()
+  },
+)
+
+test('handleReviewWebhook ignores a check run event for another action', async () => {
+  const checkRunWorkflow = fakeWorkflow<CheckRunWorkParams>()
 
   const response = await handleReviewWebhook({
-    request: webhookRequest({payload, event: 'check_run'}),
+    request: webhookRequest({payload: {...checkRunEvent, action: 'completed'}, event: 'check_run'}),
     secret,
     workflow: fakeWorkflow(),
-    ...(withDismiss ? {dismissCheckRun} : {}),
+    checkRunWorkflow,
   })
 
   expect(response.status).toBe(202)
   expect(await response.json()).toMatchObject({status: 'ignored'})
-  expect(dismissCheckRun).not.toHaveBeenCalled()
+  expect(checkRunWorkflow.create).not.toHaveBeenCalled()
 })
 
 test.each([
@@ -696,14 +603,14 @@ test.each(['check_run', 'check_suite'] as const)(
   'handleReviewWebhook starts a review when a user reruns the %s',
   async (event) => {
     const workflow = fakeWorkflow()
-    const dismissCheckRun = vi.fn<NonNullable<HandleReviewWebhookParams['dismissCheckRun']>>()
+    const checkRunWorkflow = fakeWorkflow<CheckRunWorkParams>()
     const log = fakeLog()
 
     const response = await handleReviewWebhook({
       request: webhookRequest({payload: rerunEvent(event), event}),
       secret,
       workflow,
-      dismissCheckRun,
+      checkRunWorkflow,
       log,
     })
 
@@ -711,7 +618,7 @@ test.each(['check_run', 'check_suite'] as const)(
     expect(await response.json()).toEqual({status: 'started'})
     const runId = `9-769-rerun-${deliveryId}`
     expect(workflow.create).toHaveBeenCalledWith({id: runId, params: rerunParams})
-    expect(dismissCheckRun).not.toHaveBeenCalled()
+    expect(checkRunWorkflow.create).not.toHaveBeenCalled()
     expect(log.mock.calls).toEqual([
       [deliveryEvent({githubEvent: event, action: 'rerequested', decision: 'started', runId})],
     ])

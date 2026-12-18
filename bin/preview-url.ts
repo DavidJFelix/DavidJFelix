@@ -9,11 +9,10 @@
 // answers that with the same token the upload uses. The URL is printed to
 // stdout and, in Actions, appended to $GITHUB_OUTPUT as `url=...`.
 //
-// bin/upload-preview.ts derives the same URL after the upload from wrangler's
-// output; the two agree because both apply the alias formula to the account's
-// one subdomain. A failed lookup is a warning, not a failure: the build then
-// falls back to the app's canonical origin, which is what previews did before
-// this script existed.
+// bin/upload-preview.ts builds the URL again after the upload with
+// `previewUrl`, from the subdomain in the CLI output. A failed lookup is a
+// warning, not a failure: the build then falls back to the app's canonical
+// origin, which is what previews did before this script existed.
 
 import {appendFileSync} from 'node:fs'
 

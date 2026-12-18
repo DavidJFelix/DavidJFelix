@@ -125,16 +125,24 @@ export const ogCardNode = (params: OgImageParams): ContainerNode => {
 }
 
 // Takumi keeps its wasm instance in a module-level singleton, and one Takumi
-// renderer keeps the fonts between cards. The first runtime that a card
-// renderer gets serves the whole process; all runtimes load the same files.
+// renderer keeps the fonts between cards. The first runtime whose start
+// succeeds serves the whole process; all runtimes load the same files.
 let engine: Promise<Renderer> | undefined
 
-const prepare = (runtime: OgRuntime): Promise<Renderer> =>
-  (engine ??= initTakumi({module_or_path: runtime.takumi}).then(async () => {
-    const renderer = new Renderer()
-    await Promise.all(runtime.fonts.map((font) => renderer.registerFont(font)))
-    return renderer
-  }))
+const start = async (runtime: OgRuntime): Promise<Renderer> => {
+  await initTakumi({module_or_path: runtime.takumi})
+  const renderer = new Renderer()
+  await Promise.all(runtime.fonts.map((font) => renderer.registerFont(font)))
+  return renderer
+}
+
+const prepare = (runtime: OgRuntime): Promise<Renderer> => {
+  engine ??= start(runtime).catch((error: unknown) => {
+    engine = undefined
+    throw error
+  })
+  return engine
+}
 
 export const createOgRenderer =
   (runtime: OgRuntime) =>

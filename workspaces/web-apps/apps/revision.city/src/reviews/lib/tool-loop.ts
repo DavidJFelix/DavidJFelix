@@ -7,6 +7,7 @@ import {
   type ChatRequest,
   type CompletionUsage,
   hasJsonObjectStart,
+  MAX_ANSWER_TOKENS,
   NO_USAGE,
   OpenRouterError,
   type ToolCall,
@@ -103,7 +104,7 @@ async function continueToolLoop(state: ToolLoopState): Promise<AskModelResult> {
     tools === undefined || !mayCallTools || reply.toolCalls.length === 0 || submitted !== undefined
   // A last reply that stopped at the token limit counts as cut: a submit_answer
   // call cut there has arguments that do not parse.
-  if (isLastReply && reply.finishReason === 'length') {
+  if (isLastReply && isCutReply(reply)) {
     return answerWithoutReasoning({...state, usage})
   }
   if (
@@ -194,11 +195,16 @@ async function answerWithoutReasoning(state: ToolLoopState): Promise<AskModelRes
     return {error: reply.error, usage: state.usage}
   }
   const usage = addUsage(state.usage, reply.usage)
-  if (reply.finishReason === 'length') {
+  if (isCutReply(reply)) {
     const error = answerText(reply) === '' ? describeEmptyAnswer(reply) : describeCutAnswer(reply)
     return {error, usage}
   }
   return toAnswer({reply, usage, reads})
+}
+
+// A provider gave finish reason tool_calls for a reply that used all of MAX_ANSWER_TOKENS.
+function isCutReply({finishReason, usage}: ChatReply): boolean {
+  return finishReason === 'length' || usage.completionTokens >= MAX_ANSWER_TOKENS
 }
 
 interface ToAnswerParams {

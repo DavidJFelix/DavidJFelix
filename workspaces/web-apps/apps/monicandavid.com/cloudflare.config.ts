@@ -23,6 +23,8 @@ const sharedEnv = {
   // .dev.vars (see .dev.vars.example), or from the environment if there is no
   // .dev.vars. A deploy fails if the worker does not have the key.
   SESSION_SECRET: bindings.secret(),
+  // The deployed version's id, for the share card route.
+  CF_VERSION_METADATA: bindings.versionMetadata(),
 }
 
 export default defineConfig(({mode}) => {

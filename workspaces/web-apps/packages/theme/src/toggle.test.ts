@@ -33,14 +33,24 @@ function createFakeStorage(): Storage {
   }
 }
 
-// Called at the top of every test (repo style: no lifecycle hooks): resets the
-// fake OS preference, replaces matchMedia and storage, clears document state,
-// and hands back a freshly bound toggle button.
-function setup({
-  osPrefersDark = false,
-  initialMode = 'system',
-  storageKey,
-}: {osPrefersDark?: boolean; initialMode?: string; storageKey?: string} = {}) {
+const deniedStorage = {
+  getItem: () => {
+    throw new Error('denied')
+  },
+  setItem: () => {
+    throw new Error('denied')
+  },
+}
+
+interface SetupOptions {
+  osPrefersDark?: boolean
+  storedMode?: string
+  storageKey?: string
+  storage?: object
+}
+
+// Called at the top of every test (repo style: no lifecycle hooks).
+function setup({osPrefersDark = false, storedMode, storageKey, storage}: SetupOptions = {}) {
   prefersDark = osPrefersDark
   mediaListeners = []
   vi.stubGlobal('matchMedia', (): FakeMediaQuery => {
@@ -56,20 +66,24 @@ function setup({
       },
     }
   })
-  vi.stubGlobal('localStorage', createFakeStorage())
+  const fakeStorage = createFakeStorage()
+  if (storedMode !== undefined) {
+    fakeStorage.setItem(storageKey ?? 'theme', storedMode)
+  }
+  vi.stubGlobal('localStorage', storage ?? fakeStorage)
 
   const root = document.documentElement
   root.classList.remove('light', 'dark')
   root.style.colorScheme = ''
-  root.dataset.themeMode = initialMode
+  delete root.dataset.themeMode
 
   document.querySelector('#theme-toggle')?.remove()
   const toggle = document.createElement('button')
   toggle.id = 'theme-toggle'
   toggle.setAttribute('aria-label', 'Toggle color theme')
   document.body.append(toggle)
-  bindThemeToggle(toggle, storageKey === undefined ? {} : {storageKey})
-  return toggle
+  const unbind = bindThemeToggle(toggle, storageKey === undefined ? {} : {storageKey})
+  return {toggle, unbind}
 }
 
 function fireMediaChange(nextPrefersDark: boolean) {
@@ -79,19 +93,28 @@ function fireMediaChange(nextPrefersDark: boolean) {
   }
 }
 
-test('binding replaces the static label with the next mode', () => {
-  const toggle = setup({initialMode: 'dark'})
+test('binding applies the stored mode and labels the button with the next mode', () => {
+  const {toggle, unbind} = setup({storedMode: 'dark'})
+
+  const root = document.documentElement
+  expect(root.classList.contains('dark')).toBe(true)
+  expect(root.dataset.themeMode).toBe('dark')
   expect(toggle.getAttribute('aria-label')).toBe('Switch to system theme')
   expect(toggle.getAttribute('title')).toBe('Switch to system theme')
+  unbind()
 })
 
-test('an invalid data-theme-mode reads as system', () => {
-  const toggle = setup({initialMode: 'blue'})
+test('an invalid stored mode reads as system', () => {
+  const {toggle, unbind} = setup({storedMode: 'blue', osPrefersDark: true})
+
+  expect(document.documentElement.dataset.themeMode).toBe('system')
+  expect(document.documentElement.classList.contains('dark')).toBe(true)
   expect(toggle.getAttribute('aria-label')).toBe('Switch to light theme')
+  unbind()
 })
 
 test('a click cycles the mode, persists it, and applies the scheme', () => {
-  const toggle = setup({initialMode: 'light'})
+  const {toggle, unbind} = setup({storedMode: 'light'})
 
   toggle.click()
 
@@ -102,94 +125,96 @@ test('a click cycles the mode, persists it, and applies the scheme', () => {
   expect(root.style.colorScheme).toBe('dark')
   expect(root.dataset.themeMode).toBe('dark')
   expect(toggle.getAttribute('aria-label')).toBe('Switch to system theme')
+  unbind()
 })
 
 test('cycling from system resolves the explicit next mode', () => {
-  const toggle = setup({osPrefersDark: true, initialMode: 'system'})
+  const {toggle, unbind} = setup({osPrefersDark: true, storedMode: 'system'})
 
   toggle.click()
 
   expect(localStorage.getItem('theme')).toBe('light')
   expect(document.documentElement.classList.contains('light')).toBe(true)
   expect(document.documentElement.style.colorScheme).toBe('light')
+  unbind()
 })
 
-test('a denied storage write still applies the mode in-memory', () => {
-  const toggle = setup({initialMode: 'light'})
-  vi.stubGlobal('localStorage', {
-    setItem: () => {
-      throw new Error('denied')
-    },
-  })
+test('storage that throws reads as system and a click still cycles in memory', () => {
+  const {toggle, unbind} = setup({storage: deniedStorage})
+  expect(document.documentElement.dataset.themeMode).toBe('system')
 
   toggle.click()
 
-  expect(document.documentElement.classList.contains('dark')).toBe(true)
-  expect(document.documentElement.dataset.themeMode).toBe('dark')
+  expect(document.documentElement.dataset.themeMode).toBe('light')
+  expect(document.documentElement.classList.contains('light')).toBe(true)
+  unbind()
 })
 
 test('follows a live OS preference change while in system mode', () => {
-  setup({initialMode: 'system'})
+  const {unbind} = setup({storedMode: 'system'})
 
   fireMediaChange(true)
 
   expect(document.documentElement.classList.contains('dark')).toBe(true)
   expect(document.documentElement.style.colorScheme).toBe('dark')
   expect(document.documentElement.dataset.themeMode).toBe('system')
+  unbind()
 })
 
 test('ignores OS preference changes under an explicit mode', () => {
-  setup({initialMode: 'light'})
+  const {unbind} = setup({storedMode: 'light'})
 
   fireMediaChange(true)
 
   expect(document.documentElement.classList.contains('dark')).toBe(false)
+  unbind()
 })
 
 test("adopts another tab's choice from the storage event", () => {
-  setup({initialMode: 'system'})
+  const {unbind} = setup({storedMode: 'system'})
   localStorage.setItem('theme', 'dark')
 
   window.dispatchEvent(new StorageEvent('storage', {key: 'theme', newValue: 'dark'}))
 
   expect(document.documentElement.classList.contains('dark')).toBe(true)
   expect(document.documentElement.dataset.themeMode).toBe('dark')
+  unbind()
 })
 
 test('a cleared store falls back to system', () => {
-  setup({osPrefersDark: true, initialMode: 'dark'})
+  const {unbind} = setup({osPrefersDark: true, storedMode: 'light'})
+  localStorage.clear()
 
   window.dispatchEvent(new StorageEvent('storage', {key: null}))
 
   expect(document.documentElement.dataset.themeMode).toBe('system')
   expect(document.documentElement.classList.contains('dark')).toBe(true)
+  unbind()
 })
 
 test('ignores storage events for unrelated keys', () => {
-  setup({initialMode: 'light'})
+  const {unbind} = setup({storedMode: 'light'})
   localStorage.setItem('other', 'dark')
 
   window.dispatchEvent(new StorageEvent('storage', {key: 'other', newValue: 'dark'}))
 
   expect(document.documentElement.classList.contains('dark')).toBe(false)
   expect(document.documentElement.dataset.themeMode).toBe('light')
+  unbind()
 })
 
 test('unreadable storage on a cross-tab event parses to system', () => {
-  setup({initialMode: 'dark'})
-  vi.stubGlobal('localStorage', {
-    getItem: () => {
-      throw new Error('denied')
-    },
-  })
+  const {unbind} = setup({storedMode: 'dark'})
+  vi.stubGlobal('localStorage', deniedStorage)
 
   window.dispatchEvent(new StorageEvent('storage', {key: 'theme'}))
 
   expect(document.documentElement.dataset.themeMode).toBe('system')
+  unbind()
 })
 
 test('a custom storage key is honored end to end', () => {
-  const toggle = setup({initialMode: 'light', storageKey: 'custom-theme'})
+  const {toggle, unbind} = setup({storedMode: 'light', storageKey: 'custom-theme'})
 
   toggle.click()
   expect(localStorage.getItem('custom-theme')).toBe('dark')
@@ -197,4 +222,18 @@ test('a custom storage key is honored end to end', () => {
   localStorage.setItem('custom-theme', 'system')
   window.dispatchEvent(new StorageEvent('storage', {key: 'custom-theme', newValue: 'system'}))
   expect(document.documentElement.dataset.themeMode).toBe('system')
+  unbind()
+})
+
+test('unbind removes the click, storage, and OS preference listeners', () => {
+  const {toggle, unbind} = setup({storedMode: 'light'})
+
+  unbind()
+  toggle.click()
+  localStorage.setItem('theme', 'dark')
+  window.dispatchEvent(new StorageEvent('storage', {key: 'theme', newValue: 'dark'}))
+
+  expect(mediaListeners).toHaveLength(0)
+  expect(document.documentElement.dataset.themeMode).toBe('light')
+  expect(toggle.getAttribute('aria-label')).toBe('Switch to dark theme')
 })

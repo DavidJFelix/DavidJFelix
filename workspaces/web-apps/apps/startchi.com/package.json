@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "@ark-ui/react": "catalog:",
+    "@davidjfelix/observability-tanstack-start": "workspace:*",
     "@davidjfelix/og": "workspace:*",
     "@davidjfelix/theme": "workspace:*",
     "@sentry/cloudflare": "catalog:",

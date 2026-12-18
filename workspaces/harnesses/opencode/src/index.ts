@@ -177,7 +177,8 @@ async function askWithOnlyTool(agent: Agent) {
   return {system: ONLY_TOOL_SYSTEM, calls, answer}
 }
 
-// Each request gets the answer call after its cut. Its result ends the turn.
+// Each request gets one answer call after its cut. The cap also cuts the
+// answer call of the third request.
 const askWithAnswerCall = (agent: Agent) =>
   Promise.all(
     ANSWER_CALL_SYSTEMS.map((system) =>

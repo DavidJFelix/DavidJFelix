@@ -151,7 +151,7 @@ const cutsToolCall = (call: ModelCall) => call.system.includes(CUT_CALL_MARK) &&
 
 // The model calls the first tool once, then answers with the tool result. A
 // request without tools gets the answer `ready`. A model call that must call a
-// tool calls the first tool. A cut reply has no tool call.
+// tool calls the first tool.
 function reply(call: ModelCall): object {
   const {system, tools, earlierReplies, toolChoice, last} = call
   if (toolChoice === 'required') {

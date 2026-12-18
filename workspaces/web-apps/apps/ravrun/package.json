@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "catalog:",
+    "@davidjfelix/smoke": "workspace:*",
     "@davidjfelix/tsconfig": "workspace:*",
     "@playwright/test": "catalog:",
     "@tailwindcss/vite": "catalog:",

@@ -593,6 +593,7 @@
       },
       "devDependencies": {
         "@cloudflare/vite-plugin": "catalog:",
+        "@davidjfelix/smoke": "workspace:*",
         "@davidjfelix/tsconfig": "workspace:*",
         "@pandacss/dev": "catalog:",
         "@pandacss/preset-base": "catalog:",
@@ -705,6 +706,17 @@
         "@davidjfelix/tsconfig": "workspace:*",
         "@types/node": "catalog:",
         "@types/react": "catalog:",
+        "@vitest/coverage-v8": "catalog:",
+        "oxlint-tsgolint": "catalog:",
+        "typescript": "catalog:typescript-7",
+        "vitest": "catalog:",
+      },
+    },
+    "workspaces/web-apps/packages/smoke": {
+      "name": "@davidjfelix/smoke",
+      "devDependencies": {
+        "@davidjfelix/tsconfig": "workspace:*",
+        "@types/node": "catalog:",
         "@vitest/coverage-v8": "catalog:",
         "oxlint-tsgolint": "catalog:",
         "typescript": "catalog:typescript-7",
@@ -1294,6 +1306,8 @@
     "@davidjfelix/pkg.dog": ["@davidjfelix/pkg.dog@workspace:workspaces/web-apps/apps/pkg.dog"],
 
     "@davidjfelix/revision.city": ["@davidjfelix/revision.city@workspace:workspaces/web-apps/apps/revision.city"],
+
+    "@davidjfelix/smoke": ["@davidjfelix/smoke@workspace:workspaces/web-apps/packages/smoke"],
 
     "@davidjfelix/startchi.com": ["@davidjfelix/startchi.com@workspace:workspaces/web-apps/apps/startchi.com"],
 

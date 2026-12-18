@@ -66,6 +66,23 @@ test('forwards the method and body with the client IP and without the site cooki
   expect(await answer.text()).toBe('{"event":"$pageview"}')
 })
 
+test.each([
+  ['cookie', 'session=secret'],
+  ['authorization', 'Bearer synthetic-token'],
+  ['proxy-authorization', 'Bearer synthetic-token'],
+  ['cf-access-jwt-assertion', 'synthetic.access.token'],
+  ['Cf-Access-Client-Secret', 'synthetic-secret'],
+])('does not forward the %s header of the visitor', async (name, value) => {
+  const fetch = answeringFetch()
+  const request = new Request(CAPTURE_URL, {headers: {[name]: value, accept: 'application/json'}})
+
+  await relayToPostHog(request, {fetch})
+
+  const headers = new Headers(fetch.mock.calls[0]?.[1]?.headers)
+  expect(headers.get(name)).toBeNull()
+  expect(headers.get('accept')).toBe('application/json')
+})
+
 // The runtime then sends PostHog the declared Content-Length, not a chunked body.
 test('forwards the original body stream when the request declares its Content-Length', async () => {
   const fetch = answeringFetch()

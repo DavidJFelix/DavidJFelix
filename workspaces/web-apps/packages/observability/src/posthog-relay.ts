@@ -105,10 +105,17 @@ function postHogUrl(requestUrl: string): string {
   return url.href
 }
 
+const CREDENTIAL_HEADERS = new Set(['cookie', 'authorization', 'proxy-authorization'])
+// Cloudflare Access adds the visitor's sign-in token to each request in a header with this prefix.
+const ACCESS_HEADER_PREFIX = 'cf-access-'
+
+function isCredentialHeader(name: string): boolean {
+  return CREDENTIAL_HEADERS.has(name) || name.startsWith(ACCESS_HEADER_PREFIX)
+}
+
 // The client IP lets PostHog find the visitor's location instead of the Cloudflare data center.
 function postHogHeaders(request: Request): Headers {
-  const headers = new Headers(request.headers)
-  headers.delete('cookie')
+  const headers = new Headers([...request.headers].filter(([name]) => !isCredentialHeader(name)))
   const clientIp = request.headers.get('cf-connecting-ip')
   if (clientIp) {
     headers.set('x-forwarded-for', clientIp)

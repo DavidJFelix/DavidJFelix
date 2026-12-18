@@ -12,6 +12,14 @@ function abortOf(signal: AbortSignal | null | undefined): Promise<never> {
   })
 }
 
+// Reads the whole body before it answers, as a real upstream does, and echoes it back.
+export function echoingFetch() {
+  return vi.fn<RelayFetch>(async (_input, init) => {
+    const body = await Promise.race([new Response(init?.body).blob(), abortOf(init?.signal)])
+    return new Response(body)
+  })
+}
+
 export function stalledFetch() {
   const fetch = vi.fn<RelayFetch>()
   const called = new Promise<void>((resolve) => {

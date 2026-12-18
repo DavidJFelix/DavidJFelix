@@ -129,7 +129,13 @@ export default defineConfig(({mode}) => {
       // OpenRouter model slug that supports tool calls).
       exports: {
         ReviewWorkflow: exports.workflow({name: 'revision-city-review'}),
-        CheckRunWorkflow: exports.workflow({name: 'revision-city-check-run'}),
+        // One instance runs at a time, so that two writes to a check run cannot
+        // happen in the wrong order. GitHub has no conditional write of a check
+        // run. An instance that waits to retry a step frees its place.
+        CheckRunWorkflow: exports.workflow({
+          name: 'revision-city-check-run',
+          concurrency: {limit: 1},
+        }),
       },
       env: {
         ...sharedEnv,

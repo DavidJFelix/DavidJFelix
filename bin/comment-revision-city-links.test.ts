@@ -1,5 +1,5 @@
 import {expect, test} from 'bun:test'
-import type {GhClient, GhResponse} from './comment-revision-city-links'
+import type {GhClient, GhResponse} from './github-api'
 import {
   buildCommentBody,
   commitTitle,

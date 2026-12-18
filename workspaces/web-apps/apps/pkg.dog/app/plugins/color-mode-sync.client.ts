@@ -1,5 +1,5 @@
+import {themeModeSchema} from '@davidjfelix/theme/schema'
 import {defineNuxtPlugin} from '#imports'
-import {parseThemePreference} from '../../shared/theme-preference'
 
 // @nuxtjs/color-mode persists the preference to localStorage but has no
 // `storage` event listener (verified against its source: dist/runtime/
@@ -20,6 +20,6 @@ export default defineNuxtPlugin(() => {
     } catch {
       // Storage may be unavailable (private mode / denied) -- non-fatal.
     }
-    colorMode.preference = parseThemePreference(stored)
+    colorMode.preference = themeModeSchema.parse(stored)
   })
 })

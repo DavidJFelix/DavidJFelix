@@ -126,8 +126,3 @@ export function createThemeController(options: ThemeControllerOptions = {}): The
     },
   }
 }
-
-// Module singleton: created once per process on the server (where the browser
-// guards make it inert) and once per page-load on the client, surviving SPA
-// navigation.
-export const themeController = createThemeController()

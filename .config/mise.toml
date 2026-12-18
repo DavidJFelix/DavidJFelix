@@ -159,8 +159,8 @@ dir = "{{config_root}}"
 
 # Workspace aggregators: turbo runs the task graph of every member of the root
 # workspace with caching, and hashes the root config named in turbo.json's
-# globalDependencies. These are the local "verify everything" commands and the
-# same entry point CI uses.
+# globalDependencies. CI runs the same turbo graph. check:all below adds what
+# turbo does not reach.
 [tasks.test]
 description = "Run every workspace member's unit tests (turbo)"
 run = "turbo run test"
@@ -169,6 +169,52 @@ dir = "{{config_root}}"
 [tasks.check]
 description = "Run every workspace member's full check (turbo: typecheck, lint, format, build, test)"
 run = "turbo run typecheck lint format build test"
+dir = "{{config_root}}"
+
+# Each harness has its own install root, so turbo does not reach it. The steps
+# are those of ci-harnesses.yml. A new harness gets a task like this one.
+[tasks."check:harness:opencode"]
+description = "Install and check the OpenCode harness as ci-harnesses.yml does (typecheck, lint, format, test, build, smoke)"
+run = [
+  "bun install --frozen-lockfile",
+  "bun run typecheck",
+  "bun run lint",
+  "bun run format",
+  "bun run test",
+  "bun run build",
+  "bun run smoke",
+]
+dir = "{{config_root}}/workspaces/harnesses/opencode"
+
+[tasks."check:harnesses"]
+description = "Check every harness (each in its own install root)"
+depends = ["check:harness:*"]
+
+# The checks that CI runs on a pull request, in one command. Not included: the
+# web-app smoke (mise run smoke), the djf.io e2e suite, the battleground build,
+# and the workflow linters of ci-actions-lint.yml. The fast checks run in
+# parallel first. The heavy ones run one at a time, because in parallel they
+# starved the CPU and timing-bound vitest tests timed out.
+[tasks."check:all"]
+description = "Run every repository check: the workspace (check), the harnesses, the repo-root files, Markdown, spelling, and Rust"
+depends = [
+  "format",
+  "format:md",
+  "lint:scripts",
+  "typecheck:scripts",
+  "test:bin",
+  "check:agents",
+  "check:runtime-pins",
+  "spell",
+  "format:rust",
+  "check:rust-lints",
+]
+run = [
+  { task = "check" },
+  { task = "check:harnesses" },
+  { task = "lint:rust" },
+  { task = "test:rust" },
+]
 dir = "{{config_root}}"
 
 # Serial on purpose. Every smoke boots a real production server (workerd, node,

@@ -2,7 +2,8 @@ name: CI harnesses
 # One job for each harness in workspaces/harnesses/. Each harness is its own
 # install root with its own bun.lock, so the versions of one harness do not
 # move with another harness or with the repo-root workspace. A new harness adds
-# its directory name to the matrix here and in cd-deploy-harnesses.yml.
+# its directory name to the matrix here and in cd-deploy-harnesses.yml, and a
+# check:harness:<name> task to .config/mise.toml for the local check.
 on:
   push:
     branches: [main]

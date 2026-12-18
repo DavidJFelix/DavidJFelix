@@ -684,6 +684,17 @@
         "react",
       ],
     },
+    "workspaces/web-apps/packages/observability": {
+      "name": "@davidjfelix/observability",
+      "devDependencies": {
+        "@davidjfelix/tsconfig": "workspace:*",
+        "@vitest/coverage-v8": "catalog:",
+        "fast-check": "catalog:",
+        "oxlint-tsgolint": "catalog:",
+        "typescript": "catalog:typescript-7",
+        "vitest": "catalog:",
+      },
+    },
     "workspaces/web-apps/packages/og": {
       "name": "@davidjfelix/og",
       "dependencies": {
@@ -1273,6 +1284,8 @@
     "@davidjfelix/forzamonica.com": ["@davidjfelix/forzamonica.com@workspace:workspaces/web-apps/apps/forzamonica.com"],
 
     "@davidjfelix/monicandavid.com": ["@davidjfelix/monicandavid.com@workspace:workspaces/web-apps/apps/monicandavid.com"],
+
+    "@davidjfelix/observability": ["@davidjfelix/observability@workspace:workspaces/web-apps/packages/observability"],
 
     "@davidjfelix/og": ["@davidjfelix/og@workspace:workspaces/web-apps/packages/og"],
 

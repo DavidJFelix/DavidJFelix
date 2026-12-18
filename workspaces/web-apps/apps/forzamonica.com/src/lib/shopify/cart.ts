@@ -3,6 +3,12 @@ import {deleteCookie, getCookie, setCookie} from '@tanstack/react-start/server'
 
 import {storefrontQuery} from '@/lib/shopify/client.ts'
 import {
+  addToCartInput,
+  removeCartLineInput,
+  updateCartLineInput,
+  updateCartNoteInput,
+} from '@/lib/shopify/inputs.ts'
+import {
   CART_CREATE_MUTATION,
   CART_LINES_ADD_MUTATION,
   CART_LINES_REMOVE_MUTATION,
@@ -79,7 +85,7 @@ export const fetchCartQuantity = createServerFn().handler(async (): Promise<numb
 })
 
 export const addToCart = createServerFn({method: 'POST'})
-  .validator((input: {variantId: string; quantity: number}) => input)
+  .validator(addToCartInput)
   .handler(async ({data: {variantId, quantity}}): Promise<Cart> => {
     const lines = [{merchandiseId: variantId, quantity}]
     const cartId = getCookie(CART_COOKIE)
@@ -109,7 +115,7 @@ export const addToCart = createServerFn({method: 'POST'})
 // cart page re-runs its loader after every mutation, so a null here resolves
 // to the empty-cart state rather than a stuck error loop.
 export const updateCartLine = createServerFn({method: 'POST'})
-  .validator((input: {lineId: string; quantity: number}) => input)
+  .validator(updateCartLineInput)
   .handler(async ({data: {lineId, quantity}}): Promise<Cart | null> => {
     const cartId = getCookie(CART_COOKIE)
     if (!cartId) {
@@ -123,7 +129,7 @@ export const updateCartLine = createServerFn({method: 'POST'})
   })
 
 export const removeCartLine = createServerFn({method: 'POST'})
-  .validator((input: {lineId: string}) => input)
+  .validator(removeCartLineInput)
   .handler(async ({data: {lineId}}): Promise<Cart | null> => {
     const cartId = getCookie(CART_COOKIE)
     if (!cartId) {
@@ -139,7 +145,7 @@ export const removeCartLine = createServerFn({method: 'POST'})
 // Backs the cart page's gift-note field; the note rides along to Shopify
 // checkout with the cart.
 export const updateCartNote = createServerFn({method: 'POST'})
-  .validator((input: {note: string}) => input)
+  .validator(updateCartNoteInput)
   .handler(async ({data: {note}}): Promise<Cart | null> => {
     const cartId = getCookie(CART_COOKIE)
     if (!cartId) {

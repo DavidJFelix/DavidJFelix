@@ -28,7 +28,8 @@
 // Usage: READY_URL=https://app-pr-1.acct.workers.dev READY_ROUTES=/,/chat \
 //        bun bin/await-url-ready.ts
 
-import {ACCESS_LOGIN_DETAIL, accessHeaders, isAccessLogin} from './cloudflare-access'
+import {type SmokeFetch, fetchSameOrigin} from '@davidjfelix/smoke'
+import {accessHeaders} from './cloudflare-access'
 
 export interface Probe {
   ok: boolean
@@ -59,26 +60,25 @@ function seconds(ms: number): string {
 
 /**
  * One readiness probe: does the URL currently serve a successful response?
- * A plain fetch on purpose -- same request shape as bin/smoke-url.ts and the
- * browser, so the gate sees the same (possibly cached) response they will.
- * Status-only, also on purpose: content correctness is the smoke test's job.
- * The one addition is Cloudflare Access: the service-token headers downstream
- * sends too, and a landing on the Access login page counts as not ready
- * rather than as the 200 it reads as.
+ * The same request as bin/smoke-url.ts, so the gate sees the same (possibly
+ * cached) response it will. Status-only on purpose: content correctness is
+ * the smoke test's job. The request carries the Cloudflare Access
+ * service-token headers, so it follows redirects only on the same origin. A
+ * redirect to another origin, the Access login page included, counts as not
+ * ready.
  */
-export async function probeUrl(
-  url: string,
-  fetchImpl: (url: string, init?: RequestInit) => Promise<Response> = fetch,
-): Promise<Probe> {
+export async function probeUrl(url: string, fetchImpl: SmokeFetch = fetch): Promise<Probe> {
   try {
-    const res = await fetchImpl(url, {
-      signal: AbortSignal.timeout(10_000),
+    const fetched = await fetchSameOrigin({
+      url: new URL(url),
+      fetch: fetchImpl,
       headers: accessHeaders(process.env),
     })
-    if (isAccessLogin(res)) {
-      return {ok: false, detail: ACCESS_LOGIN_DETAIL}
+    if ('problem' in fetched) {
+      return {ok: false, detail: fetched.problem}
     }
-    return {ok: res.ok, detail: `HTTP ${res.status}`}
+    await fetched.response.body?.cancel()
+    return {ok: fetched.response.ok, detail: `HTTP ${fetched.response.status}`}
   } catch (err) {
     return {ok: false, detail: err instanceof Error ? err.message : String(err)}
   }

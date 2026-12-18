@@ -1,5 +1,6 @@
 import {expect, test} from 'bun:test'
-import {type SmokeFetch, type SmokeProbe, checkProbe, checkRoute, retryCheck} from './smoke-url'
+import type {SmokeFetch} from '@davidjfelix/smoke'
+import {type SmokeProbe, checkProbe, retryCheck} from './smoke-url'
 
 const base = 'https://example.com'
 const webhook: SmokeProbe = {method: 'POST', path: '/api/github/webhook', status: 401}
@@ -25,15 +26,6 @@ const fakeFetch = (responses: readonly Response[]) => {
 }
 
 const noSleep = async () => undefined
-
-test('a route passes when the page and its first asset serve', async () => {
-  const {fetch} = fakeFetch([
-    new Response('<html><script src="/assets/app.js"></script></html>'),
-    new Response('ok'),
-  ])
-
-  expect(await checkRoute({base, route: '/', fetch, headers: {}})).toBeNull()
-})
 
 test('a probe passes on its exact status and body text', async () => {
   const {fetch, calls} = fakeFetch([

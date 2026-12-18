@@ -7,6 +7,7 @@
       "devDependencies": {
         "@biomejs/biome": "2.6.11",
         "@cspell/cspell-junit-reporter": "10.7.0",
+        "@davidjfelix/smoke": "workspace:*",
         "@earendil-works/pi-coding-agent": "1.10.0",
         "@types/bun": "catalog:",
         "cf": "catalog:",

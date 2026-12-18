@@ -1,13 +1,13 @@
 #!/usr/bin/env bun
-// Generic URL-based smoke gate for the wrangler apps' per-PR previews. The
-// static/SSR sibling of each app's bin/smoke-local.ts: instead of booting a
-// local production server, it points the SAME checks at a deployed preview URL.
-// A route passes when it returns 200, the body is a complete HTML document, and
-// the first hashed JS/CSS asset it references itself serves. Each route gets a
-// few attempts to cover transient blips; edge propagation after a fresh deploy
-// is bin/await-url-ready.ts's job, gated before this runs. Parameterized by
-// SMOKE_URL (base) + SMOKE_ROUTES so one implementation covers every app and
-// can target a local boot or a remote preview.
+// Generic URL-based smoke gate for the wrangler apps' per-PR previews and
+// production deploys. The deployed sibling of each app's bin/smoke-local.ts:
+// instead of booting a local production server, it points the SAME contract
+// (`checkRoute` from @davidjfelix/smoke) at a deployed URL. A route passes when
+// it serves a complete page with no dev-mode entry, and every JS and CSS file
+// the page names on its own origin serves as a file. Each route gets a few
+// attempts to cover transient blips; edge propagation after a fresh deploy is
+// bin/await-url-ready.ts's job, gated before this runs. Parameterized by
+// SMOKE_URL (base) + SMOKE_ROUTES so one implementation covers every app.
 //
 // SMOKE_PROBES (optional) is a JSON list of requests that must answer one exact
 // status, for example a route that must refuse an unsigned request. A probe
@@ -19,7 +19,8 @@
 // (a service token) or every fetch lands on the login page -- reported as such,
 // never as a passing 200. See bin/cloudflare-access.ts.
 
-import {ACCESS_LOGIN_DETAIL, accessHeaders, isAccessLogin} from './cloudflare-access'
+import {type SmokeFetch, checkRoute} from '@davidjfelix/smoke'
+import {accessHeaders} from './cloudflare-access'
 
 export type SmokeProbe = {
   readonly method: string
@@ -27,45 +28,6 @@ export type SmokeProbe = {
   readonly status: number
   // Text the response body must contain. The body itself is never printed.
   readonly bodyIncludes?: string
-}
-
-export type SmokeFetch = (url: URL, init: RequestInit) => Promise<Response>
-
-export type CheckRouteParams = {
-  readonly base: string
-  readonly route: string
-  readonly fetch: SmokeFetch
-  readonly headers: Record<string, string>
-}
-
-// One route passes when it serves a complete HTML document whose first hashed
-// client asset also serves -- the same contract every bin/smoke-local.ts uses,
-// pointed at a remote URL. Returns the problem, or null on a pass.
-export async function checkRoute({
-  base,
-  route,
-  fetch,
-  headers,
-}: CheckRouteParams): Promise<string | null> {
-  const page = await fetch(new URL(route, base), {signal: AbortSignal.timeout(15_000), headers})
-  if (isAccessLogin(page)) {
-    return `${route} -> ${ACCESS_LOGIN_DETAIL}`
-  }
-  if (!page.ok) {
-    return `${route} -> HTTP ${page.status}`
-  }
-  const html = await page.text()
-  if (!/<\/html>/i.test(html)) {
-    return `${route} -> response is not a complete HTML document`
-  }
-  const asset = html.match(/(?:src|href)="(\/[^"]+\.(?:js|css))"/)?.[1]
-  if (asset) {
-    const res = await fetch(new URL(asset, base), {signal: AbortSignal.timeout(15_000), headers})
-    if (!res.ok) {
-      return `${route} asset ${asset} -> HTTP ${res.status}`
-    }
-  }
-  return null
 }
 
 export type CheckProbeParams = {

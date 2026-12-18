@@ -112,22 +112,38 @@ async function checkAsset({
   return null
 }
 
-interface FetchSameOriginParams {
+/** The URL to fetch, how to fetch it, and the headers that must stay on its origin. */
+export interface FetchSameOriginParams {
   readonly url: URL
   readonly fetch: SmokeFetch
-  readonly headers: Readonly<Record<string, string>>
-  readonly redirects?: number
+  readonly headers?: Readonly<Record<string, string>>
 }
 
-type Fetched = {readonly response: Response; readonly url: URL} | {readonly problem: string}
+/** The last response and its URL, or why the redirects stopped. */
+export type SameOriginResult =
+  | {readonly response: Response; readonly url: URL}
+  | {readonly problem: string}
 
-// fetch keeps custom headers on a redirect to another origin, so redirects are followed here.
-async function fetchSameOrigin({
+/**
+ * Fetches a URL and follows its redirects only on the same origin, at most 5. `fetch` keeps custom
+ * headers on a redirect to another origin, so such a redirect stops with a problem instead.
+ *
+ * @throws when a request fails or takes more than 15 seconds
+ */
+export async function fetchSameOrigin(params: FetchSameOriginParams): Promise<SameOriginResult> {
+  return follow({...params, redirects: 0})
+}
+
+interface FollowParams extends FetchSameOriginParams {
+  readonly redirects: number
+}
+
+async function follow({
   url,
   fetch,
-  headers,
-  redirects = 0,
-}: FetchSameOriginParams): Promise<Fetched> {
+  headers = {},
+  redirects,
+}: FollowParams): Promise<SameOriginResult> {
   const response = await fetch(url, {
     headers,
     redirect: 'manual',
@@ -149,5 +165,5 @@ async function fetchSameOrigin({
   if (redirects === MAX_REDIRECTS) {
     return {problem: `more than ${MAX_REDIRECTS} redirects`}
   }
-  return fetchSameOrigin({url: next, fetch, headers, redirects: redirects + 1})
+  return follow({url: next, fetch, headers, redirects: redirects + 1})
 }

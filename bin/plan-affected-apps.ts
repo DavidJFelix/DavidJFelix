@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 // Emits the GitHub Actions matrix of web-apps affected by a change, so the
 // preview and deploy workflows fan out over exactly the apps that changed
-// instead of one hand-written workflow per app. When no app is affected (a
-// repo-root tooling change), it emits every app in the matrix, because that
+// instead of one hand-written workflow per app. When a change touches repo-root
+// tooling or affects no app, it emits every app in the matrix, because that
 // change can change every build.
 //
 // Affectedness comes from `turbo ls --affected`, which walks the workspace
@@ -297,22 +297,64 @@ export const planAffected = ({
     })
 }
 
-// Repo-root tooling (bin/, the composite actions) belongs to no workspace
-// package, so a change to it affects no app in turbo's graph. That change can
-// still change every build, so the plan then takes every app in the matrix for
-// that kind: the preview tests the change on every app before it merges, and
-// the deploy ships every app built with it. A change to an app outside the
-// matrix (f311x) is not a tooling change, so it plans nothing here.
+// The repo-root tooling that the preview and deploy workflows list under `paths`.
+export const SHARED_DEPLOY_TOOLING = [
+  'bin/**',
+  '.depot/actions/preview-wrangler/**',
+  '.depot/actions/setup-mise/**',
+  '.depot/actions/setup-playwright/**',
+  '.depot/actions/setup-web-apps/**',
+  '.depot/workflows/cd-deploy-web-apps.yml',
+  '.depot/workflows/cd-preview-web-apps.yml',
+]
+
+const sharedDeployToolingGlobs = SHARED_DEPLOY_TOOLING.map((path) => new Bun.Glob(path))
+
+// Why the plan takes every app in the matrix, or '' when it takes only the
+// affected apps.
+export type EveryAppReason =
+  | ''
+  | 'shared deploy tooling changed'
+  | 'no app affected'
+  | 'changed files unknown'
+
+export type PlanAffectedOrAllParams = PlanAffectedParams & {
+  // Paths from the repo root; undefined when git cannot list them.
+  readonly changedFiles: readonly string[] | undefined
+}
+
+const whyEveryApp = ({
+  affectedPaths,
+  changedFiles,
+}: Pick<PlanAffectedOrAllParams, 'affectedPaths' | 'changedFiles'>): EveryAppReason => {
+  if (changedFiles?.some((file) => sharedDeployToolingGlobs.some((glob) => glob.match(file)))) {
+    return 'shared deploy tooling changed'
+  }
+  if (!affectedPaths.some((path) => path.startsWith(`${APPS_DIR}/`))) {
+    return 'no app affected'
+  }
+  if (changedFiles === undefined) {
+    return 'changed files unknown'
+  }
+  return ''
+}
+
+// Turbo marks no app affected by repo-root tooling (bin/, the composite
+// actions), but a tooling change can change every build. So the preview tests
+// it on every app in the matrix, and the deploy ships every app built with it.
 export const planAffectedOrAll = ({
   affectedPaths,
+  changedFiles,
   kind,
   targets = WEB_APP_TARGETS,
-}: PlanAffectedParams): {readonly apps: WebAppMatrixEntry[]; readonly all: boolean} => {
-  if (affectedPaths.some((path) => path.startsWith(`${APPS_DIR}/`))) {
-    return {apps: planAffected({affectedPaths, kind, targets}), all: false}
-  }
-  const everyApp = targets.map((target) => `${APPS_DIR}/${target.dir}`)
-  return {apps: planAffected({affectedPaths: everyApp, kind, targets}), all: true}
+}: PlanAffectedOrAllParams): {
+  readonly apps: WebAppMatrixEntry[]
+  readonly everyAppReason: EveryAppReason
+} => {
+  const everyAppReason = whyEveryApp({affectedPaths, changedFiles})
+  const plannedPaths =
+    everyAppReason === '' ? affectedPaths : targets.map((target) => `${APPS_DIR}/${target.dir}`)
+  return {apps: planAffected({affectedPaths: plannedPaths, kind, targets}), everyAppReason}
 }
 
 type TurboPackageList = {
@@ -351,12 +393,24 @@ if (import.meta.main) {
     process.exit(1)
   }
 
-  const {apps, all} = planAffectedOrAll({
+  // The command that turbo runs for the same range, so both see the same files.
+  const diffTree = ['git', 'diff-tree', '-r', '--name-only', '--no-commit-id', '-z', '--merge-base']
+  const head = process.env.TURBO_SCM_HEAD || 'HEAD'
+  const diff = isUsableScmBase(TURBO_SCM_BASE)
+    ? Bun.spawnSync([...diffTree, '--end-of-options', TURBO_SCM_BASE, head], {cwd: repo})
+    : undefined
+  if (diff?.success === false) {
+    console.error(`::warning::git diff-tree failed: ${diff.stderr.toString()}`)
+  }
+
+  const {apps, everyAppReason} = planAffectedOrAll({
     affectedPaths: parseAffectedPaths(turbo.stdout.toString()),
+    changedFiles: diff?.success ? diff.stdout.toString().split('\0').filter(Boolean) : undefined,
     kind,
   })
   const names = apps.map((app) => app.dir).join(', ') || '(none)'
-  console.log(`affected ${kind} apps: ${names}${all ? ' (no app affected, so every app)' : ''}`)
+  const why = everyAppReason === '' ? '' : ` (${everyAppReason}, so every app)`
+  console.log(`affected ${kind} apps: ${names}${why}`)
 
   const output = process.env.GITHUB_OUTPUT
   if (output) {

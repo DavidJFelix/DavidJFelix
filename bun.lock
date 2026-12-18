@@ -542,6 +542,8 @@
       "dependencies": {
         "@ark-ui/react": "catalog:",
         "@davidjfelix/flags": "workspace:*",
+        "@davidjfelix/observability": "workspace:*",
+        "@davidjfelix/observability-tanstack-start": "workspace:*",
         "@davidjfelix/og": "workspace:*",
         "@davidjfelix/theme": "workspace:*",
         "@fontsource-variable/geist": "catalog:",
@@ -690,6 +692,19 @@
         "@davidjfelix/tsconfig": "workspace:*",
         "@vitest/coverage-v8": "catalog:",
         "fast-check": "catalog:",
+        "oxlint-tsgolint": "catalog:",
+        "typescript": "catalog:typescript-7",
+        "vitest": "catalog:",
+      },
+    },
+    "workspaces/web-apps/packages/observability-tanstack-start": {
+      "name": "@davidjfelix/observability-tanstack-start",
+      "dependencies": {
+        "@davidjfelix/observability": "workspace:*",
+      },
+      "devDependencies": {
+        "@davidjfelix/tsconfig": "workspace:*",
+        "@vitest/coverage-v8": "catalog:",
         "oxlint-tsgolint": "catalog:",
         "typescript": "catalog:typescript-7",
         "vitest": "catalog:",
@@ -1286,6 +1301,8 @@
     "@davidjfelix/monicandavid.com": ["@davidjfelix/monicandavid.com@workspace:workspaces/web-apps/apps/monicandavid.com"],
 
     "@davidjfelix/observability": ["@davidjfelix/observability@workspace:workspaces/web-apps/packages/observability"],
+
+    "@davidjfelix/observability-tanstack-start": ["@davidjfelix/observability-tanstack-start@workspace:workspaces/web-apps/packages/observability-tanstack-start"],
 
     "@davidjfelix/og": ["@davidjfelix/og@workspace:workspaces/web-apps/packages/og"],
 

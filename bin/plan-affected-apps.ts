@@ -12,7 +12,8 @@
 //
 // Usage: bun bin/plan-affected-apps.ts <preview|deploy>
 //   TURBO_SCM_BASE / TURBO_SCM_HEAD scope the comparison (set by the caller).
-//   Writes `apps=<json>` to GITHUB_OUTPUT when running under Actions.
+//   Writes `apps=<json>` to GITHUB_OUTPUT when running under Actions, and
+//   `<dir>=true|false` for each app with its own workflow of that kind.
 
 import {appendFileSync} from 'node:fs'
 import {resolve} from 'node:path'
@@ -21,6 +22,8 @@ import type {SmokeProbe} from './smoke-url'
 // Where the apps live, as a path from the repo root: the prefix of every app
 // path turbo reports.
 export const APPS_DIR = 'workspaces/web-apps/apps'
+
+export type OwnWorkflow = `.depot/workflows/${string}.yml`
 
 export type WebAppTarget = {
   // Directory under APPS_DIR, and the tail of the package path turbo reports.
@@ -37,10 +40,10 @@ export type WebAppTarget = {
   // 'wrangler' -- the app's wrangler.toml (pkg.dog: Nuxt builds through Nitro,
   // not the Cloudflare vite plugin).
   readonly cli: 'cf' | 'wrangler'
-  // 'matrix' -- the shared matrix covers the app; 'none' -- the app has its own
-  // workflow, because its lifecycle is different.
-  readonly preview: 'matrix' | 'none'
-  readonly deploy: 'matrix' | 'none'
+  // 'matrix' -- the shared matrix covers the app; a workflow file -- the app has
+  // its own workflow, because its lifecycle is different; 'none' -- no workflow.
+  readonly preview: 'matrix' | 'none' | OwnWorkflow
+  readonly deploy: 'matrix' | 'none' | OwnWorkflow
   // Suffix of this app's per-app Actions variables (SENTRY_DSN_<suffix>,
   // POSTHOG_KEY_<suffix>, SENTRY_PROJECT_<suffix>), which the deploy matrix
   // resolves by name instead of hardcoding one app's vars per workflow.
@@ -84,9 +87,8 @@ export type WebAppMatrixEntry = WebAppTarget & {readonly mode: string}
 export const isUsableScmBase = (base: string | undefined): base is string =>
   base !== undefined && base.length > 0 && !/^0+$/.test(base)
 
-// The apps whose preview/deploy shape is uniform enough to share a matrix.
-// f311x deploys through alchemy, so it keeps its own workflows and sits out
-// here.
+// Every web app. f311x deploys through alchemy, so its own workflows preview and
+// deploy it, outside the matrix.
 export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
   {
     dir: 'alchemy-state-viewer',
@@ -145,8 +147,8 @@ export const WEB_APP_TARGETS: readonly WebAppTarget[] = [
     worker: 'f311x',
     smokeRoutes: '/',
     cli: 'wrangler',
-    preview: 'none',
-    deploy: 'none',
+    preview: '.depot/workflows/cd-preview-f311x.yml',
+    deploy: '.depot/workflows/cd-deploy-f311x.yml',
     envSuffix: 'F311X',
     devMode: '',
     d1DatabaseId: '',
@@ -271,7 +273,7 @@ export const planAffected = ({
 }: PlanAffectedParams): WebAppMatrixEntry[] => {
   const affected = new Set(affectedPaths)
   return targets
-    .filter((target) => target[kind] !== 'none' && affected.has(`${APPS_DIR}/${target.dir}`))
+    .filter((target) => target[kind] === 'matrix' && affected.has(`${APPS_DIR}/${target.dir}`))
     .flatMap((target) => {
       const production = {
         ...target,
@@ -310,8 +312,7 @@ export const SHARED_DEPLOY_TOOLING = [
 
 const sharedDeployToolingGlobs = SHARED_DEPLOY_TOOLING.map((path) => new Bun.Glob(path))
 
-// Why the plan takes every app in the matrix, or '' when it takes only the
-// affected apps.
+// Why the plan takes every app, or '' when it takes only the affected apps.
 export type EveryAppReason =
   | ''
   | 'shared deploy tooling changed'
@@ -322,6 +323,19 @@ export type PlanAffectedOrAllParams = PlanAffectedParams & {
   // Paths from the repo root; undefined when git cannot list them.
   readonly changedFiles: readonly string[] | undefined
 }
+
+export interface OwnWorkflowApp {
+  readonly dir: string
+  readonly isPlanned: boolean
+}
+
+const isOwnWorkflow = (value: WebAppTarget['deploy']): value is OwnWorkflow =>
+  value !== 'matrix' && value !== 'none'
+
+const ownWorkflows = (target: WebAppTarget): OwnWorkflow[] =>
+  [target.preview, target.deploy].filter(isOwnWorkflow)
+
+const appPath = (target: WebAppTarget): string => `${APPS_DIR}/${target.dir}`
 
 const whyEveryApp = ({
   affectedPaths,
@@ -341,7 +355,7 @@ const whyEveryApp = ({
 
 // Turbo marks no app affected by repo-root tooling (bin/, the composite
 // actions), but a tooling change can change every build. So the preview tests
-// it on every app in the matrix, and the deploy ships every app built with it.
+// it on every app, and the deploy ships every app built with it.
 export const planAffectedOrAll = ({
   affectedPaths,
   changedFiles,
@@ -349,12 +363,23 @@ export const planAffectedOrAll = ({
   targets = WEB_APP_TARGETS,
 }: PlanAffectedOrAllParams): {
   readonly apps: WebAppMatrixEntry[]
+  readonly ownWorkflowApps: OwnWorkflowApp[]
   readonly everyAppReason: EveryAppReason
 } => {
-  const everyAppReason = whyEveryApp({affectedPaths, changedFiles})
-  const plannedPaths =
-    everyAppReason === '' ? affectedPaths : targets.map((target) => `${APPS_DIR}/${target.dir}`)
-  return {apps: planAffected({affectedPaths: plannedPaths, kind, targets}), everyAppReason}
+  // An app's own workflows are deploy tooling for that app alone.
+  const ownToolingPaths = targets
+    .filter((target) => ownWorkflows(target).some((file) => changedFiles?.includes(file)))
+    .map(appPath)
+  const affected = [...affectedPaths, ...ownToolingPaths]
+  const everyAppReason = whyEveryApp({affectedPaths: affected, changedFiles})
+  const plannedPaths = everyAppReason === '' ? affected : targets.map(appPath)
+  return {
+    apps: planAffected({affectedPaths: plannedPaths, kind, targets}),
+    ownWorkflowApps: targets
+      .filter((target) => isOwnWorkflow(target[kind]))
+      .map((target) => ({dir: target.dir, isPlanned: plannedPaths.includes(appPath(target))})),
+    everyAppReason,
+  }
 }
 
 type TurboPackageList = {
@@ -403,7 +428,7 @@ if (import.meta.main) {
     console.error(`::warning::git diff-tree failed: ${diff.stderr.toString()}`)
   }
 
-  const {apps, everyAppReason} = planAffectedOrAll({
+  const {apps, ownWorkflowApps, everyAppReason} = planAffectedOrAll({
     affectedPaths: parseAffectedPaths(turbo.stdout.toString()),
     changedFiles: diff?.success ? diff.stdout.toString().split('\0').filter(Boolean) : undefined,
     kind,
@@ -411,9 +436,12 @@ if (import.meta.main) {
   const names = apps.map((app) => app.dir).join(', ') || '(none)'
   const why = everyAppReason === '' ? '' : ` (${everyAppReason}, so every app)`
   console.log(`affected ${kind} apps: ${names}${why}`)
+  const ownWorkflowOutputs = ownWorkflowApps.map(({dir, isPlanned}) => `${dir}=${isPlanned}`)
+  console.log(`apps with their own ${kind} workflow: ${ownWorkflowOutputs.join(', ')}`)
 
   const output = process.env.GITHUB_OUTPUT
   if (output) {
-    appendFileSync(output, `apps=${JSON.stringify(apps)}\n`)
+    const lines = [`apps=${JSON.stringify(apps)}`, ...ownWorkflowOutputs]
+    appendFileSync(output, lines.map((line) => `${line}\n`).join(''))
   }
 }

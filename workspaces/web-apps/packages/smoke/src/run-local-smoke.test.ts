@@ -1,6 +1,13 @@
 import {createServer} from 'node:net'
 import {expect, test, vi} from 'vitest'
-import {type Boot, type LocalSmokeOptions, runLocalSmoke, vitePreview} from './run-local-smoke'
+import {
+  astroPreview,
+  type Boot,
+  type LocalSmokeOptions,
+  runLocalSmoke,
+  vitePreview,
+  wranglerDev,
+} from './run-local-smoke'
 
 const WORKING_PAGE = '<html><script src="/app.js"></script></html>'
 // A test server in plain Node: it serves PAGE after PAGE_DELAY_MS at every path but /app.js.
@@ -203,13 +210,47 @@ test('a server that never serves fails the run at the time limit and is killed',
   expect(await isServing(options.port)).toBe(false)
 }, 10_000)
 
-test('vitePreview serves the build on the port, on the loopback address only', () => {
-  expect(vitePreview(4389).command).toEqual([
-    'node_modules/.bin/vite',
-    'preview',
-    '--host',
-    '127.0.0.1',
-    '--port',
-    '4389',
-  ])
+test.each([
+  {
+    name: 'vitePreview',
+    boot: vitePreview(4389),
+    command: ['node_modules/.bin/vite', 'preview', '--host', '127.0.0.1', '--port', '4389'],
+  },
+  {
+    name: 'astroPreview',
+    boot: astroPreview(4381),
+    command: [
+      'node_modules/.bin/astro',
+      'preview',
+      '--host',
+      '127.0.0.1',
+      '--port',
+      '4381',
+      '--ignore-lock',
+    ],
+  },
+  {
+    name: 'wranglerDev',
+    boot: wranglerDev({port: 4387}),
+    command: ['node_modules/.bin/wrangler', 'dev', '--port', '4387', '--ip', '127.0.0.1'],
+  },
+  {
+    name: 'wranglerDev with a worker entry',
+    boot: wranglerDev({port: 4383, args: ['dist/server/server.js']}),
+    command: [
+      'node_modules/.bin/wrangler',
+      'dev',
+      'dist/server/server.js',
+      '--port',
+      '4383',
+      '--ip',
+      '127.0.0.1',
+    ],
+  },
+])('$name serves the build on the port, on the loopback address only', ({boot, command}) => {
+  expect(boot.command).toEqual(command)
+})
+
+test('wranglerDev sends no metrics', () => {
+  expect(wranglerDev({port: 4387}).env).toEqual({WRANGLER_SEND_METRICS: 'false'})
 })

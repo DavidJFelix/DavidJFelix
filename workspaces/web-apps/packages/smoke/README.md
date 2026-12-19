@@ -6,10 +6,10 @@ before a merge starts the server of an app's production build and runs this cont
 
 The apps import the TypeScript source, so the package has no build step.
 
-| Subpath   | Contents                                                                                       |
-| --------- | ---------------------------------------------------------------------------------------------- |
-| `.`       | `checkRoute`, the contract for one route, and `DEV_ENTRY`                                      |
-| `./local` | `runLocalSmoke`, which starts the server of a build, checks it and stops it, and `vitePreview` |
+| Subpath   | Contents                                                                                                                                   |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `.`       | `checkRoute`, the contract for one route, and `DEV_ENTRY`                                                                                  |
+| `./local` | `runLocalSmoke`, which starts the server of a build, checks it and stops it, and the boots `vitePreview`, `astroPreview` and `wranglerDev` |
 
 ## The contract
 

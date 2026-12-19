@@ -32,6 +32,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@davidjfelix/smoke": "workspace:*",
     "@nuxtjs/color-mode": "4.2.0",
     "@pandacss/dev": "catalog:",
     "@pandacss/preset-base": "catalog:",

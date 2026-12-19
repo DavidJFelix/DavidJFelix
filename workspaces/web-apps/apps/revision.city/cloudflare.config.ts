@@ -53,7 +53,7 @@ const sharedEnv = {
 // database (src/accounts/lib/token-cipher.ts). Set them with `cf workers
 // secrets update`. Without the two client secrets a signed-out diff has no API
 // fallback when the public github.com route fails. Without any of the three or
-// the `DB` binding the auth routes return 503 and the viewer stays public-only.
+// the `DB` binding, login and callback answer 503 and no one can sign in.
 // Each mode sets GITHUB_APP_SLUG, the public name of its own app, for the
 // install link (src/diffs/lib/github-repo-access.ts).
 //

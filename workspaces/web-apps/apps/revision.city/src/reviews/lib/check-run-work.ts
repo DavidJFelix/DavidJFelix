@@ -60,7 +60,11 @@ async function doWork({
       return null
     })
   if (work.kind === 'thread-sync') {
-    const synced = await step('sync check run with threads', () => syncCheckRun(work))
+    // A sync that stops during a GitHub outage can leave a passing check run
+    // with an open thread. Then the pull request can merge with an open finding.
+    const synced = await step('sync check run with threads', () => syncCheckRun(work), {
+      retries: 'until-stale',
+    })
     if (synced.result !== 'unchanged') {
       await storeRunStatus({checkRunId: synced.checkRunId, status: synced.status})
     }

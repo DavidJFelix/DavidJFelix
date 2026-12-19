@@ -29,6 +29,7 @@
     "test:e2e:update": "playwright test --update-snapshots"
   },
   "dependencies": {
+    "@davidjfelix/observability-sveltekit": "workspace:*",
     "@davidjfelix/og": "workspace:*",
     "@sentry/browser": "catalog:",
     "drizzle-orm": "catalog:",

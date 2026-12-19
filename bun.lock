@@ -413,6 +413,7 @@
     "workspaces/web-apps/apps/monicandavid.com": {
       "name": "@davidjfelix/monicandavid.com",
       "dependencies": {
+        "@davidjfelix/observability-sveltekit": "workspace:*",
         "@davidjfelix/og": "workspace:*",
         "@sentry/browser": "catalog:",
         "drizzle-orm": "catalog:",
@@ -742,6 +743,25 @@
       "peerDependencies": {
         "@sentry/astro": "catalog:",
         "astro": "catalog:",
+        "posthog-js": "catalog:",
+      },
+    },
+    "workspaces/web-apps/packages/observability-sveltekit": {
+      "name": "@davidjfelix/observability-sveltekit",
+      "dependencies": {
+        "@davidjfelix/observability": "workspace:*",
+      },
+      "devDependencies": {
+        "@davidjfelix/tsconfig": "workspace:*",
+        "@sentry/browser": "catalog:",
+        "@vitest/coverage-v8": "catalog:",
+        "oxlint-tsgolint": "catalog:",
+        "posthog-js": "catalog:",
+        "typescript": "catalog:typescript-7",
+        "vitest": "catalog:",
+      },
+      "peerDependencies": {
+        "@sentry/browser": "catalog:",
         "posthog-js": "catalog:",
       },
     },
@@ -1372,6 +1392,8 @@
     "@davidjfelix/observability": ["@davidjfelix/observability@workspace:workspaces/web-apps/packages/observability"],
 
     "@davidjfelix/observability-astro": ["@davidjfelix/observability-astro@workspace:workspaces/web-apps/packages/observability-astro"],
+
+    "@davidjfelix/observability-sveltekit": ["@davidjfelix/observability-sveltekit@workspace:workspaces/web-apps/packages/observability-sveltekit"],
 
     "@davidjfelix/observability-tanstack-start": ["@davidjfelix/observability-tanstack-start@workspace:workspaces/web-apps/packages/observability-tanstack-start"],
 

@@ -9,6 +9,7 @@
     "start": "astro dev",
     "build": "panda codegen && astro build",
     "preview": "astro preview",
+    "smoke": "bun bin/smoke-local.ts",
     "astro": "astro",
     "typecheck": "astro check",
     "lint": "biome check . && oxlint && bun bin/check-prose.ts",
@@ -54,6 +55,7 @@
   "devDependencies": {
     "@astrojs/check": "catalog:",
     "@atproto/api": "0.34.0",
+    "@davidjfelix/smoke": "workspace:*",
     "@pandacss/dev": "catalog:",
     "@pandacss/preset-base": "catalog:",
     "@pandacss/preset-panda": "catalog:",

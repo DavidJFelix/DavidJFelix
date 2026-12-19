@@ -11,6 +11,11 @@ export default defineConfig({
     entrypoint: './src/worker.ts',
     compatibilityDate: '2026-12-01',
     compatibilityFlags: ['nodejs_compat'],
+    domains: ['djf.io', 'www.djf.io'],
+    // The pr-<N> preview alias (cd-preview) needs preview URLs. If this is
+    // unset, a deploy of a worker with custom domains turns them off. Preview
+    // URLs do not change production routing.
+    previewUrls: true,
     assets: {
       // Markdown for Agents negotiates on the Accept header, which only the
       // worker can see, so page requests must reach it instead of being served

@@ -1,5 +1,5 @@
 import {expect, test} from 'bun:test'
-import {accessHeaders, isAccessLogin} from './cloudflare-access'
+import {accessHeaders} from './cloudflare-access'
 
 test('accessHeaders carries the service token as the two Access headers', () => {
   // given
@@ -23,17 +23,4 @@ test.each([
 
   // then
   expect(headers).toEqual({})
-})
-
-test.each([
-  ['the Access login page', 'https://acct.cloudflareaccess.com/cdn-cgi/access/login/x?kid=1', true],
-  ['the app itself', 'https://pr-1-app.acct.workers.dev/', false],
-  ['a look-alike host', 'https://cloudflareaccess.com.evil.example/', false],
-  ['a response without a url', '', false],
-])('isAccessLogin recognizes %s', (_name, url, expected) => {
-  // when
-  const login = isAccessLogin({url})
-
-  // then
-  expect(login).toBe(expected)
 })

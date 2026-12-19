@@ -111,14 +111,12 @@ test('probes the exact bare route urls downstream checks will fetch', async () =
   )
 })
 
-test('probeUrl treats a landing on the Cloudflare Access login page as not ready', async () => {
-  // given: a 200 after following the Access redirect (`url` is the final
-  // URL fetch reports, a read-only accessor, so it is shadowed on the instance)
-  const login = new Response('<html>login</html>', {status: 200})
-  Object.defineProperty(login, 'url', {
-    value: 'https://acct.cloudflareaccess.com/cdn-cgi/access/login/pr-1-app.acct.workers.dev',
-  })
-  const fetchImpl = () => Promise.resolve(login)
+test('probeUrl treats a redirect to the Cloudflare Access login page as not ready', async () => {
+  // given: the 302 a host behind Access gives a request without a valid service token
+  // cSpell:words cloudflareaccess -- the hostname every Access login page lives under
+  const login = 'https://acct.cloudflareaccess.com/cdn-cgi/access/login/pr-1-app.acct.workers.dev'
+  const fetchImpl = () =>
+    Promise.resolve(new Response(null, {status: 302, headers: {location: login}}))
 
   // when
   const probe = await probeUrl('https://pr-1-app.acct.workers.dev/', fetchImpl)
@@ -126,6 +124,32 @@ test('probeUrl treats a landing on the Cloudflare Access login page as not ready
   // then
   expect(probe.ok).toBe(false)
   expect(probe.detail).toContain('Cloudflare Access')
+})
+
+test('probeUrl never follows a redirect to another origin, so the Access headers stay on the host', async () => {
+  // given: a host that redirects to another origin, and a fetch that follows redirects unless the
+  // request says not to, as a real fetch does
+  const urls: Array<string> = []
+  const fetchImpl = (url: URL, init: RequestInit): Promise<Response> => {
+    urls.push(url.href)
+    if (url.origin === 'https://other.example') {
+      return Promise.resolve(new Response('ok'))
+    }
+    const redirect = new Response(null, {
+      status: 302,
+      headers: {location: 'https://other.example/'},
+    })
+    return init.redirect === 'manual'
+      ? Promise.resolve(redirect)
+      : fetchImpl(new URL('https://other.example/'), init)
+  }
+
+  // when
+  const probe = await probeUrl('https://pr-1-app.acct.workers.dev/', fetchImpl)
+
+  // then
+  expect(probe).toEqual({ok: false, detail: 'redirected to another origin, https://other.example'})
+  expect(urls).toEqual(['https://pr-1-app.acct.workers.dev/'])
 })
 
 test('probeUrl treats a 2xx response as ready', async () => {

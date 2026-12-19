@@ -8,7 +8,7 @@ The apps import the TypeScript source, so the package has no build step.
 
 | Subpath   | Contents                                                                                                                                   |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `.`       | `checkRoute`, the contract for one route, and `DEV_ENTRY`                                                                                  |
+| `.`       | `checkRoute`, the contract for one route, `DEV_ENTRY`, and `fetchSameOrigin`, which follows redirects only on the same origin              |
 | `./local` | `runLocalSmoke`, which starts the server of a build, checks it and stops it, and the boots `vitePreview`, `astroPreview` and `wranglerDev` |
 
 ## The contract

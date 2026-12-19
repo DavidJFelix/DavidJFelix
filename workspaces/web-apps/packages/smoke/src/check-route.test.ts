@@ -1,5 +1,5 @@
 import {expect, test} from 'vitest'
-import {checkRoute, DEV_ENTRY, type SmokeFetch} from './check-route'
+import {checkRoute, DEV_ENTRY, fetchSameOrigin, type SmokeFetch} from './check-route'
 
 const BASE = 'http://127.0.0.1:4000'
 const PAGE = '<html><link href="/assets/app.css"><script src="/assets/app.js"></script></html>'
@@ -218,4 +218,19 @@ test('an asset without immutable Cache-Control passes when the check does not as
   const {fetch} = fakeFetch(servedApp)
 
   expect(await checkRoute({base: BASE, route: '/', fetch})).toBeNull()
+})
+
+test('fetchSameOrigin gives the last response and its URL after a same-origin redirect', async () => {
+  const {fetch, requests} = fakeFetch({
+    [`${BASE}/old`]: redirectTo('/new'),
+    [`${BASE}/new`]: page(PAGE),
+  })
+
+  const fetched = await fetchSameOrigin({url: new URL(`${BASE}/old`), fetch})
+
+  expect(fetched).toEqual({response: expect.any(Response), url: new URL(`${BASE}/new`)})
+  expect(requests).toEqual([
+    {url: `${BASE}/old`, headers: {}},
+    {url: `${BASE}/new`, headers: {}},
+  ])
 })

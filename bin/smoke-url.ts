@@ -3,9 +3,10 @@
 // production deploys. The deployed sibling of each app's bin/smoke-local.ts:
 // instead of booting a local production server, it points the SAME contract
 // (`checkRoute` from @davidjfelix/smoke) at a deployed URL. A route passes when
-// it serves a complete page with no dev-mode entry, and every JS and CSS file
-// the page names on its own origin serves as a file. Each route gets a few
-// attempts to cover transient blips; edge propagation after a fresh deploy is
+// it serves a complete page with no dev-mode entry that names at least one JS
+// or CSS file on its own origin, every such file serves as a file, and no
+// request redirects to another origin. Each route gets a few attempts to cover
+// transient blips; edge propagation after a fresh deploy is
 // bin/await-url-ready.ts's job, gated before this runs. Parameterized by
 // SMOKE_URL (base) + SMOKE_ROUTES so one implementation covers every app.
 //

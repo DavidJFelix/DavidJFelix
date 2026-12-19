@@ -2,7 +2,8 @@ name: CD Deploy harnesses
 # Production deploys of the harness Workers in workspaces/harnesses/. A push
 # that changes a harness or the tool pins of the repo deploys each harness in
 # the matrix. The Workers have no public host, so no smoke step fetches them
-# after the deploy.
+# after the deploy. A failed deploy keeps the old harness live: the job fails,
+# and a comment on the merged pull request tells the repository owner.
 on:
   push:
     branches: [main]
@@ -32,6 +33,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      pull-requests: write
     defaults:
       run:
         working-directory: workspaces/harnesses/${{ matrix.harness }}
@@ -51,3 +53,9 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy
           workingDirectory: workspaces/harnesses/${{ matrix.harness }}
+      - name: comment-deploy-failure
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPLOY_NAME: harness ${{ matrix.harness }}
+        run: bun "$GITHUB_WORKSPACE/bin/comment-deploy-failure.ts"

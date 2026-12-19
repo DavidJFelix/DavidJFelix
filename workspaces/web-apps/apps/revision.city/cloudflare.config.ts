@@ -51,8 +51,8 @@ const sharedEnv = {
 // and GITHUB_APP_CLIENT_SECRET. Set them with `cf workers secrets update`.
 // Without them the auth routes return 503, the viewer stays public-only, and a
 // signed-out diff has no API fallback when the public github.com route fails.
-// The app's public slug is not config -- it is a constant in
-// src/diffs/lib/github-repo-access.ts, since one app serves every deploy today.
+// Each mode sets GITHUB_APP_SLUG, the public name of its own app, for the
+// install link (src/diffs/lib/github-repo-access.ts).
 //
 // The worker gets a local value from .dev.vars (see .dev.vars.example) only for
 // a declared secret, and a deploy fails if a declared secret is not set. A
@@ -88,6 +88,8 @@ export default defineConfig(({mode}) => {
         previewUrls: true,
         env: {
           ...sharedEnv,
+          // The dev GitHub App, which every preview signs in through.
+          GITHUB_APP_SLUG: bindings.text('dev-revision-city'),
           // The dev worker has no `REVIEW_AGENT` binding, so it keeps
           // "tool-loop": a review with "harness" and no binding fails.
           REVIEW_ENGINE: bindings.text('tool-loop'),
@@ -139,6 +141,8 @@ export default defineConfig(({mode}) => {
       },
       env: {
         ...sharedEnv,
+        // cSpell:ignore revisioncity -- the production GitHub App's slug
+        GITHUB_APP_SLUG: bindings.text('revisioncity'),
         // Which engine asks the model for a review: "tool-loop"
         // (src/reviews/lib/tool-loop.ts), "harness" (the `ReviewAgent` below),
         // or "shadow": the tool loop reviews and posts, and then the harness

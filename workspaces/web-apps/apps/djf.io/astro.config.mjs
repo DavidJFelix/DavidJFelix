@@ -125,11 +125,6 @@ export default defineConfig({
   // KV-backed session driver, which would require provisioning a SESSION KV
   // namespace; the no-op driver keeps the worker binding-free.
   session: {driver: sessionDrivers.null()},
-  // The on-demand routes (/bugs and /diag) are stateless relays -- no cookies or
-  // session state, each doing its own validation. Astro's CSRF origin check
-  // would otherwise 403 the SDKs' POSTs (the Sentry tunnel sends envelopes as
-  // text/plain, a form content-type), so disable it.
-  security: {checkOrigin: false},
   redirects: {
     '/blog/2024-4-26-on-positivity': '/blog/2024-04-26-on-positivity',
   },

@@ -9,8 +9,8 @@ export interface RelayRouteContext {
 export const prerender = false
 
 /**
- * Relays each request to the Sentry project of `PUBLIC_SENTRY_DSN`, which Astro inlines at build.
- * With no DSN, the route answers 404.
+ * Passes each request to the Sentry relay, which forwards only POST envelopes for the project of
+ * `PUBLIC_SENTRY_DSN`. Astro inlines that value at build. With no DSN, the route answers 404.
  */
 export const ALL = ({request}: RelayRouteContext): Promise<Response> =>
   relayToSentry(request, {dsn: import.meta.env.PUBLIC_SENTRY_DSN})

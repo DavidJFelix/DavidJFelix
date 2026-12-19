@@ -30,13 +30,11 @@ export interface ObservabilityIntegration extends AstroIntegration {
  * The Astro integration that serves the Sentry relay at `SENTRY_TUNNEL_ROUTE` and the PostHog relay
  * under `POSTHOG_PROXY_PREFIX`, and starts both tools on each page.
  *
- * It reads the build environment when Astro loads the config. With `PUBLIC_SENTRY_DSN`, it adds
- * `@sentry/astro` with only its browser SDK, and that SDK uploads source maps when
- * `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` are all set. With `PUBLIC_POSTHOG_KEY`, it
- * adds the PostHog start-up script to each page. A build with neither value has no SDK code.
- *
- * Astro's CSRF origin check can refuse the SDKs' POSTs to the relays, so the app must set
- * `security: {checkOrigin: false}`.
+ * It reads the build environment when Astro loads the config. It always adds `@sentry/astro`, with
+ * its server SDK off and its browser SDK on only with `PUBLIC_SENTRY_DSN`. With the browser SDK on,
+ * the build uploads source maps when `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` are all
+ * set. With `PUBLIC_POSTHOG_KEY`, it adds the PostHog start-up script to each page. A build with
+ * neither value has no SDK code.
  */
 export function observability(): ObservabilityIntegration {
   return {

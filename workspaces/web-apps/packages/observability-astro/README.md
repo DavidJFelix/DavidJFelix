@@ -21,8 +21,6 @@ import {observability} from '@davidjfelix/observability-astro'
 
 export default defineConfig({
   adapter,
-  // Astro's CSRF origin check can refuse the SDKs' POSTs to the relays.
-  security: {checkOrigin: false},
   integrations: [observability()],
 })
 ```
@@ -30,11 +28,13 @@ export default defineConfig({
 The integration reads the build environment when Astro loads the config:
 
 - It always adds the two relay endpoints. They render on demand, so the app needs a server adapter.
-  The Sentry relay forwards only to the project of `PUBLIC_SENTRY_DSN`, which Astro inlines at
-  build. A build with no DSN has no Sentry relay: the route answers 404.
-- With `PUBLIC_SENTRY_DSN`, it adds `@sentry/astro` with only its browser SDK, and starts Sentry on
-  each page with browser tracing. The environment is `PUBLIC_SENTRY_ENVIRONMENT`, or `production`.
-  Source maps upload when `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` are all set.
+  The Sentry relay forwards only POST envelopes for the project of `PUBLIC_SENTRY_DSN`, which Astro
+  inlines at build. A build with no DSN has no Sentry relay: the route answers 404. The SDKs send
+  from the page's own origin, so Astro's CSRF origin check lets their POSTs through.
+- It always adds `@sentry/astro`, with its server SDK off. With `PUBLIC_SENTRY_DSN`, the browser SDK
+  is on, and Sentry starts on each page with browser tracing. The environment is
+  `PUBLIC_SENTRY_ENVIRONMENT`, or `production`. With the browser SDK on, source maps upload when
+  `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` are all set.
 - With `PUBLIC_POSTHOG_KEY`, it adds a script to each page that starts PostHog.
 
 A build with no DSN and no key has no SDK code. Each SDK loads in its own chunk, and a tool whose

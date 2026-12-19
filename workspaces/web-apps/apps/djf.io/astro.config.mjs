@@ -9,8 +9,7 @@ import {unified} from '@astrojs/markdown-remark'
 import mdx from '@astrojs/mdx'
 import react from '@astrojs/react'
 import sitemap from '@astrojs/sitemap'
-// eslint-disable-next-line import/default
-import sentry from '@sentry/astro'
+import {observability} from '@davidjfelix/observability-astro'
 import {defineConfig, sessionDrivers} from 'astro/config'
 import * as pagefind from 'pagefind'
 
@@ -90,24 +89,11 @@ function sitemapAliasIntegration() {
   }
 }
 
-// Sentry build-time wiring. Sentry stays client-only -- the server SDK is never
-// injected (it can't run on workerd anyway); the browser SDK is bundled only
-// when a DSN is set (production deploy) and source maps upload only when fully
-// configured -- so local, CI, and preview builds ship zero Sentry code and stay
-// deterministic.
-const SENTRY_DSN = process.env.PUBLIC_SENTRY_DSN
-const {SENTRY_AUTH_TOKEN, SENTRY_ORG, SENTRY_PROJECT} = process.env
-const sentrySourceMaps =
-  SENTRY_AUTH_TOKEN && SENTRY_ORG && SENTRY_PROJECT
-    ? {org: SENTRY_ORG, project: SENTRY_PROJECT, authToken: SENTRY_AUTH_TOKEN}
-    : {sourcemaps: {disable: true}}
-
-// The Cloudflare adapter runs the on-demand endpoints -- src/pages/bugs.ts
-// (the Sentry tunnel) and src/pages/diag (the PostHog proxy), both
-// `prerender = false`. Every page stays prerendered, but page requests reach
-// the worker anyway (cloudflare.config.ts `runWorkerFirst`) so src/worker.ts can
-// negotiate them into markdown for agents; the HTML itself is still fetched
-// from assets.
+// The Cloudflare adapter runs the on-demand endpoints: the Sentry and PostHog
+// relays that the observability integration adds at /bugs and /diag. Every page
+// stays prerendered, but page requests reach the worker anyway
+// (cloudflare.config.ts `runWorkerFirst`) so src/worker.ts can negotiate them
+// into markdown for agents; the HTML itself is still fetched from assets.
 //
 // `prerenderEnvironment: 'node'` keeps prerendering in Node rather than the
 // adapter's default workerd, because the build optimizes images with native
@@ -139,10 +125,10 @@ export default defineConfig({
   // KV-backed session driver, which would require provisioning a SESSION KV
   // namespace; the no-op driver keeps the worker binding-free.
   session: {driver: sessionDrivers.null()},
-  // The on-demand routes (src/pages/bugs.ts, src/pages/ingest) are stateless
-  // relays -- no cookies or session state, each doing its own validation. Astro's
-  // CSRF origin check would otherwise 403 the SDKs' POSTs (the Sentry tunnel
-  // sends envelopes as text/plain, a form content-type), so disable it.
+  // The on-demand routes (/bugs and /diag) are stateless relays -- no cookies or
+  // session state, each doing its own validation. Astro's CSRF origin check
+  // would otherwise 403 the SDKs' POSTs (the Sentry tunnel sends envelopes as
+  // text/plain, a form content-type), so disable it.
   security: {checkOrigin: false},
   redirects: {
     '/blog/2024-4-26-on-positivity': '/blog/2024-04-26-on-positivity',
@@ -167,11 +153,7 @@ export default defineConfig({
     },
   },
   integrations: [
-    sentry({
-      enabled: {client: Boolean(SENTRY_DSN), server: false},
-      telemetry: false,
-      ...sentrySourceMaps,
-    }),
+    observability(),
     react(),
     mdx(),
     sitemap(),

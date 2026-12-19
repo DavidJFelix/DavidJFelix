@@ -249,6 +249,8 @@
         "@astrojs/react": "catalog:",
         "@astrojs/rss": "^4.0.18",
         "@astrojs/sitemap": "^3.7.3",
+        "@davidjfelix/observability": "workspace:*",
+        "@davidjfelix/observability-astro": "workspace:*",
         "@davidjfelix/og": "workspace:*",
         "@davidjfelix/theme": "workspace:*",
         "@fontsource-variable/inter": "^5.2.8",
@@ -702,6 +704,28 @@
         "oxlint-tsgolint": "catalog:",
         "typescript": "catalog:typescript-7",
         "vitest": "catalog:",
+      },
+    },
+    "workspaces/web-apps/packages/observability-astro": {
+      "name": "@davidjfelix/observability-astro",
+      "dependencies": {
+        "@davidjfelix/observability": "workspace:*",
+      },
+      "devDependencies": {
+        "@davidjfelix/tsconfig": "workspace:*",
+        "@sentry/astro": "catalog:",
+        "@types/node": "catalog:",
+        "@vitest/coverage-v8": "catalog:",
+        "astro": "catalog:",
+        "oxlint-tsgolint": "catalog:",
+        "posthog-js": "catalog:",
+        "typescript": "catalog:typescript-7",
+        "vitest": "catalog:",
+      },
+      "peerDependencies": {
+        "@sentry/astro": "catalog:",
+        "astro": "catalog:",
+        "posthog-js": "catalog:",
       },
     },
     "workspaces/web-apps/packages/observability-tanstack-start": {
@@ -1318,6 +1342,8 @@
     "@davidjfelix/monicandavid.com": ["@davidjfelix/monicandavid.com@workspace:workspaces/web-apps/apps/monicandavid.com"],
 
     "@davidjfelix/observability": ["@davidjfelix/observability@workspace:workspaces/web-apps/packages/observability"],
+
+    "@davidjfelix/observability-astro": ["@davidjfelix/observability-astro@workspace:workspaces/web-apps/packages/observability-astro"],
 
     "@davidjfelix/observability-tanstack-start": ["@davidjfelix/observability-tanstack-start@workspace:workspaces/web-apps/packages/observability-tanstack-start"],
 

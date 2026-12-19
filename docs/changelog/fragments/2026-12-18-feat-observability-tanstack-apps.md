@@ -7,5 +7,5 @@ start-up code are deleted.
 
 Sentry in these apps now names each page load after its route pattern, not its URL, because the
 adapter uses the TanStack Router tracing integration. f311x had a start-up copy that nothing called;
-it now starts both tools when its build has a DSN or key. onvibes.org's e2e test of `/bugs` now
-expects 404, which the shared relay answers in a build with no DSN.
+it now starts both tools when its build has a DSN or key. The e2e tests of `/bugs` in onvibes.org
+and ravrun now expect 404, which the shared relay answers in a build with no DSN.

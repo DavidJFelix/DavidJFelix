@@ -7,7 +7,8 @@ import {encodeCookiePayload} from './github-auth'
 type FetchLike = (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>
 
 const CREDENTIALS = {clientId: 'client-id', clientSecret: 'client-secret'}
-const APP_AUTH = `Basic ${btoa('client-id:client-secret')}`
+const APP_TOKEN = async () => 'ghs_app'
+const APP_AUTH = 'Bearer ghs_app'
 const TOKEN = 'ghu_token'
 const VISITOR_AUTH = `Bearer ${TOKEN}`
 const JSON_MEDIA_TYPE = 'application/vnd.github+json'
@@ -121,6 +122,7 @@ test.each([
 
     const response = await handleDiffRequest(diffRequest(search), {
       credentials: CREDENTIALS,
+      appToken: APP_TOKEN,
       fetch: upstream.fetchImpl,
     })
 
@@ -186,6 +188,7 @@ const streamDiff = async (body: ReadableStream<Uint8Array>) => {
   })
   const response = await handleDiffRequest(diffRequest('path=/acme/widgets/pull/7'), {
     credentials: CREDENTIALS,
+    appToken: APP_TOKEN,
     fetch: upstream.fetchImpl,
   })
   expect(response.status).toBe(200)
@@ -255,6 +258,7 @@ test('a signed-out commit falls back to the commit diff API as the app', async (
 
   const response = await handleDiffRequest(diffRequest('path=/acme/widgets/commit/83fea5e'), {
     credentials: CREDENTIALS,
+    appToken: APP_TOKEN,
     fetch: upstream.fetchImpl,
   })
 
@@ -272,7 +276,7 @@ test('a commit opened from the pull request changes tab is fetched as that commi
 
   const response = await handleDiffRequest(
     diffRequest('path=/acme/widgets/pull/7/changes/83fea5e'),
-    {credentials: CREDENTIALS, fetch: upstream.fetchImpl},
+    {credentials: CREDENTIALS, appToken: APP_TOKEN, fetch: upstream.fetchImpl},
   )
 
   expect(response.status).toBe(200)
@@ -280,12 +284,13 @@ test('a commit opened from the pull request changes tab is fetched as that commi
   expect(upstream.calls).toEqual([{url: PUBLIC_COMMIT_URL, authorization: null, accept: null}])
 })
 
-test('a signed-out 404 spends nothing on the app credentials and asks for a sign-in', async () => {
+test('a signed-out 404 spends nothing on the app token and asks for a sign-in', async () => {
   const warn = spyOnWarnings()
   const upstream = stubUpstream({[PUBLIC_PULL_URL]: () => failureAnswer(404)})
 
   const response = await handleDiffRequest(diffRequest('path=/acme/widgets/pull/7'), {
     credentials: CREDENTIALS,
+    appToken: APP_TOKEN,
     fetch: upstream.fetchImpl,
   })
 
@@ -381,6 +386,7 @@ test('a signed-out diff both routes turn away reports the last status, the sign-
 
   const response = await handleDiffRequest(diffRequest('path=/acme/widgets/pull/7'), {
     credentials: CREDENTIALS,
+    appToken: APP_TOKEN,
     fetch: upstream.fetchImpl,
   })
 
@@ -420,6 +426,7 @@ test('a signed-out network failure is logged with its error and the fallback sti
 
   const response = await handleDiffRequest(diffRequest('path=/acme/widgets/pull/7'), {
     credentials: CREDENTIALS,
+    appToken: APP_TOKEN,
     fetch: upstream.fetchImpl,
   })
 
@@ -440,7 +447,7 @@ test('a non-GitHub patch that fails gets no sign-in, since signing in cannot rea
 
   const response = await handleDiffRequest(
     diffRequest('path=/acme/widgets/pulls/7&domain=tangled.org'),
-    {credentials: CREDENTIALS, fetch: upstream.fetchImpl},
+    {credentials: CREDENTIALS, appToken: APP_TOKEN, fetch: upstream.fetchImpl},
   )
 
   expect(response.status).toBe(503)
@@ -465,7 +472,7 @@ test.each([
 
     const response = await handleDiffRequest(
       diffRequest('path=/acme/widgets/pulls/7&domain=tangled.org', SESSION_COOKIE),
-      {credentials: CREDENTIALS, fetch: upstream.fetchImpl},
+      {credentials: CREDENTIALS, appToken: APP_TOKEN, fetch: upstream.fetchImpl},
     )
 
     expect(response.status).toBe(404)
@@ -491,6 +498,7 @@ test.each([
 
     const response = await handleDiffRequest(diffRequest(search, SESSION_COOKIE), {
       credentials: CREDENTIALS,
+      appToken: APP_TOKEN,
       fetch: upstream.fetchImpl,
     })
 
@@ -507,7 +515,7 @@ test('a Codeberg path that is not a diff is rejected without a fetch', async () 
 
   const response = await handleDiffRequest(
     diffRequest('path=/acme/widgets/issues/7&domain=codeberg.org'),
-    {credentials: CREDENTIALS, fetch: upstream.fetchImpl},
+    {credentials: CREDENTIALS, appToken: APP_TOKEN, fetch: upstream.fetchImpl},
   )
 
   expect(response.status).toBe(400)
@@ -560,6 +568,7 @@ test.each([
 
   const response = await handleDiffRequest(diffRequest(search), {
     credentials: CREDENTIALS,
+    appToken: APP_TOKEN,
     fetch: upstream.fetchImpl,
   })
 
@@ -578,7 +587,11 @@ test.each([
     return diffAnswer()
   }
 
-  await handleDiffRequest(diffRequest(search), {credentials: CREDENTIALS, fetch: fetchImpl})
+  await handleDiffRequest(diffRequest(search), {
+    credentials: CREDENTIALS,
+    appToken: APP_TOKEN,
+    fetch: fetchImpl,
+  })
 
   expect(fetchedURLs).not.toHaveLength(0)
   for (const {hostname, port, protocol} of fetchedURLs) {
@@ -623,7 +636,7 @@ test('a Codeberg diff that fails names the Codeberg page and offers no GitHub si
 
   const response = await handleDiffRequest(
     diffRequest('path=/acme/widgets/pulls/7&domain=codeberg.org'),
-    {credentials: CREDENTIALS, fetch: upstream.fetchImpl},
+    {credentials: CREDENTIALS, appToken: APP_TOKEN, fetch: upstream.fetchImpl},
   )
 
   expect(response.status).toBe(404)
@@ -640,7 +653,7 @@ test('a Codeberg diff that fails for a signed-in visitor asks GitHub nothing abo
 
   const response = await handleDiffRequest(
     diffRequest('path=/acme/widgets/pulls/7&domain=codeberg.org', SESSION_COOKIE),
-    {credentials: CREDENTIALS, fetch: upstream.fetchImpl},
+    {credentials: CREDENTIALS, appToken: APP_TOKEN, fetch: upstream.fetchImpl},
   )
 
   expect(response.status).toBe(404)
@@ -662,6 +675,7 @@ test('a signed-in diff retries github.com with the visitor token before the API,
     diffRequest('path=/acme/widgets/pull/7', SESSION_COOKIE),
     {
       credentials: CREDENTIALS,
+      appToken: APP_TOKEN,
       fetch: upstream.fetchImpl,
     },
   )
@@ -691,7 +705,7 @@ test('a signed-in diff sends the refreshed token and hands the browser the new s
 
   const response = await handleDiffRequest(
     diffRequest('path=/acme/widgets/pull/7', expiredCookie),
-    {credentials: CREDENTIALS, fetch: upstream.fetchImpl},
+    {credentials: CREDENTIALS, appToken: APP_TOKEN, fetch: upstream.fetchImpl},
   )
 
   expect(response.status).toBe(200)
@@ -714,6 +728,7 @@ test('a signed-in 404 still reaches the API as the visitor, whose token can see 
     diffRequest('path=/acme/widgets/pull/7', SESSION_COOKIE),
     {
       credentials: CREDENTIALS,
+      appToken: APP_TOKEN,
       fetch: upstream.fetchImpl,
     },
   )
@@ -733,7 +748,7 @@ test.each([
   {key: REJECTED_KEY, hold: 'credentials-rejected'},
   {key: RESERVED_KEY, hold: 'reserved'},
 ])(
-  'a signed-out diff leaves the app credentials alone while the edge remembers $hold',
+  'a signed-out diff leaves the app token alone while the edge remembers $hold',
   async ({key, hold}) => {
     const warn = spyOnWarnings()
     const {cache, entries} = fakeCache()
@@ -743,6 +758,7 @@ test.each([
     const response = await handleDiffRequest(diffRequest('path=/acme/widgets/pull/7'), {
       cache,
       credentials: CREDENTIALS,
+      appToken: APP_TOKEN,
       fetch: upstream.fetchImpl,
     })
 
@@ -757,14 +773,33 @@ test.each([
   },
 )
 
-test('remembers GitHub rejecting the app credentials, so the next signed-out diff does not offer them', async () => {
+test('a signed-out diff skips the API when GitHub gives the app no token', async () => {
+  const warn = spyOnWarnings()
+  const upstream = stubUpstream({[PUBLIC_PULL_URL]: () => failureAnswer(503)})
+
+  const response = await handleDiffRequest(diffRequest('path=/acme/widgets/pull/7'), {
+    credentials: CREDENTIALS,
+    appToken: async () => undefined,
+    fetch: upstream.fetchImpl,
+  })
+
+  expect(response.status).toBe(503)
+  expect(upstream.calls).toHaveLength(1)
+  expect(warn).toHaveBeenCalledWith(
+    'diff app fallback withheld',
+    expect.objectContaining({target: 'app-authenticated pull metadata', hold: 'no-token'}),
+  )
+  warn.mockRestore()
+})
+
+test('remembers GitHub rejecting the app token, so the next signed-out diff does not offer them', async () => {
   const warn = spyOnWarnings()
   const {cache, entries} = fakeCache()
   const upstream = stubUpstream({
     [PUBLIC_PULL_URL]: () => failureAnswer(503),
     [PULL_API_URL]: () => failureAnswer(401),
   })
-  const options = {cache, credentials: CREDENTIALS, fetch: upstream.fetchImpl}
+  const options = {cache, credentials: CREDENTIALS, appToken: APP_TOKEN, fetch: upstream.fetchImpl}
 
   const first = await handleDiffRequest(diffRequest('path=/acme/widgets/pull/7'), options)
   const second = await handleDiffRequest(diffRequest('path=/acme/widgets/pull/7'), options)
@@ -787,7 +822,7 @@ test('stays off the API until the reset once GitHub says the app budget is spent
     [PUBLIC_PULL_URL]: () => failureAnswer(503),
     [PULL_API_URL]: () => failureAnswer(429, {headers: {'retry-after': '30'}}),
   })
-  const options = {cache, credentials: CREDENTIALS, fetch: upstream.fetchImpl}
+  const options = {cache, credentials: CREDENTIALS, appToken: APP_TOKEN, fetch: upstream.fetchImpl}
 
   const first = await handleDiffRequest(diffRequest('path=/acme/widgets/pull/7'), options)
   const second = await handleDiffRequest(diffRequest('path=/acme/widgets/pull/7'), options)
@@ -823,7 +858,12 @@ test('stands down under the reserve after a fallback that succeeded reports a lo
           },
         }),
     })
-    const options = {cache, credentials: CREDENTIALS, fetch: upstream.fetchImpl}
+    const options = {
+      cache,
+      credentials: CREDENTIALS,
+      appToken: APP_TOKEN,
+      fetch: upstream.fetchImpl,
+    }
 
     const first = await handleDiffRequest(diffRequest('path=/acme/widgets/pull/7'), options)
     const second = await handleDiffRequest(diffRequest('path=/acme/widgets/pull/7'), options)
@@ -859,7 +899,7 @@ test('a signed-in diff never consults the app budget', async () => {
 
   const response = await handleDiffRequest(
     diffRequest('path=/acme/widgets/pull/7', SESSION_COOKIE),
-    {cache, credentials: CREDENTIALS, fetch: upstream.fetchImpl},
+    {cache, credentials: CREDENTIALS, appToken: APP_TOKEN, fetch: upstream.fetchImpl},
   )
 
   expect(response.status).toBe(200)

@@ -4,7 +4,7 @@ import {readDeployedVersion} from '@davidjfelix/og/version'
 import {createFileRoute} from '@tanstack/react-router'
 
 import {getDiffShareText, parseDiffCardPath} from '@/diffs/lib/diff-share-text'
-import {readGitHubAppCredentials} from '@/diffs/lib/github-auth'
+import {readAppPublicTokenSource} from '@/diffs/lib/github-app-public-token'
 import {fetchPublicPullRequest} from '@/diffs/lib/github-public-pull-request'
 import {isNullish} from '@/diffs/lib/nullish'
 import {diffCardTheme, site} from '@/site'
@@ -34,7 +34,7 @@ const card = ogCards({
         ? await fetchPublicPullRequest({
             repo: source.repo,
             number: source.number,
-            credentials: readGitHubAppCredentials(),
+            appToken: readAppPublicTokenSource(),
           })
         : undefined
     return {

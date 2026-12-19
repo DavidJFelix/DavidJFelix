@@ -8,7 +8,7 @@ export type GitHubFetch = (
 ) => ReturnType<typeof fetch>
 
 // A token is sent as a bearer token. The app's client id and secret are sent as
-// basic auth, which GitHub honors for public data only.
+// basic auth, which GitHub accepts only on the app's own token endpoints.
 export type GitHubAuthorization =
   | {kind: 'token'; token: string}
   | {kind: 'app'; credentials: {clientId: string; clientSecret: string}}

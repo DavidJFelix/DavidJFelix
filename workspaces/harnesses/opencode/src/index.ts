@@ -5,9 +5,18 @@ import type {ReviewAgent, ReviewAgentEnv} from './review-agent'
 export {ReviewAgent} from './review-agent'
 
 interface Env extends ReviewAgentEnv {
-  REVIEW_AGENT: DurableObjectNamespace<ReviewAgent>
   // Only the smoke test sets this (bin/smoke.ts).
   SMOKE_TEST?: string
+}
+
+// Gives `ctx.exports.ReviewAgent` the type of the Durable Object class.
+declare global {
+  namespace Cloudflare {
+    interface GlobalProps {
+      mainModule: {ReviewAgent: typeof ReviewAgent}
+      durableNamespaces: 'ReviewAgent'
+    }
+  }
 }
 
 const SMOKE_PROMPT = 'Reply with the one word: ready'
@@ -199,11 +208,11 @@ const askWithAnswerCall = (agent: Agent) =>
 
 // The Worker has no public host, so only the smoke test reaches this handler.
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (env.SMOKE_TEST !== 'true') {
       return new Response('Not found', {status: 404})
     }
-    const agent = env.REVIEW_AGENT.getByName('smoke')
+    const agent = ctx.exports.ReviewAgent.getByName('smoke')
     switch (new URL(request.url).pathname) {
       case '/smoke':
         return Response.json(await askWithoutTools(agent))

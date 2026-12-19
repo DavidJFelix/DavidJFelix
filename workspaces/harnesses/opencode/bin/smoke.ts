@@ -1,9 +1,9 @@
 /// <reference types="bun" />
-// Pre-merge smoke gate: boots the Worker in workerd (`wrangler dev`) and sends
-// requests through the ReviewAgent Durable Object. OpenCode starts in the
-// object, calls the model, and returns the answers with their usage. A local
-// server answers in place of OpenRouter, so the test needs no secret and no
-// network.
+// Pre-merge smoke gate: boots the Worker build of `vite build --mode smoke` in
+// workerd (`vite preview`) and sends requests through the ReviewAgent Durable
+// Object. OpenCode starts in the object, calls the model, and returns the
+// answers with their usage. A local server answers in place of OpenRouter, so
+// the test needs no secret and no network.
 //
 // 1. `/smoke` sends a request without tools. The model must get no tools and
 //    the system prompt of the request.
@@ -45,10 +45,13 @@
 //
 // The Worker serves these paths only when SMOKE_TEST is `true`, which only this
 // script sets.
+//
+// Before the Worker starts, the script reads the build. Cloudflare counts the
+// compile of the main module and of its static imports in the Worker start,
+// which it limits to 1 second. OpenCode must stay out of them.
 
-import {mkdtempSync, rmSync} from 'node:fs'
-import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {existsSync, readFileSync, statSync} from 'node:fs'
+import {dirname, resolve} from 'node:path'
 
 const PORT = Number(process.env.SMOKE_PORT ?? 4391)
 const MODEL_PORT = Number(process.env.SMOKE_MODEL_PORT ?? 4392)
@@ -80,9 +83,39 @@ const ANSWER_CALL_CAPS = {...CAPS, reasoning: {effort: 'none'}}
 // One for each request of `/smoke/answer-call`.
 const ANSWER_CALL_COUNT = 3
 
-// A new directory for the Durable Object storage of each run, so that each run
-// starts with an empty database.
-const STATE_DIR = mkdtempSync(join(tmpdir(), 'harness-opencode-smoke-'))
+const BUILD_CONFIG = '.cloudflare/output/v1/config.json'
+const MAIN_MODULE = '.cloudflare/output/v1/workers/default/bundle/index.js'
+// The startup modules are about 210 KB, the whole Worker about 16 MB.
+const MAX_STARTUP_BYTES = 1024 * 1024
+const STATIC_IMPORT =
+  /(?:^|[;}\n])\s*(?:import|export)\s*(?:[\w$*{}\s,]+from\s*)?["'](\.[^"']+)["']/g
+
+function startupModules(file: string, seen = new Set<string>()): Set<string> {
+  if (!seen.has(file) && existsSync(file)) {
+    seen.add(file)
+    for (const [, path] of readFileSync(file, 'utf8').matchAll(STATIC_IMPORT)) {
+      startupModules(resolve(dirname(file), path), seen)
+    }
+  }
+  return seen
+}
+
+function checkBuild(): string | null {
+  if (!existsSync(BUILD_CONFIG)) {
+    return 'the build is missing -- run `bun run smoke`, which builds it'
+  }
+  const config: unknown = JSON.parse(readFileSync(BUILD_CONFIG, 'utf8'))
+  const mode =
+    isRecord(config) && isRecord(config.buildContext) ? config.buildContext.mode : undefined
+  if (mode !== 'smoke') {
+    return `the build has the mode ${String(mode)}, not smoke -- run \`bun run smoke\`, which builds it`
+  }
+  const modules = startupModules(MAIN_MODULE)
+  const bytes = [...modules].reduce((sum, file) => sum + statSync(file).size, 0)
+  return bytes > MAX_STARTUP_BYTES
+    ? `the main module and its static imports are ${bytes} bytes, more than ${MAX_STARTUP_BYTES}: is OpenCode imported statically?`
+    : null
+}
 
 interface ModelCall {
   model: string
@@ -199,6 +232,12 @@ function streamAnswer(call: ModelCall): Response {
   )
 }
 
+const buildProblem = checkBuild()
+if (buildProblem !== null) {
+  console.error(`::error::smoke test failed — ${buildProblem}`)
+  process.exit(1)
+}
+
 const modelServer = Bun.serve({
   port: MODEL_PORT,
   hostname: '127.0.0.1',
@@ -216,26 +255,32 @@ const modelServer = Bun.serve({
   },
 })
 
-// The script starts the wrangler binary itself, not through `bun run`. A kill
-// of the `bun run` wrapper does not stop the server, which then keeps the port.
+// The script starts the vite binary itself, not through `bun run`. A kill of
+// the `bun run` wrapper does not stop the server, which then keeps the port.
+// The smoke mode declares the three values as secrets, and a declared secret
+// gets its local value from the process environment. vite.config.ts keeps the
+// Durable Object storage in memory, so each run starts with an empty database.
 const worker = Bun.spawn(
   [
-    'node_modules/.bin/wrangler',
-    'dev',
-    '--ip',
+    'node_modules/.bin/vite',
+    'preview',
+    '--host',
     '127.0.0.1',
     '--port',
     String(PORT),
-    '--persist-to',
-    STATE_DIR,
-    '--var',
-    'SMOKE_TEST:true',
-    '--var',
-    'OPENROUTER_API_KEY:smoke',
-    '--var',
-    `OPENROUTER_BASE_URL:http://127.0.0.1:${MODEL_PORT}/api/v1`,
+    '--strictPort',
   ],
-  {env: {...process.env, CI: 'true'}, stdout: 'ignore', stderr: 'ignore'},
+  {
+    env: {
+      ...process.env,
+      CI: 'true',
+      SMOKE_TEST: 'true',
+      OPENROUTER_API_KEY: 'smoke',
+      OPENROUTER_BASE_URL: `http://127.0.0.1:${MODEL_PORT}/api/v1`,
+    },
+    stdout: 'ignore',
+    stderr: 'ignore',
+  },
 )
 
 // Any HTTP answer means that the Worker runs. `/` answers 404.
@@ -565,7 +610,6 @@ try {
   await Promise.race([worker.exited, Bun.sleep(3_000)])
   worker.kill('SIGKILL')
   await modelServer.stop(true)
-  rmSync(STATE_DIR, {recursive: true, force: true})
 }
 
 process.exit(exitCode)

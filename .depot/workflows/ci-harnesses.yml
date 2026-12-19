@@ -63,9 +63,11 @@ jobs:
         run: bun run format
       - name: vitest
         run: bun run test
-      - name: wrangler deploy --dry-run
+      - name: vite build
         run: bun run build
-      # Starts the Worker in workerd and sends one prompt through the harness
-      # to a local server that answers in place of the model provider.
+      # Builds the Worker in the smoke mode, checks that OpenCode stays out of
+      # the modules that load at Worker start, starts the build in workerd, and
+      # sends prompts through the harness to a local server that answers in
+      # place of the model provider.
       - name: smoke
         run: bun run smoke

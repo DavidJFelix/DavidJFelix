@@ -2,6 +2,7 @@
 assetsignore
 harfbuzzjs
 libdom
+nitropack
 # Bun shell's method that returns a failed command's result instead of throwing
 nothrow
 resvg

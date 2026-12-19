@@ -8,10 +8,12 @@ The plans: [revision.city](../../../../docs/projects/revision-city/plan.md) and
 
 1. Run `bun install` at the repo root, then `bun run prepare` here (Panda codegen).
 2. Copy `.dev.vars.example` to `.dev.vars` and fill in the values that you need. Each name is
-   optional: without the two `GITHUB_APP_CLIENT_*` names the sign-in routes answer 503, and without
-   `GITHUB_WEBHOOK_SECRET` the webhook answers 503. Placeholders for the two sign-in names are
-   enough for the sign-in e2e tests. `vite dev` reads the file; a local `vite preview` reads it only
-   for a `bun run build --mode development` build, because only that mode declares the secrets.
+   optional: without the two `GITHUB_APP_CLIENT_*` names or `GITHUB_TOKEN_KEYS` the sign-in routes
+   answer 503, and without `GITHUB_WEBHOOK_SECRET` the webhook answers 503. Placeholders for the two
+   `GITHUB_APP_CLIENT_*` names are enough for the sign-in e2e tests; `GITHUB_TOKEN_KEYS` needs a
+   well-formed key (see `.dev.vars.example`). `vite dev` reads the file; a local `vite preview`
+   reads it only for a `bun run build --mode development` build, because only that mode declares the
+   secrets.
 3. Make the local D1 database:
    `bun x cf d1 migrations apply e62e3ce1-5045-4b3f-a557-b05a13b0095f --local --dir drizzle`. Run it
    again after a pull request adds a migration in `drizzle/`.

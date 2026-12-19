@@ -2,6 +2,7 @@ import {expect, test, vi} from 'vitest'
 
 import {encodeCookiePayload} from '@/diffs/lib/github-auth'
 import {clearGitHubDiffFileServerCache} from '@/diffs/lib/github-diff-file-server'
+import {signInForTest} from '@/diffs/lib/test-sign-in'
 import {MAX_FILES_PER_REQUEST} from './symbol-diff-client'
 import {handleSymbolDiffRequest} from './symbol-diff-endpoint'
 
@@ -10,7 +11,8 @@ const CODEBERG_PULL = '/acme/widgets/pulls/7'
 const CODEBERG_PULL_API = 'https://codeberg.org/api/v1/repos/acme/widgets/pulls/7'
 const GITHUB_PULL = '/acme/widgets/pull/7'
 const CREDENTIALS = {clientId: 'Iv1.test-client', clientSecret: 'test-secret'}
-const SESSION_COOKIE = `diffs-github-auth=${encodeCookiePayload({accessToken: 'ghu_token', login: 'reviewer'})}`
+const {cookie: SESSION_COOKIE, readAccounts} = await signInForTest()
+const OLD_SESSION_COOKIE = `diffs-github-auth=${encodeCookiePayload({accessToken: 'ghu_old', login: 'reviewer'})}`
 
 // fetch by call signature only: lib.dom types `typeof fetch` with a required
 // static `preconnect`, which a stub cannot (and need not) satisfy.
@@ -49,14 +51,11 @@ function stubCodeberg() {
   })
 }
 
-// Answers the token refresh, the pull request lookup, the merge base and the
-// file reads. The merge base and the head have a different body of `greet`.
+// Answers the pull request lookup, the merge base and the file reads. The
+// merge base and the head have a different body of `greet`.
 function stubGitHub() {
   return vi.fn<FetchLike>(async (input) => {
     const url = toHref(input)
-    if (url.includes('/login/oauth/access_token')) {
-      return Response.json({access_token: 'ghu_new', expires_in: 28_800})
-    }
     if (url.includes('/pulls/7')) {
       return Response.json({
         base: {sha: 'base-sha', repo: {full_name: 'acme/widgets'}},
@@ -155,6 +154,7 @@ test('reads a GitHub diff signed out without an Authorization header', async () 
 
   const response = await handleSymbolDiffRequest(createGitHubRequest(), {
     credentials: CREDENTIALS,
+    readAccounts,
     fetch: fetcher,
   })
 
@@ -168,7 +168,7 @@ test('reads a GitHub diff signed out without an Authorization header', async () 
 test('reads a GitHub diff signed in with the session token and keeps it out of the shared cache', async () => {
   clearGitHubDiffFileServerCache()
   const fetcher = stubGitHub()
-  const options = {credentials: CREDENTIALS, fetch: fetcher}
+  const options = {credentials: CREDENTIALS, readAccounts, fetch: fetcher}
 
   const signedIn = await handleSymbolDiffRequest(createGitHubRequest(SESSION_COOKIE), options)
   await readLines(signedIn)
@@ -185,24 +185,20 @@ test('reads a GitHub diff signed in with the session token and keeps it out of t
   expect(fetcher.mock.calls.length).toBe(signedInCalls * 2)
 })
 
-test('a refreshed session cookie reaches the browser', async () => {
+test('reads a GitHub diff signed out for an old session cookie and clears it', async () => {
   clearGitHubDiffFileServerCache()
   const fetcher = stubGitHub()
-  const expiredCookie = `diffs-github-auth=${encodeCookiePayload({
-    accessToken: 'ghu_old',
-    accessTokenExpiresAt: Date.now() - 1000,
-    refreshToken: 'ghr_refresh',
-    login: 'reviewer',
-  })}`
 
-  const response = await handleSymbolDiffRequest(createGitHubRequest(expiredCookie), {
+  const response = await handleSymbolDiffRequest(createGitHubRequest(OLD_SESSION_COOKIE), {
     credentials: CREDENTIALS,
+    readAccounts,
     fetch: fetcher,
   })
   await readLines(response)
 
-  expect(response.headers.get('set-cookie')).toContain('diffs-github-auth=')
-  expect(authorizationHeaders(fetcher)).toContain('Bearer ghu_new')
+  expect(response.headers.get('set-cookie')).toContain('diffs-github-auth=;')
+  expect(fetcher).toHaveBeenCalled()
+  expect(authorizationHeaders(fetcher).every((header) => header === null)).toBe(true)
 })
 
 test('keeps symbol diffs out of shared caches', async () => {

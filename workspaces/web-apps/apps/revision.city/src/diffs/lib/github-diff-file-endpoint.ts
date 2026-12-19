@@ -18,12 +18,15 @@ const CHANGE_TYPES = new Set<ChangeTypes>([
   'rename-pure',
 ])
 
-type GitHubDiffFileRequestOptions = Pick<GitHubAuthOptions, 'credentials' | 'fetch'>
+type GitHubDiffFileRequestOptions = Pick<
+  GitHubAuthOptions,
+  'credentials' | 'fetch' | 'readAccounts'
+>
 
 // Expands a diff entry into full old/new file contents via the GitHub API so
 // the viewer can show unchanged context lines. Requires a signed-in GitHub
-// session; the token comes from the HttpOnly session cookie, never from the
-// client request itself.
+// session; the token comes from the account session that the HttpOnly cookie
+// names, never from the client request itself.
 export async function handleGitHubDiffFileRequest(
   request: Request,
   options: GitHubDiffFileRequestOptions = {},

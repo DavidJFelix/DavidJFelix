@@ -19,6 +19,7 @@ import { Route as DiagSplatRouteImport } from './routes/diag/$'
 import { Route as DiffsIndexRouteImport } from './routes/diffs/index'
 import { Route as DiffsSplatRouteImport } from './routes/diffs/$'
 import { Route as OgDefaultDotpngRouteImport } from './routes/og/default[.]png'
+import { Route as ApiDebugGithubEgressRouteImport } from './routes/api/debug/github-egress'
 import { Route as ApiDiffsCodebergDiffFileRouteImport } from './routes/api/diffs/codeberg-diff-file'
 import { Route as ApiDiffsDiffRouteImport } from './routes/api/diffs/diff'
 import { Route as ApiDiffsGithubCompareStatusRouteImport } from './routes/api/diffs/github-compare-status'
@@ -81,6 +82,11 @@ const DiffsSplatRoute = DiffsSplatRouteImport.update({
 const OgDefaultDotpngRoute = OgDefaultDotpngRouteImport.update({
   id: '/og/default.png',
   path: '/og/default.png',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDebugGithubEgressRoute = ApiDebugGithubEgressRouteImport.update({
+  id: '/api/debug/github-egress',
+  path: '/api/debug/github-egress',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDiffsCodebergDiffFileRoute =
@@ -163,6 +169,7 @@ export interface FileRoutesByFullPath {
   '/diffs/$': typeof DiffsSplatRoute
   '/og/default.png': typeof OgDefaultDotpngRoute
   '/diffs/': typeof DiffsIndexRoute
+  '/api/debug/github-egress': typeof ApiDebugGithubEgressRoute
   '/api/diffs/codeberg-diff-file': typeof ApiDiffsCodebergDiffFileRoute
   '/api/diffs/diff': typeof ApiDiffsDiffRoute
   '/api/diffs/github-compare-status': typeof ApiDiffsGithubCompareStatusRoute
@@ -187,6 +194,7 @@ export interface FileRoutesByTo {
   '/diffs/$': typeof DiffsSplatRoute
   '/og/default.png': typeof OgDefaultDotpngRoute
   '/diffs': typeof DiffsIndexRoute
+  '/api/debug/github-egress': typeof ApiDebugGithubEgressRoute
   '/api/diffs/codeberg-diff-file': typeof ApiDiffsCodebergDiffFileRoute
   '/api/diffs/diff': typeof ApiDiffsDiffRoute
   '/api/diffs/github-compare-status': typeof ApiDiffsGithubCompareStatusRoute
@@ -213,6 +221,7 @@ export interface FileRoutesById {
   '/diffs/$': typeof DiffsSplatRoute
   '/og/default.png': typeof OgDefaultDotpngRoute
   '/diffs/': typeof DiffsIndexRoute
+  '/api/debug/github-egress': typeof ApiDebugGithubEgressRoute
   '/api/diffs/codeberg-diff-file': typeof ApiDiffsCodebergDiffFileRoute
   '/api/diffs/diff': typeof ApiDiffsDiffRoute
   '/api/diffs/github-compare-status': typeof ApiDiffsGithubCompareStatusRoute
@@ -240,6 +249,7 @@ export interface FileRouteTypes {
     | '/diffs/$'
     | '/og/default.png'
     | '/diffs/'
+    | '/api/debug/github-egress'
     | '/api/diffs/codeberg-diff-file'
     | '/api/diffs/diff'
     | '/api/diffs/github-compare-status'
@@ -264,6 +274,7 @@ export interface FileRouteTypes {
     | '/diffs/$'
     | '/og/default.png'
     | '/diffs'
+    | '/api/debug/github-egress'
     | '/api/diffs/codeberg-diff-file'
     | '/api/diffs/diff'
     | '/api/diffs/github-compare-status'
@@ -289,6 +300,7 @@ export interface FileRouteTypes {
     | '/diffs/$'
     | '/og/default.png'
     | '/diffs/'
+    | '/api/debug/github-egress'
     | '/api/diffs/codeberg-diff-file'
     | '/api/diffs/diff'
     | '/api/diffs/github-compare-status'
@@ -313,6 +325,7 @@ export interface RootRouteChildren {
   ApiInboxRoute: typeof ApiInboxRoute
   DiagSplatRoute: typeof DiagSplatRoute
   OgDefaultDotpngRoute: typeof OgDefaultDotpngRoute
+  ApiDebugGithubEgressRoute: typeof ApiDebugGithubEgressRoute
   ApiDiffsCodebergDiffFileRoute: typeof ApiDiffsCodebergDiffFileRoute
   ApiDiffsDiffRoute: typeof ApiDiffsDiffRoute
   ApiDiffsGithubCompareStatusRoute: typeof ApiDiffsGithubCompareStatusRoute
@@ -398,6 +411,13 @@ declare module '@tanstack/react-router' {
       path: '/og/default.png'
       fullPath: '/og/default.png'
       preLoaderRoute: typeof OgDefaultDotpngRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/debug/github-egress': {
+      id: '/api/debug/github-egress'
+      path: '/api/debug/github-egress'
+      fullPath: '/api/debug/github-egress'
+      preLoaderRoute: typeof ApiDebugGithubEgressRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/diffs/codeberg-diff-file': {
@@ -517,6 +537,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiInboxRoute: ApiInboxRoute,
   DiagSplatRoute: DiagSplatRoute,
   OgDefaultDotpngRoute: OgDefaultDotpngRoute,
+  ApiDebugGithubEgressRoute: ApiDebugGithubEgressRoute,
   ApiDiffsCodebergDiffFileRoute: ApiDiffsCodebergDiffFileRoute,
   ApiDiffsDiffRoute: ApiDiffsDiffRoute,
   ApiDiffsGithubCompareStatusRoute: ApiDiffsGithubCompareStatusRoute,

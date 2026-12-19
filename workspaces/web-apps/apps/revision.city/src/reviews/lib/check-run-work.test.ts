@@ -1,3 +1,4 @@
+import type {WorkflowStepConfig} from 'cloudflare:workers'
 import {deserialize, serialize} from 'node:v8'
 import {expect, test, vi} from 'vitest'
 import {type RunCheckRunWorkParams, runCheckRunWork} from './check-run-work'
@@ -5,6 +6,7 @@ import {createMemoryReviewRunStore, type ReviewRun, type ReviewRunStatus} from '
 import type {RunStep} from './run-review'
 import type {CheckRunWorkParams} from './webhook'
 import type {LogWideEvent} from './wide-event'
+import {createRunStep, type DurableStep} from './workflow-step'
 
 const installation = {installationId: 5, repositoryId: 9, owner: 'DavidJFelix', name: 'DavidJFelix'}
 const threadSync: CheckRunWorkParams = {kind: 'thread-sync', ...installation, pullNumber: 769}
@@ -151,6 +153,83 @@ test('runCheckRunWork logs the error and throws again when the GitHub work fails
   expect(setStatus).not.toHaveBeenCalled()
   expect(log.mock.calls).toEqual([
     [{...threadSyncEvent, result: 'error', error: 'Error: GitHub is down'}],
+  ])
+})
+
+const HOUR_MS = 60 * 60_000
+const DAY_MS = 24 * HOUR_MS
+const GITHUB_ERROR = 'GitHub answered 502'
+
+// The retries of CheckRunWorkflow (check-run-workflow.ts): about 70 s in total.
+const workflowConfig = {
+  retries: {limit: 3, delay: ({ctx}: {ctx: {attempt: number}}) => 10_000 * 2 ** (ctx.attempt - 1)},
+  timeout: '1 minute',
+} satisfies WorkflowStepConfig
+
+// Cloudflare runs attempt 1 first. After a failed attempt, it waits the delay
+// that the config gives for that attempt, up to the retry limit.
+const createClockStep = (clock: {now: number}): DurableStep => ({
+  do: async <Result extends Rpc.Serializable<Result>>(
+    name: string,
+    config: WorkflowStepConfig,
+    run: (context: {attempt: number}) => Promise<Result>,
+  ) => {
+    const tryAttempt = async (attempt: number): Promise<Result> => {
+      try {
+        return await run({attempt})
+      } catch (error) {
+        const {limit = 0, delay} = config.retries ?? {}
+        if (attempt > limit || !(error instanceof Error)) {
+          throw error
+        }
+        if (typeof delay !== 'function') {
+          throw new Error('The clock step reads only a delay function', {cause: error})
+        }
+        const ctx = {step: {name, count: 1}, attempt, config: {retries: {limit}}}
+        clock.now += Number(await delay({ctx, error}))
+        return tryAttempt(attempt + 1)
+      }
+    }
+    return tryAttempt(1)
+  },
+})
+
+function setupOutage(outageMs: number) {
+  const clock = {now: 0}
+  const syncCheckRun = vi.fn<RunCheckRunWorkParams['syncCheckRun']>(async () => {
+    if (clock.now < outageMs) {
+      throw new Error(GITHUB_ERROR)
+    }
+    return {result: 'reopened', checkRunId: 31, status: 'failed-resolvable'}
+  })
+  const step = createRunStep({step: createClockStep(clock), config: workflowConfig})
+  return {clock, ...setup('resolved', {step, syncCheckRun})}
+}
+
+test.each([
+  {outage: '2 minutes', outageMs: 2 * 60_000},
+  {outage: '10 days', outageMs: 10 * DAY_MS},
+])(
+  'runCheckRunWork syncs a reopened thread within an hour after a GitHub outage of $outage',
+  async ({outageMs}) => {
+    const {clock, params, runs, log} = setupOutage(outageMs)
+
+    await runCheckRunWork(params)
+
+    expect(clock.now - outageMs).toBeLessThanOrEqual(HOUR_MS)
+    expect(runs.get('run-1')).toEqual(storedRun({status: 'failed-resolvable'}))
+    expect(log.mock.calls).toEqual([[{...threadSyncEvent, result: 'reopened'}]])
+  },
+)
+
+test('runCheckRunWork stops a thread sync after 15 days of GitHub errors', async () => {
+  const {clock, params, log} = setupOutage(Number.POSITIVE_INFINITY)
+
+  await expect(runCheckRunWork(params)).rejects.toThrow(GITHUB_ERROR)
+
+  expect(clock.now).toBeGreaterThan(15 * DAY_MS)
+  expect(log.mock.calls).toEqual([
+    [{...threadSyncEvent, result: 'error', error: `Error: ${GITHUB_ERROR}`}],
   ])
 })
 

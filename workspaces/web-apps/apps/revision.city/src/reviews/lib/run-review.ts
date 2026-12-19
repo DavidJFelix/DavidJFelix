@@ -13,7 +13,7 @@ import type {Chat} from './openrouter'
 import {createCheckRun, postReview, removeLabel, updateCheckRun} from './publish-review'
 import {readBaseGuides} from './repository-guides'
 import {loadRepositorySnapshot} from './repository-snapshot'
-import {listResolvedFingerprints, syncCheckRunWithThreads} from './resolved-threads'
+import {listResolvedFingerprints} from './resolved-threads'
 import {createReviewAgentAsk, type ReviewAgent} from './review-agent'
 import {probeReviewAgent} from './review-agent-probe'
 import {renderFileList, renderPullRequestDescription} from './review-chunks'
@@ -38,7 +38,12 @@ import {runShadowReview} from './shadow-review'
 import {addRunNote, formatRunSection, updateSummaryComment} from './summary-comment'
 import type {SummaryCommentLock} from './summary-comment-lock'
 import {createToolLoop} from './tool-loop'
-import type {ReviewRunParams} from './webhook'
+import {
+  type CheckRunWorkParams,
+  createInstance,
+  type ReviewRunParams,
+  type WorkflowBinding,
+} from './webhook'
 import {type LogWideEvent, logWideEvent, type WideEventFields, withChatEvents} from './wide-event'
 
 export interface StepAttempt {
@@ -47,11 +52,18 @@ export interface StepAttempt {
   isLastAttempt: boolean
 }
 
+export interface StepOptions {
+  // `until-stale` tries the step again for longer than GitHub keeps a check
+  // run in progress (src/reviews/lib/workflow-step.ts).
+  retries?: 'default' | 'until-stale'
+}
+
 // Runs one durable step. When the Workflow instance restarts, a step that
 // finished returns its saved result and does not run again.
 export type RunStep = <Result extends Rpc.Serializable<Result>>(
   name: string,
   run: (attempt: StepAttempt) => Promise<Result>,
+  options?: StepOptions,
 ) => Promise<Result>
 
 // Each chunk costs one chunk review for each reviewer, so a review covers at
@@ -79,6 +91,7 @@ export interface RunReviewParams extends ReviewRunParams {
   store: ChunkReviewStore
   summaryCommentLock: SummaryCommentLock
   reviewRunStore: ReviewRunStore
+  checkRunWorkflow: WorkflowBinding<CheckRunWorkParams>
   model: string
   // From the REVIEW_ENGINE setting.
   engine: ReviewEngineSetting
@@ -91,6 +104,7 @@ export interface RunReviewParams extends ReviewRunParams {
 
 export async function runReview({
   installationId,
+  repositoryId,
   owner,
   name,
   pullNumber,
@@ -104,6 +118,7 @@ export async function runReview({
   store,
   summaryCommentLock,
   reviewRunStore,
+  checkRunWorkflow,
   model,
   engine,
   reviewAgent,
@@ -340,26 +355,25 @@ export async function runReview({
     } else {
       await finishRun(reviewedOutcome, outcome.reported)
       if (resolvable) {
-        // The step saves the result of the sync, so that a restart after the
-        // sync still stores the new status. A failed sync leaves the check run
-        // failed, and only warns.
-        const synced = await step('sync check run with threads', () =>
-          syncCheckRunWithThreads(pull).catch((error: unknown) => {
-            console.warn('Could not sync the check run with the threads', {
+        // A CheckRunWorkflow instance runs the sync, so that it never runs at
+        // the same time as a sync of the webhook. If the instance cannot
+        // start, the check run stays failed.
+        await step('queue sync with threads', async ({isLastAttempt}) => {
+          await createInstance({
+            workflow: checkRunWorkflow,
+            id: `thread-sync-check-run-${checkRunId}`,
+            params: {kind: 'thread-sync', installationId, repositoryId, owner, name, pullNumber},
+          }).catch((error: unknown) => {
+            if (!isLastAttempt) {
+              throw error
+            }
+            console.warn('Could not queue the sync of the check run with the threads', {
               ...runFields,
               error: String(error),
             })
-            return null
-          }),
-        )
-        if (synced !== null && synced.result !== 'unchanged') {
-          await storeRun('store run status', () =>
-            reviewRunStore.setStatusByCheckRunId({
-              checkRunId: synced.checkRunId,
-              status: synced.status,
-            }),
-          )
-        }
+          })
+          return null
+        })
       }
       await editSummaryComment('update summary comment', async () => {
         const {title} = formatCheckRunOutput({
@@ -440,11 +454,17 @@ export async function runReview({
     // Logged before the failure report, because the report also fails when
     // GitHub is down.
     await logError(startedFields, error)
-    await step('report failure', () =>
-      complete('failed', {
-        title: 'The review failed',
-        summary: neutralizeMarkdown(String(error).slice(0, 1000)),
-      }),
+    // No other code completes a check run that is in progress, and GitHub
+    // shows no Re-run on it. So the report tries again for longer than GitHub
+    // keeps the check run in progress.
+    await step(
+      'report failure',
+      () =>
+        complete('failed', {
+          title: 'The review failed',
+          summary: neutralizeMarkdown(String(error).slice(0, 1000)),
+        }),
+      {retries: 'until-stale'},
     )
     await finishRun('failed')
     throw error

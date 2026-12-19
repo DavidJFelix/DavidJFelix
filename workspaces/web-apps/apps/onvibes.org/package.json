@@ -24,6 +24,8 @@
     "test:e2e:update": "playwright test --update-snapshots"
   },
   "dependencies": {
+    "@davidjfelix/observability": "workspace:*",
+    "@davidjfelix/observability-tanstack-start": "workspace:*",
     "@davidjfelix/og": "workspace:*",
     "@davidjfelix/theme": "workspace:*",
     "@sentry/cloudflare": "catalog:",

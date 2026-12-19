@@ -41,6 +41,7 @@
     "vitest": "catalog:"
   },
   "dependencies": {
+    "@davidjfelix/observability-tanstack-start": "workspace:*",
     "@davidjfelix/og": "workspace:*",
     "@davidjfelix/theme": "workspace:*",
     "@sentry/cloudflare": "catalog:",

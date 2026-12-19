@@ -1,7 +1,9 @@
+import {startBrowserObservability} from '@davidjfelix/observability-tanstack-start/browser'
 import {createRouter as createTanStackRouter} from '@tanstack/react-router'
 
 import {installMissingChunkReload} from './lib/missing-chunk-reload'
-import {initClientObservability} from './observability/client'
+import {scrubSentryEvent, scrubSentrySpan} from './lib/telemetry-scrub'
+import {resolveSentryEnvironment} from './observability/config'
 import {routerErrorOptions} from './router-error-options'
 import {routeTree} from './routeTree.gen'
 
@@ -15,10 +17,14 @@ export function getRouter() {
   })
 
   // Browser-only: SSR builds dead-code-eliminate this, so the SDKs never enter
-  // the worker bundle. Each observability integration is off until the build
-  // sets its VITE_PUBLIC_* var (see src/observability).
+  // the worker bundle.
   if (!import.meta.env.SSR) {
-    initClientObservability({router})
+    startBrowserObservability({
+      router,
+      environment: resolveSentryEnvironment(import.meta.env.VITE_PUBLIC_DEPLOY_ENV),
+      beforeSend: (event) => scrubSentryEvent({event, origin: location.origin}),
+      beforeSendSpan: (span) => scrubSentrySpan({span, origin: location.origin}),
+    })
     installMissingChunkReload()
   }
 

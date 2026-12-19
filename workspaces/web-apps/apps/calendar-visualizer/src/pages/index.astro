@@ -2,19 +2,12 @@
 import {ogTags} from '@davidjfelix/og'
 import {createThemeBootstrapScript} from '@davidjfelix/theme/bootstrap'
 import {css} from '../../styled-system/css'
-import Analytics from '../components/Analytics.astro'
 import {Calendar} from '../components/calendar'
 import ThemeToggle from '../components/theme-toggle.astro'
 import '../index.css'
 
 const title = 'Calendar Visualizer'
 const description = 'A full-year calendar that overlays weekends, holidays, and your own phases.'
-
-// Only ship analytics on builds that carry the key (production deploy). The
-// component guards on the key at runtime too; gating the render here keeps it out
-// of local/CI/preview output entirely. Sentry is injected separately by the
-// @sentry/astro integration when PUBLIC_SENTRY_DSN is set.
-const posthogEnabled = Boolean(import.meta.env.PUBLIC_POSTHOG_KEY)
 
 // Stringified at build time into the pre-paint inline script -- the only code
 // that can run before first paint.
@@ -49,7 +42,6 @@ const themeBootstrapScript = createThemeBootstrapScript({storageKey: 'theme'})
       siteName: 'Calendar Visualizer',
       twitter: {card: 'summary'},
     }).map((tag) => <meta {...tag} />)}
-    {posthogEnabled && <Analytics />}
   </head>
   <!--
     `day` (not `canvas`) for the page bg: it is the same white/stone.950 the

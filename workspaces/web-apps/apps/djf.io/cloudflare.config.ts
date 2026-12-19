@@ -5,9 +5,9 @@ export default defineConfig({
     name: 'djf-io',
     // The handler of the @astrojs/cloudflare adapter, wrapped with the Markdown
     // for Agents content negotiation (src/lib/markdown-for-agents.ts). The
-    // on-demand routes (src/pages/bugs.ts, src/pages/diag) render here. The
-    // worker gets the prerendered pages from the assets, and converts them to
-    // markdown if the request asks for it.
+    // on-demand relays at /bugs and /diag render here. The worker gets the
+    // prerendered pages from the assets, and converts them to markdown if the
+    // request asks for it.
     entrypoint: './src/worker.ts',
     compatibilityDate: '2026-12-01',
     compatibilityFlags: ['nodejs_compat'],

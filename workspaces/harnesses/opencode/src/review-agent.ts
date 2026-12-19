@@ -51,8 +51,9 @@ export class ReviewAgent extends DurableObject<ReviewAgentEnv> {
 
   private readonly harness = new OpenCodeHarness({
     opencode: async ({storage}) => {
-      // OpenCode is most of the bundle. A static import runs all of it when the
-      // Worker starts: about 250 ms of the 1 second that Cloudflare allows.
+      // OpenCode is most of the Worker. The build puts it in modules of its own.
+      // They compile at this first import, not at Worker start, where
+      // Cloudflare allows 1 second.
       const {OpenCodeWorkerd} = await import('@opencode/sdk/workerd')
       return OpenCodeWorkerd.create({
         storage,

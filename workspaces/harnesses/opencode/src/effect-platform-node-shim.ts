@@ -1,4 +1,4 @@
-// wrangler.jsonc aliases `@effect/platform-node` to this module. The index of
+// vite.config.ts aliases `@effect/platform-node` to this module. The index of
 // that package loads Node HTTP modules that call `createRequire(import.meta.url)`
 // at load time. In workerd, `import.meta.url` is undefined. The workerd build of
 // `@opencode/server` 2.4.2 uses only `NodeHttpServerRequest` from the index. If

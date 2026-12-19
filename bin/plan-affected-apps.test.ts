@@ -19,6 +19,7 @@ const target = (overrides: Partial<WebAppTarget> = {}): WebAppTarget => ({
   cli: 'cf',
   preview: 'matrix',
   deploy: 'matrix',
+  snapshots: 'matrix',
   envSuffix: 'EXAMPLE_COM',
   devMode: '',
   d1DatabaseId: '',
@@ -60,6 +61,14 @@ test('deploys an app with a dev mode as both workers', () => {
   ])
 })
 
+test('refreshes the screenshots of an app with a dev mode once, from a production build', () => {
+  const targets = [target({devMode: 'dev'})]
+
+  expect(
+    planAffected({affectedPaths: [`${APPS_DIR}/example.com`], kind: 'snapshots', targets}),
+  ).toEqual([{...targets[0], mode: '', productionUrl: '', probes: []}])
+})
+
 test('keeps the production D1 database off a dev worker that binds none', () => {
   // The deploy applies migrations for the entry's database. A dev worker that
   // binds no D1 must not apply production's migrations again.
@@ -85,15 +94,16 @@ test('gives the dev entry the D1 database of the dev worker', () => {
   expect(databaseIds('preview')).toEqual(['dev-id'])
 })
 
+const urls = (params: Omit<PlanAffectedParams, 'affectedPaths'>) =>
+  planAffected({affectedPaths: [`${APPS_DIR}/example.com`], ...params}).map(
+    (entry) => entry.productionUrl,
+  )
+
 test('keeps the production URL on the production deploy entry only', () => {
   // The deploy smokes the entry's production URL. The dev worker and the
   // previews do not serve the custom domain, so their entries must skip it.
   const withDev = [target({devMode: 'dev', productionUrl: 'https://example.com'})]
   const productionOnly = [target({productionUrl: 'https://example.com'})]
-  const urls = (params: Omit<PlanAffectedParams, 'affectedPaths'>) =>
-    planAffected({affectedPaths: [`${APPS_DIR}/example.com`], ...params}).map(
-      (entry) => entry.productionUrl,
-    )
 
   expect(urls({kind: 'deploy', targets: withDev})).toEqual(['https://example.com', ''])
   expect(urls({kind: 'deploy', targets: productionOnly})).toEqual(['https://example.com'])
@@ -136,14 +146,15 @@ test('smokes the revision.city home page, the diff viewer and the inbox', () => 
 test('skips apps that opt out of the shared matrix for that kind', () => {
   // An app whose preview has its own lifecycle opts out of the shared matrix
   // for preview only, while still deploying through the matrix.
-  const targets = [target({dir: 'onvibes.org', preview: 'none', deploy: 'matrix'})]
+  const onvibes = target({dir: 'onvibes.org', preview: 'none', deploy: 'matrix'})
+  const targets = [onvibes]
 
   expect(
     planAffected({affectedPaths: [`${APPS_DIR}/onvibes.org`], kind: 'preview', targets}),
   ).toEqual([])
   expect(
     planAffected({affectedPaths: [`${APPS_DIR}/onvibes.org`], kind: 'deploy', targets}),
-  ).toEqual(targets.map((entry) => ({...entry, mode: ''})))
+  ).toEqual([{...onvibes, mode: ''}])
 })
 
 test('ignores affected packages that are not deployable apps', () => {
@@ -415,10 +426,15 @@ test('rejects the all-zero base a first push carries, keeps a real sha', () => {
 test('every registered app directory exists in the workspace', async () => {
   // Guards the registry against an app being renamed or removed without its
   // entry following -- the failure this replaces used to be a silent no-deploy.
-  for (const app of WEB_APP_TARGETS) {
-    const packageJson = Bun.file(new URL(`../${APPS_DIR}/${app.dir}/package.json`, import.meta.url))
-    expect(await packageJson.exists()).toBe(true)
-  }
+  const found = await Promise.all(
+    WEB_APP_TARGETS.map(async ({dir}) => ({
+      dir,
+      exists: await Bun.file(
+        new URL(`../${APPS_DIR}/${dir}/package.json`, import.meta.url),
+      ).exists(),
+    })),
+  )
+  expect(found.filter(({exists}) => !exists).map(({dir}) => dir)).toEqual([])
 })
 
 test('registry covers every app in the workspace', async () => {
@@ -430,6 +446,19 @@ test('registry covers every app in the workspace', async () => {
     .map((entry) => entry.name)
 
   expect(dirs.toSorted()).toEqual(WEB_APP_TARGETS.map((app) => app.dir).toSorted())
+})
+
+test('the screenshot bot covers exactly the apps with screenshot baselines', async () => {
+  const baselines = new Bun.Glob('**/*-snapshots/')
+  const found = await Promise.all(
+    WEB_APP_TARGETS.map(async (app) => {
+      const cwd = new URL(`../${APPS_DIR}/${app.dir}`, import.meta.url).pathname
+      const folders = await Array.fromAsync(baselines.scan({cwd, onlyFiles: false}))
+      const has = folders.some((path) => !path.includes('node_modules'))
+      return {dir: app.dir, snapshots: has ? 'matrix' : 'none'}
+    }),
+  )
+  expect(found).toEqual(WEB_APP_TARGETS.map(({dir, snapshots}) => ({dir, snapshots})))
 })
 
 // The parts of an app's worker settings the registry must agree with.
@@ -498,7 +527,7 @@ test('the registry names every workflow that plans one app, and it reads the pla
     })),
   )
   const planning = workflows.filter(
-    ({file, text}) => !file.endsWith('-web-apps.yml') && text.includes('bin/plan-affected-apps.ts'),
+    ({text}) => text.includes('bin/plan-affected-apps.ts') && !text.includes('outputs.apps'),
   )
   expect(planning.map(({file}) => file).toSorted()).toEqual(
     ownWorkflows.map(({file}) => file).toSorted(),

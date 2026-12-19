@@ -1,16 +1,10 @@
 ---
 import {ogSite, ogTags} from '@davidjfelix/og'
 import {createThemeBootstrapScript} from '@davidjfelix/theme/bootstrap'
-import Analytics from '../components/analytics.astro'
 import ThemeToggle from '../components/theme-toggle.astro'
 import {site} from '../site'
 
 const social = ogSite({...site, path: Astro.url.pathname})
-
-// Only ship analytics on builds that carry the key (production deploy). Sentry is
-// injected separately by the @sentry/astro integration when PUBLIC_SENTRY_DSN is
-// set. Both stay off locally/CI/preview.
-const posthogEnabled = Boolean(import.meta.env.PUBLIC_POSTHOG_KEY)
 
 // Stringified at build time into the pre-paint inline script -- the only code
 // that can run before first paint.
@@ -32,7 +26,6 @@ const themeBootstrapScript = createThemeBootstrapScript({storageKey: 'theme'})
     <title>{site.title}</title>
     <link rel="canonical" href={social.url} />
     {ogTags(social).map((tag) => <meta {...tag} />)}
-    {posthogEnabled && <Analytics />}
     <style>
       :root {
         /* light dark keeps the no-JS page following the OS; when JS runs the

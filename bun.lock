@@ -188,6 +188,8 @@
       "dependencies": {
         "@astrojs/cloudflare": "catalog:",
         "@astrojs/react": "catalog:",
+        "@davidjfelix/observability": "workspace:*",
+        "@davidjfelix/observability-astro": "workspace:*",
         "@davidjfelix/og": "workspace:*",
         "@davidjfelix/theme": "workspace:*",
         "@sentry/astro": "catalog:",
@@ -222,6 +224,8 @@
       "version": "0.0.1",
       "dependencies": {
         "@astrojs/cloudflare": "catalog:",
+        "@davidjfelix/observability": "workspace:*",
+        "@davidjfelix/observability-astro": "workspace:*",
         "@davidjfelix/og": "workspace:*",
         "@davidjfelix/theme": "workspace:*",
         "@sentry/astro": "catalog:",

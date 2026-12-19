@@ -21,6 +21,8 @@
   },
   "dependencies": {
     "@astrojs/cloudflare": "catalog:",
+    "@davidjfelix/observability": "workspace:*",
+    "@davidjfelix/observability-astro": "workspace:*",
     "@davidjfelix/og": "workspace:*",
     "@davidjfelix/theme": "workspace:*",
     "@sentry/astro": "catalog:",

@@ -6,7 +6,7 @@
 // headers Access accepts in place of a browser login, read from
 // CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET (repo secrets, plumbed through
 // .depot/actions/preview-wrangler). Empty when unset, so hosts without Access
-// see no difference. Callers send them through `fetchSameOrigin` from
+// get no headers. Callers send them through `fetchSameOrigin` from
 // @davidjfelix/smoke, which keeps them on the host's origin and names a
 // redirect to the login page.
 

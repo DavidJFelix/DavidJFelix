@@ -14,6 +14,7 @@ client code that imports it gets no relay code.
 | `.`         | `SENTRY_TUNNEL_ROUTE` (`/bugs`) and `POSTHOG_PROXY_PREFIX` (`/diag`), for the client SDKs   |
 | `./sentry`  | `relayToSentry` and `SENTRY_ENVELOPE_BYTE_LIMIT`, for the route at `SENTRY_TUNNEL_ROUTE`    |
 | `./posthog` | `relayToPostHog` and `POSTHOG_BODY_BYTE_LIMIT`, for the routes under `POSTHOG_PROXY_PREFIX` |
+| `./browser` | `startSentry` and `startPostHog`, for the browser start-up in each framework adapter        |
 
 ## Sentry relay
 
@@ -40,6 +41,16 @@ The body streams through. A body over `POSTHOG_BODY_BYTE_LIMIT`, the
 [20 MB request limit](https://posthog.com/docs/api/capture) of PostHog, gets 413. A body with a
 Content-Length goes through unchanged, so PostHog gets the same length. The relay counts the bytes
 of a body with no Content-Length, and stops the upload at the limit.
+
+## Browser start-up
+
+`startSentry` and `startPostHog` start each tool once per page, with the options that every app
+gives: the Sentry tunnel at `SENTRY_TUNNEL_ROUTE`, and PostHog through `POSTHOG_PROXY_PREFIX` with
+no cookies and no storage. A blank DSN or key starts nothing. An SDK that does not load, for example
+because a content blocker stops the download, starts nothing and causes no error.
+
+The caller gives the loader of the SDK, such as `() => import('@sentry/react')`. Put the call in a
+branch on the inlined DSN or key, so that a build with no value has no SDK chunk.
 
 ## Time limit
 

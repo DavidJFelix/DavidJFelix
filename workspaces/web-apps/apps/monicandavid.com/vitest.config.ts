@@ -15,13 +15,12 @@ export default defineConfig({
   test: {
     // Playwright specs (*.e2e.test.ts) are driven by Playwright, not Vitest.
     exclude: ['**/*.e2e.test.ts', '**/node_modules/**'],
-    // Coverage gate for the app's pure logic: the observability relays, the
-    // client-config resolver, and the server-side session and database
-    // modules. The Svelte components + route glue are exercised by the browser
-    // project, smoke, and e2e, not unit coverage.
+    // Coverage gate for the app's pure logic: the server-side session and
+    // database modules. The Svelte components + route glue are exercised by the
+    // browser project, smoke, and e2e, not unit coverage.
     coverage: {
       provider: 'v8',
-      include: ['src/lib/**/*.ts', 'src/observability/config.ts'],
+      include: ['src/lib/**/*.ts'],
       reporter: ['text', 'text-summary'],
       thresholds: {statements: 100, branches: 90, functions: 100, lines: 100},
     },

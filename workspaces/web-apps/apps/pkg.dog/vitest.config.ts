@@ -6,12 +6,12 @@ export default defineConfig({
   test: {
     include: ['app/**/*.test.ts', 'shared/**/*.test.ts'],
     exclude: ['**/*.e2e.test.ts', '**/node_modules/**'],
-    // Coverage gate for the app's pure logic: the observability relays and the
-    // client-config resolver (shared/). The Vue components, server routes, and
-    // client plugin are exercised by smoke/e2e, not unit coverage.
+    // The app has no unit tests now: the relays and the client start-up moved to
+    // @davidjfelix/observability-nuxt, which tests them. The runner and the
+    // thresholds stay for the first test, over the files it loads.
+    passWithNoTests: true,
     coverage: {
       provider: 'v8',
-      include: ['shared/posthog-proxy.ts', 'shared/sentry-tunnel.ts', 'shared/config.ts'],
       reporter: ['text', 'text-summary'],
       thresholds: {statements: 100, branches: 90, functions: 100, lines: 100},
     },

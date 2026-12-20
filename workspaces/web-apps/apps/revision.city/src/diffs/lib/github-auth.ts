@@ -1,5 +1,15 @@
+import {
+  type Accounts,
+  endAccountSession,
+  readAccountSession,
+  SESSION_LIFETIME_MS,
+  startAccountSession,
+} from '@/accounts/lib/account-session'
+import type {GitHubUser} from '@/accounts/lib/account-store'
+import {readSessionId} from '@/accounts/lib/session-id'
+import {readWorkerAccounts} from '@/accounts/worker-accounts'
 import {createGitHubApiUrl, createGitHubHeaders, type GitHubFetch} from '@/lib/github-http'
-import {isRecord, readOptionalNumber, readOptionalString} from '@/lib/json-read'
+import {isRecord, readOptionalString} from '@/lib/json-read'
 
 import {resolveGitHubManageAccessURL} from './github-repo-access'
 import {isNullish} from './nullish'
@@ -15,19 +25,12 @@ import {
 
 const GITHUB_AUTHORIZE_URL = 'https://github.com/login/oauth/authorize'
 const GITHUB_TOKEN_URL = 'https://github.com/login/oauth/access_token'
-// A slow GitHub must not hold up sign-out.
-const TOKEN_REVOKE_TIMEOUT_MS = 3000
 
-const AUTH_COOKIE_NAME = 'diffs-github-auth'
+export const SESSION_COOKIE_NAME = 'revision-city-session'
+// The cookie that held the GitHub token before the account database.
+const OLD_SESSION_COOKIE_NAME = 'diffs-github-auth'
 const STATE_COOKIE_NAME = 'diffs-github-oauth-state'
 const STATE_COOKIE_MAX_AGE_SECONDS = 10 * 60
-// Cookie lifetime when GitHub reports no token expiry (the app has
-// user-to-server token expiration disabled). GitHub still invalidates such
-// tokens after a year without use; the cookie only needs to outlive active use.
-const DEFAULT_COOKIE_MAX_AGE_SECONDS = 180 * 24 * 60 * 60
-// Treat tokens as expired slightly early so one that would lapse mid-request
-// never reaches GitHub.
-const EXPIRY_MARGIN_MS = 60 * 1000
 const DEFAULT_RETURN_PATH = '/diffs'
 const CALLBACK_PATH = '/api/auth/github/callback'
 const LOGIN_PATH = '/api/auth/github/login'
@@ -44,15 +47,13 @@ export interface GitHubAuthOptions {
   credentials?: GitHubAppCredentials
   fetch?: GitHubFetch
   previewConfig?: PreviewAuthConfig
+  readAccounts?: () => Promise<Accounts | undefined>
 }
 
 export interface GitHubAuthSession {
   accessToken: string
-  accessTokenExpiresAt?: number
-  refreshToken?: string
-  refreshTokenExpiresAt?: number
   login: string
-  avatarUrl?: string
+  avatarUrl: string
 }
 
 export interface ResolvedGitHubAuth {
@@ -62,12 +63,12 @@ export interface ResolvedGitHubAuth {
 
 // Starts the GitHub App web flow: binds a random state value to this browser
 // via a short-lived cookie, then forwards to GitHub's authorize page.
-export function handleGitHubLoginRequest(
+export async function handleGitHubLoginRequest(
   request: Request,
   options: GitHubAuthOptions = {},
-): Response {
+): Promise<Response> {
   const credentials = options.credentials ?? readGitHubAppCredentials()
-  if (isNullish(credentials)) {
+  if (isNullish(credentials) || isNullish(await readAccountsOf(options))) {
     return createAuthUnavailableResponse()
   }
 
@@ -137,8 +138,8 @@ export function handleGitHubLoginRequest(
 }
 
 // Completes the web flow: verifies the state cookie, exchanges the code for a
-// user access token, and stores the session in an HttpOnly cookie. The token
-// never reaches the browser as readable data.
+// user access token, and starts an account session. The browser gets only the
+// session id. The token stays on the server, encrypted.
 export async function handleGitHubOAuthCallbackRequest(
   request: Request,
   options: GitHubAuthOptions = {},
@@ -201,6 +202,11 @@ export async function handleGitHubOAuthCallbackRequest(
     ])
   }
 
+  const accounts = await readAccountsOf(options)
+  if (isNullish(accounts)) {
+    return withSetCookieHeaders(createAuthUnavailableResponse(), [clearStateCookie])
+  }
+
   const fetcher = options.fetch ?? fetch
   const grant = await requestGitHubTokenGrant(
     {
@@ -224,15 +230,27 @@ export async function handleGitHubOAuthCallbackRequest(
     return createAuthTextResponse('GitHub sign-in failed. Try again.', 502, [clearStateCookie])
   }
 
-  const user = await fetchGitHubUser(grant.grant.accessToken, fetcher)
-  if (isNullish(user)) {
+  const githubUser = await fetchGitHubUser(grant.grant.accessToken, fetcher)
+  if (isNullish(githubUser)) {
     return createAuthTextResponse('GitHub sign-in failed. Try again.', 502, [clearStateCookie])
   }
 
-  const session: GitHubAuthSession = {...grant.grant, ...user}
+  const sessionId = await startAccountSession({
+    accounts,
+    githubUser,
+    grant: grant.grant,
+    host: requestURL.host,
+    now: new Date(),
+  })
   return createRedirectResponse(returnPath, [
     clearStateCookie,
-    serializeSessionCookie(session, secure),
+    serializeExpiredCookie(OLD_SESSION_COOKIE_NAME, secure),
+    serializeCookie({
+      name: SESSION_COOKIE_NAME,
+      value: sessionId,
+      maxAgeSeconds: SESSION_LIFETIME_MS / 1000,
+      secure,
+    }),
   ])
 }
 
@@ -263,13 +281,16 @@ async function handleGitHubInstallationSetupRedirect({
   // cleared here -- a clear appended after it would win and break the flow.
   const loginURL = new URL('/api/auth/github/login', request.url)
   loginURL.searchParams.set('returnTo', returnPath)
-  return handleGitHubLoginRequest(new Request(loginURL), options)
+  return withSetCookieHeaders(
+    await handleGitHubLoginRequest(new Request(loginURL), options),
+    auth.setCookieHeaders,
+  )
 }
 
-// Asks GitHub to revoke the token of this session, then clears the cookie, so a
-// copy of the cookie stops working at sign-out. The revoke is best effort: a
-// failure is logged and the sign-out continues. A browser sends its Origin
-// header with every POST, so a request that names another site is refused.
+// Ends the session of this browser only, so a copy of the cookie stops working
+// at sign-out and the other sessions of the user stay. A browser sends its
+// Origin header with every POST, so a request that names another site is
+// refused.
 export async function handleGitHubLogoutRequest(
   request: Request,
   options: GitHubAuthOptions = {},
@@ -280,17 +301,17 @@ export async function handleGitHubLogoutRequest(
     return createAuthTextResponse('Sign out from this site.', 403)
   }
   const returnPath = sanitizeReturnPath(requestURL.searchParams.get('returnTo'))
-  const session = readSessionCookie(request)
-  const credentials = options.credentials ?? readGitHubAppCredentials()
-  if (!isNullish(session) && !isNullish(credentials)) {
-    await revokeGitHubToken({
-      token: session.accessToken,
-      credentials,
-      fetcher: options.fetch ?? fetch,
-    })
+  const sessionId = readSessionId(
+    parseCookies(request.headers.get('cookie')).get(SESSION_COOKIE_NAME),
+  )
+  const accounts = isNullish(sessionId) ? undefined : await readAccountsOf(options)
+  if (!isNullish(sessionId) && !isNullish(accounts)) {
+    await endAccountSession({accounts, sessionId, now: new Date()})
   }
+  const secure = isSecureRequest(requestURL)
   return createRedirectResponse(returnPath, [
-    serializeExpiredCookie(AUTH_COOKIE_NAME, isSecureRequest(requestURL)),
+    serializeExpiredCookie(SESSION_COOKIE_NAME, secure),
+    serializeExpiredCookie(OLD_SESSION_COOKIE_NAME, secure),
   ])
 }
 
@@ -305,7 +326,10 @@ export async function handleGitHubManageAccessRequest(
 ): Promise<Response> {
   const auth = await resolveGitHubAuth(request, options)
   if (isNullish(auth.session)) {
-    return withSetCookieHeaders(handleGitHubLoginRequest(request, options), auth.setCookieHeaders)
+    return withSetCookieHeaders(
+      await handleGitHubLoginRequest(request, options),
+      auth.setCookieHeaders,
+    )
   }
 
   const manageAccessURL = await resolveGitHubManageAccessURL({
@@ -344,75 +368,61 @@ export async function handleGitHubSessionRequest(
 //
 // Safe to expose: `configured` is a presence check, never a value, and the
 // callback URL is built from the requested host, which the caller already knows.
-export function handleGitHubAuthConfigRequest(
+export async function handleGitHubAuthConfigRequest(
   request: Request,
   options: GitHubAuthOptions = {},
-): Response {
+): Promise<Response> {
   const credentials = options.credentials ?? readGitHubAppCredentials()
   return Response.json(
     {
-      configured: !isNullish(credentials),
+      configured: !isNullish(credentials) && !isNullish(await readAccountsOf(options)),
       callbackURL: new URL(CALLBACK_PATH, new URL(request.url)).href,
     },
     {headers: {'Cache-Control': 'no-store'}},
   )
 }
 
-// Reads the session cookie and returns a session with a currently-valid access
-// token, refreshing through GitHub when the app issues expiring tokens. Callers
-// must forward setCookieHeaders so refreshed (or dead) sessions reach the
-// browser.
+// Callers must forward setCookieHeaders. Without the database or the key secret
+// the cookie stays, so the session works again when they come back.
 export async function resolveGitHubAuth(
   request: Request,
   options: GitHubAuthOptions = {},
 ): Promise<ResolvedGitHubAuth> {
-  const session = readSessionCookie(request)
-  if (isNullish(session)) {
-    return {session: undefined, setCookieHeaders: []}
+  const requestURL = new URL(request.url)
+  const secure = isSecureRequest(requestURL)
+  const cookies = parseCookies(request.headers.get('cookie'))
+  const clearOldCookie = cookies.has(OLD_SESSION_COOKIE_NAME)
+    ? [serializeExpiredCookie(OLD_SESSION_COOKIE_NAME, secure)]
+    : []
+  const cookieValue = cookies.get(SESSION_COOKIE_NAME)
+  if (isNullish(cookieValue)) {
+    return {session: undefined, setCookieHeaders: clearOldCookie}
   }
 
-  const now = Date.now()
-  if (
-    isNullish(session.accessTokenExpiresAt) ||
-    session.accessTokenExpiresAt - EXPIRY_MARGIN_MS > now
-  ) {
-    return {session, setCookieHeaders: []}
+  const clearCookies = [...clearOldCookie, serializeExpiredCookie(SESSION_COOKIE_NAME, secure)]
+  const sessionId = readSessionId(cookieValue)
+  if (isNullish(sessionId)) {
+    return {session: undefined, setCookieHeaders: clearCookies}
   }
+  const accounts = await readAccountsOf(options)
+  if (isNullish(accounts)) {
+    return {session: undefined, setCookieHeaders: clearOldCookie}
+  }
+  const account = await readAccountSession({
+    accounts,
+    sessionId,
+    host: requestURL.host,
+    now: new Date(),
+  })
+  if (isNullish(account)) {
+    return {session: undefined, setCookieHeaders: clearCookies}
+  }
+  const {accessToken, login, avatarUrl} = account
+  return {session: {accessToken, login, avatarUrl}, setCookieHeaders: clearOldCookie}
+}
 
-  const secure = isSecureRequest(new URL(request.url))
-  const expiredCookies = [serializeExpiredCookie(AUTH_COOKIE_NAME, secure)]
-  const credentials = options.credentials ?? readGitHubAppCredentials()
-  const refreshTokenExpired =
-    !isNullish(session.refreshTokenExpiresAt) &&
-    session.refreshTokenExpiresAt - EXPIRY_MARGIN_MS <= now
-  if (isNullish(session.refreshToken) || isNullish(credentials) || refreshTokenExpired) {
-    return {session: undefined, setCookieHeaders: expiredCookies}
-  }
-
-  const grant = await requestGitHubTokenGrant(
-    {
-      client_id: credentials.clientId,
-      client_secret: credentials.clientSecret,
-      grant_type: 'refresh_token',
-      refresh_token: session.refreshToken,
-    },
-    options.fetch ?? fetch,
-  )
-  // A transient failure keeps the cookie, so that the next request tries the
-  // refresh again. Only a refusal from GitHub ends the session.
-  if (grant.kind === 'unavailable') {
-    return {session: undefined, setCookieHeaders: []}
-  }
-  if (grant.kind === 'refused') {
-    return {session: undefined, setCookieHeaders: expiredCookies}
-  }
-
-  const refreshed: GitHubAuthSession = {
-    ...grant.grant,
-    login: session.login,
-    avatarUrl: session.avatarUrl,
-  }
-  return {session: refreshed, setCookieHeaders: [serializeSessionCookie(refreshed, secure)]}
+function readAccountsOf(options: GitHubAuthOptions): Promise<Accounts | undefined> {
+  return (options.readAccounts ?? readWorkerAccounts)()
 }
 
 export function withSetCookieHeaders(
@@ -440,9 +450,7 @@ export function readGitHubAppCredentials(): GitHubAppCredentials | undefined {
 
 interface GitHubTokenGrant {
   accessToken: string
-  accessTokenExpiresAt?: number
-  refreshToken?: string
-  refreshTokenExpiresAt?: number
+  accessTokenExpiresAt: Date | undefined
 }
 
 type GitHubTokenGrantOutcome = 'refused' | 'unavailable'
@@ -458,10 +466,9 @@ type GitHubTokenGrantResult =
 // retry gets bad_verification_code and the sign-in fails as it did before.
 const TOKEN_GRANT_ATTEMPTS = 3
 
-// Calls GitHub's token endpoint for both the initial code exchange and refresh
-// grants. GitHub reports failures as 200s with an `error` field, so both paths
-// are checked. A body with an `error` field is a refusal. Any other failure
-// (a 5xx, a body that is not JSON, a network error) is unavailable.
+// GitHub reports failures as 200s with an `error` field too. A body with an
+// `error` field is a refusal. Any other failure (a 5xx, a body that is not
+// JSON, a network error) is unavailable.
 async function requestGitHubTokenGrant(
   body: Record<string, string>,
   fetcher: GitHubFetch,
@@ -495,7 +502,7 @@ async function requestGitHubTokenGrantOnce(
       const error = isRecord(data) ? readOptionalString(data.error) : undefined
       const outcome = isNullish(error) ? 'unavailable' : 'refused'
       logGitHubAuthFailure({
-        step: grantStep(body),
+        step: 'code exchange',
         status: response.status,
         outcome,
         error,
@@ -511,36 +518,35 @@ async function requestGitHubTokenGrantOnce(
         : {kind: 'unavailable', status: response.status}
     }
 
-    const now = Date.now()
     return {
       kind: 'granted',
       grant: {
         accessToken: data.access_token,
-        accessTokenExpiresAt: readExpiry(now, data.expires_in),
-        refreshToken: typeof data.refresh_token === 'string' ? data.refresh_token : undefined,
-        refreshTokenExpiresAt: readExpiry(now, data.refresh_token_expires_in),
+        accessTokenExpiresAt: readExpiry(new Date(), data.expires_in),
       },
     }
   } catch (error) {
-    logGitHubAuthFailure({step: grantStep(body), outcome: 'unavailable', error: String(error)})
+    logGitHubAuthFailure({step: 'code exchange', outcome: 'unavailable', error: String(error)})
     return {kind: 'unavailable'}
   }
-}
-
-function grantStep(body: Record<string, string>): GitHubAuthStep {
-  return body.grant_type === 'refresh_token' ? 'token refresh' : 'code exchange'
 }
 
 async function fetchGitHubUser(
   token: string,
   fetcher: GitHubFetch,
-): Promise<{login: string; avatarUrl?: string} | undefined> {
+): Promise<GitHubUser | undefined> {
   try {
     const response = await fetcher(createGitHubApiUrl({path: '/user'}), {
       headers: createGitHubHeaders({media: 'json', authorization: {kind: 'token', token}}),
     })
     const data = await readJSONBody(response)
-    if (!response.ok || !isRecord(data) || typeof data.login !== 'string' || data.login === '') {
+    if (
+      !response.ok ||
+      !isRecord(data) ||
+      typeof data.id !== 'number' ||
+      typeof data.login !== 'string' ||
+      data.login === ''
+    ) {
       logGitHubAuthFailure({
         step: 'user lookup',
         status: response.status,
@@ -549,47 +555,13 @@ async function fetchGitHubUser(
       return undefined
     }
     return {
+      githubUserId: data.id,
       login: data.login,
-      avatarUrl: typeof data.avatar_url === 'string' ? data.avatar_url : undefined,
+      avatarUrl: readOptionalString(data.avatar_url) ?? '',
     }
   } catch (error) {
     logGitHubAuthFailure({step: 'user lookup', error: String(error)})
     return undefined
-  }
-}
-
-interface RevokeGitHubTokenParams {
-  token: string
-  credentials: GitHubAppCredentials
-  fetcher: GitHubFetch
-}
-
-async function revokeGitHubToken({
-  token,
-  credentials,
-  fetcher,
-}: RevokeGitHubTokenParams): Promise<void> {
-  try {
-    const url = createGitHubApiUrl({path: `/applications/${credentials.clientId}/token`})
-    const response = await fetcher(url, {
-      method: 'DELETE',
-      headers: {
-        ...createGitHubHeaders({media: 'json', authorization: {kind: 'app', credentials}}),
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({access_token: token}),
-      signal: AbortSignal.timeout(TOKEN_REVOKE_TIMEOUT_MS),
-    })
-    if (response.status !== 204) {
-      const data = await readJSONBody(response)
-      logGitHubAuthFailure({
-        step: 'token revoke',
-        status: response.status,
-        error: isRecord(data) ? readOptionalString(data.message) : undefined,
-      })
-    }
-  } catch (error) {
-    logGitHubAuthFailure({step: 'token revoke', error: String(error)})
   }
 }
 
@@ -622,7 +594,7 @@ async function readJSONBody(response: Response): Promise<unknown> {
   }
 }
 
-type GitHubAuthStep = 'code exchange' | 'token refresh' | 'user lookup' | 'token revoke'
+type GitHubAuthStep = 'code exchange' | 'user lookup'
 
 interface GitHubAuthFailure {
   step: GitHubAuthStep
@@ -644,31 +616,10 @@ function logGitHubAuthFailure(failure: GitHubAuthFailure): void {
   console.error({event: 'github auth failure', ...failure})
 }
 
-function readExpiry(now: number, expiresInSeconds: unknown): number | undefined {
+function readExpiry(now: Date, expiresInSeconds: unknown): Date | undefined {
   return typeof expiresInSeconds === 'number' && Number.isFinite(expiresInSeconds)
-    ? now + expiresInSeconds * 1000
+    ? new Date(now.getTime() + expiresInSeconds * 1000)
     : undefined
-}
-
-function readSessionCookie(request: Request): GitHubAuthSession | undefined {
-  const payload = readCookiePayload(request, AUTH_COOKIE_NAME)
-  if (
-    isNullish(payload) ||
-    typeof payload.accessToken !== 'string' ||
-    payload.accessToken === '' ||
-    typeof payload.login !== 'string' ||
-    payload.login === ''
-  ) {
-    return undefined
-  }
-  return {
-    accessToken: payload.accessToken,
-    accessTokenExpiresAt: readOptionalNumber(payload.accessTokenExpiresAt),
-    refreshToken: readOptionalString(payload.refreshToken),
-    refreshTokenExpiresAt: readOptionalNumber(payload.refreshTokenExpiresAt),
-    login: payload.login,
-    avatarUrl: readOptionalString(payload.avatarUrl),
-  }
 }
 
 // Carries the borrowed-sign-in fields through as well: the callback needs to
@@ -722,20 +673,6 @@ function parseCookies(header: string | null): Map<string, string> {
   return cookies
 }
 
-function serializeSessionCookie(session: GitHubAuthSession, secure: boolean): string {
-  const now = Date.now()
-  const expiry = session.refreshTokenExpiresAt ?? session.accessTokenExpiresAt
-  const maxAgeSeconds = isNullish(expiry)
-    ? DEFAULT_COOKIE_MAX_AGE_SECONDS
-    : Math.max(0, Math.ceil((expiry - now) / 1000))
-  return serializeCookie({
-    name: AUTH_COOKIE_NAME,
-    value: encodeCookiePayload({...session}),
-    maxAgeSeconds,
-    secure,
-  })
-}
-
 function serializeExpiredCookie(name: string, secure: boolean): string {
   return serializeCookie({name, value: '', maxAgeSeconds: 0, secure})
 }
@@ -747,7 +684,7 @@ interface SerializeCookieParams {
   secure: boolean
 }
 
-// HttpOnly keeps the token out of reach of page scripts; SameSite=Lax still
+// HttpOnly keeps the cookie out of reach of page scripts; SameSite=Lax still
 // sends the cookie on the top-level redirect back from github.com. `Secure` is
 // dropped only for plain-HTTP local dev.
 function serializeCookie({name, value, maxAgeSeconds, secure}: SerializeCookieParams): string {
@@ -810,7 +747,7 @@ function createAuthTextResponse(
 
 function createAuthUnavailableResponse(): Response {
   return createAuthTextResponse(
-    'GitHub sign-in is not configured. Set GITHUB_APP_CLIENT_ID and GITHUB_APP_CLIENT_SECRET.',
+    'GitHub sign-in is not configured. It needs GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET, GITHUB_TOKEN_KEYS and the DB binding.',
     503,
   )
 }

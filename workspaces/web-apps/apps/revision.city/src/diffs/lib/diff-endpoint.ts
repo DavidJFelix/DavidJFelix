@@ -20,6 +20,7 @@ import {
 } from './github-app-budget'
 import {
   type GitHubAppCredentials,
+  type GitHubAuthOptions,
   type GitHubAuthSession,
   readGitHubAppCredentials,
   resolveGitHubAuth,
@@ -58,6 +59,7 @@ export interface DiffRequestOptions {
   // not given.
   credentials?: GitHubAppCredentials
   fetch?: GitHubFetch
+  readAccounts?: GitHubAuthOptions['readAccounts']
   // Where the edge remembers GitHub's verdicts on those credentials, shared
   // with the share-card lookup so both back off together. The Workers cache
   // when not given.

@@ -118,7 +118,7 @@ export const GitHubAuthControl = memo(function GitHubAuthControl({
             })}
           >
             Sign in with GitHub to view private diffs, expand collapsed context, and raise rate
-            limits. Access stays in a secure cookie in this browser.
+            limits. The server keeps your GitHub access encrypted.
           </p>
           <div className={css({mt: '2', display: 'flex', alignItems: 'center', gap: '2'})}>
             <Button

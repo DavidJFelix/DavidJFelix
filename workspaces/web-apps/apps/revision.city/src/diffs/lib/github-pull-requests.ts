@@ -40,7 +40,7 @@ export interface PullRequestSearchRequestParams {
 // Answers 401 to a signed-out visitor, else the body from `list`. A failed search answers 401 when
 // GitHub rejects the token, 429 when the search limit is spent, and 502 when the search is not
 // available, so the client can tell "sign in again" from "try again later". Each answer carries
-// the cookie headers of the sign-in check, such as a refreshed session.
+// the cookie headers of the sign-in check, such as the clear of an old session cookie.
 export async function handlePullRequestSearchRequest({
   list,
   options,

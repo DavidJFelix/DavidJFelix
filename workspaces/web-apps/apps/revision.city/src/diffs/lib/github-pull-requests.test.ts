@@ -5,6 +5,7 @@ import {
   type PullRequestGroupSearches,
   searchPullRequestGroups,
 } from './github-pull-requests'
+import {signInForTest} from './test-sign-in'
 
 const ORIGIN = 'https://revision.city'
 
@@ -12,11 +13,7 @@ const ORIGIN = 'https://revision.city'
 // static `preconnect`, which a plain stub cannot (and need not) satisfy.
 type FetchLike = (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>
 
-// A session cookie the auth layer accepts, hand-built the way the callback
-// flow would store it. No expiry, so resolveGitHubAuth never refreshes.
-const SESSION_COOKIE = `diffs-github-auth=${encodeURIComponent(
-  JSON.stringify({accessToken: 'ghu_token', login: 'test-user'}),
-)}`
+const {cookie: SESSION_COOKIE, readAccounts} = await signInForTest({login: 'test-user'})
 
 const searchItem = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
   number: 1,
@@ -134,7 +131,7 @@ const searchedQualifiers = (fetchImpl: ReturnType<typeof stubGitHubFetch>): stri
 const listPullRequests = (fetchImpl: FetchLike): Promise<Response> =>
   handlePullRequestSearchRequest({
     list: searchPullRequestGroups,
-    options: {fetch: fetchImpl},
+    options: {readAccounts, fetch: fetchImpl},
     request: new Request(ORIGIN, {headers: {cookie: SESSION_COOKIE}}),
   })
 
@@ -147,7 +144,7 @@ test('answers 401 without a session, before touching GitHub', async () => {
   const fetchImpl = stubGitHubFetch()
   const response = await handlePullRequestSearchRequest({
     list: searchPullRequestGroups,
-    options: {fetch: fetchImpl},
+    options: {readAccounts, fetch: fetchImpl},
     request: new Request(ORIGIN),
   })
 
@@ -155,39 +152,22 @@ test('answers 401 without a session, before touching GitHub', async () => {
   expect(fetchImpl).not.toHaveBeenCalled()
 })
 
-test('a refreshed token is used for the searches and reaches the browser as a new session cookie', async () => {
-  const expiredCookie = `diffs-github-auth=${encodeURIComponent(
-    JSON.stringify({
-      accessToken: 'ghu_old',
-      accessTokenExpiresAt: 0,
-      refreshToken: 'ghr_refresh',
-      login: 'test-user',
-    }),
+test('answers 401 for an old session cookie and hands the browser its clear', async () => {
+  const fetchImpl = stubGitHubFetch()
+  const oldCookie = `diffs-github-auth=${encodeURIComponent(
+    JSON.stringify({accessToken: 'ghu_old', login: 'test-user'}),
   )}`
-  const searchFetch = stubGitHubFetch()
-  const fetchImpl = vi.fn<FetchLike>(async (input, init) =>
-    inputHref(input) === 'https://github.com/login/oauth/access_token'
-      ? Response.json({access_token: 'ghu_new', expires_in: 28_800})
-      : searchFetch(input, init),
-  )
 
   const response = await handlePullRequestSearchRequest({
     list: searchPullRequestGroups,
-    options: {
-      credentials: {clientId: 'client-id', clientSecret: 'client-secret'},
-      fetch: fetchImpl,
-    },
-    request: new Request(ORIGIN, {headers: {cookie: expiredCookie}}),
+    options: {readAccounts, fetch: fetchImpl},
+    request: new Request(ORIGIN, {headers: {cookie: oldCookie}}),
   })
 
-  expect(response.status).toBe(200)
-  expect(searchFetch).toHaveBeenCalled()
-  for (const [, init] of searchFetch.mock.calls) {
-    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ghu_new')
-  }
-  const [sessionCookie] = response.headers.getSetCookie()
-  expect(sessionCookie).toMatch(/^diffs-github-auth=/)
-  expect(sessionCookie).toContain('ghu_new')
+  expect(response.status).toBe(401)
+  expect(fetchImpl).not.toHaveBeenCalled()
+  const [clearedCookie] = response.headers.getSetCookie()
+  expect(clearedCookie).toMatch(/^diffs-github-auth=;/)
 })
 
 // One pull request per group: assigned in the visitor's own repo, two owned,

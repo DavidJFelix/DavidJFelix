@@ -57,6 +57,7 @@ export interface SymbolDiffResult {
 export interface SymbolDiffEndpointOptions {
   credentials?: GitHubAuthOptions['credentials']
   fetch?: CodebergDiffFileServerOptions['fetch']
+  readAccounts?: GitHubAuthOptions['readAccounts']
 }
 
 interface DiffFiles {
@@ -107,6 +108,7 @@ export async function handleSymbolDiffRequest(
   const auth = await resolveGitHubAuth(request, {
     credentials: options.credentials,
     fetch: options.fetch,
+    readAccounts: options.readAccounts,
   })
   const token = auth.session?.accessToken
   const credentials = isNullish(token)

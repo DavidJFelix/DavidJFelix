@@ -89,7 +89,7 @@ test('a stream with its finish reason is not cut at the deadline', async () => {
 })
 
 test('a stream that ends after a part of an event passes that part on', async () => {
-  const text = `${REASONING}data: {"choi`
+  const text = `${REASONING}data: {"choices":[`
 
   const response = cutAtDeadline({
     response: new Response(text),

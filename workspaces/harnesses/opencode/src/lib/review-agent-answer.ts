@@ -30,6 +30,9 @@ export interface ReviewAgentAnswer extends AnswerUsage {
   model: string
   toolCalls: number
   answerCallWithoutReasoning: boolean
+  // The harness cut a model call at the answer deadline. The token counts and
+  // the cost leave that call out.
+  deadlineCut: boolean
 }
 
 const NO_USAGE: AnswerUsage = {

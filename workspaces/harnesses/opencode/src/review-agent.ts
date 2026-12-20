@@ -134,6 +134,7 @@ export class ReviewAgent extends DurableObject<ReviewAgentEnv> {
         model,
         toolCalls: countToolCalls(messages),
         answerCallWithoutReasoning: isAnswerCall,
+        deadlineCut: ended?.deadlineCut === true,
         ...summarizeUsage(messages),
       }
     } finally {

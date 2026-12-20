@@ -116,6 +116,21 @@ test('a provider stream whose cancel fails still ends as a cut reply', async () 
   expect(await response.text()).toBe(DEADLINE_END)
 })
 
+test('a failed read of the provider stream fails the stream and stops the deadline', async () => {
+  const body = new ReadableStream<Uint8Array>({
+    pull() {
+      throw new Error('The connection to the provider was reset.')
+    },
+  })
+  const onCut = vi.fn<() => void>()
+
+  const response = cutAtDeadline({response: new Response(body), endsAt: Date.now() + SOON, onCut})
+
+  await expect(response.text()).rejects.toThrow('The connection to the provider was reset.')
+  await new Promise((resolve) => setTimeout(resolve, SOON * 3))
+  expect(onCut).not.toHaveBeenCalled()
+})
+
 test('an error answer of the provider stays as it is', () => {
   const {response} = openProviderStream(['{"error":"rate limit"}'], 429)
 

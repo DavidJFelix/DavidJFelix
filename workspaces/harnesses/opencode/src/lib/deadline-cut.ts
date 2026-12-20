@@ -52,10 +52,17 @@ export function cutAtDeadline({response, endsAt, onCut}: CutAtDeadlineParams): R
       )
     },
     async pull(controller) {
-      const {done, value} = await reader.read()
+      const read = await reader.read().catch((error: unknown) => ({error}))
       if (isClosed) {
         return
       }
+      if ('error' in read) {
+        isClosed = true
+        clearTimeout(timer)
+        controller.error(read.error)
+        return
+      }
+      const {done, value} = read
       if (done) {
         isClosed = true
         clearTimeout(timer)

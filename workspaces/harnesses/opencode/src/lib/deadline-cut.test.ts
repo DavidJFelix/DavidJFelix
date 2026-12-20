@@ -88,6 +88,34 @@ test('a stream with its finish reason is not cut at the deadline', async () => {
   expect(provider.cancelled()).toBe(true)
 })
 
+test('a stream that ends after a part of an event passes that part on', async () => {
+  const text = `${REASONING}data: {"choi`
+
+  const response = cutAtDeadline({
+    response: new Response(text),
+    endsAt: Date.now() + 60_000,
+    onCut: vi.fn<() => void>(),
+  })
+
+  expect(await response.text()).toBe(text)
+})
+
+test('a provider stream whose cancel fails still ends as a cut reply', async () => {
+  const body = new ReadableStream<Uint8Array>({
+    cancel() {
+      throw new Error('The provider stream cannot cancel.')
+    },
+  })
+
+  const response = cutAtDeadline({
+    response: new Response(body),
+    endsAt: Date.now() - 1,
+    onCut: vi.fn<() => void>(),
+  })
+
+  expect(await response.text()).toBe(DEADLINE_END)
+})
+
 test('an error answer of the provider stays as it is', () => {
   const {response} = openProviderStream(['{"error":"rate limit"}'], 429)
 

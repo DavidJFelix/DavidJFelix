@@ -10,9 +10,9 @@ browser. An app has no relay or start-up code of its own.
 | `postHogRelayHandler`                     | The default export of `server/routes/diag/[...].ts` (`POSTHOG_PROXY_PREFIX`) |
 | `startBrowserObservability` (`./browser`) | Starts Sentry and PostHog in the browser, from a client plugin               |
 
-Both sides read the public runtime config: `sentryDsn` and `posthogKey`. The Sentry relay forwards
-only POST envelopes for the project of `sentryDsn`. With an empty DSN, the route answers 404 and the
-browser loads no Sentry code.
+The browser start-up reads the public runtime config values `sentryDsn` and `posthogKey`, and the
+Sentry relay reads `sentryDsn`. The Sentry relay forwards only POST envelopes for the project of
+`sentryDsn`. With an empty DSN, the route answers 404 and the browser loads no Sentry code.
 
 ## Use in an app
 

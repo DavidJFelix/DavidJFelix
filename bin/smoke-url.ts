@@ -23,7 +23,7 @@
 import {type SmokeFetch, checkRoute} from '@davidjfelix/smoke'
 import {accessHeaders} from './cloudflare-access'
 
-export type SmokeProbe = {
+export interface SmokeProbe {
   readonly method: string
   readonly path: string
   readonly status: number
@@ -31,7 +31,7 @@ export type SmokeProbe = {
   readonly bodyIncludes?: string
 }
 
-export type CheckProbeParams = {
+export interface CheckProbeParams {
   readonly base: string
   readonly probe: SmokeProbe
   readonly fetch: SmokeFetch
@@ -55,7 +55,7 @@ export async function checkProbe({base, probe, fetch}: CheckProbeParams): Promis
   return null
 }
 
-export type RetryCheckParams = {
+export interface RetryCheckParams {
   readonly check: () => Promise<string | null>
   readonly attempts: number
   readonly retryDelayMs: number

@@ -38,10 +38,10 @@ async function renderView(conversation: Conversation, {busy, error}: RenderViewO
   const onRetry = vi.fn<() => void>()
   const onOpenSidebar = vi.fn<() => void>()
   // The view fills its parent, so the frame gives it a real height to scroll in.
-  const view = (thread: Conversation) => (
+  const view = (shown: Conversation) => (
     <div style={{height: FRAME_HEIGHT}}>
       <ConversationView
-        conversation={thread}
+        conversation={shown}
         busy={busy}
         error={error}
         onSend={onSend}
@@ -53,7 +53,7 @@ async function renderView(conversation: Conversation, {busy, error}: RenderViewO
   )
   const screen = await render(view(conversation))
   const main = screen.getByRole('main')
-  const rerender = (thread: Conversation) => screen.rerender(view(thread))
+  const rerender = (next: Conversation) => screen.rerender(view(next))
   return {screen, main, rerender, onSend, onStop, onRetry, onOpenSidebar}
 }
 

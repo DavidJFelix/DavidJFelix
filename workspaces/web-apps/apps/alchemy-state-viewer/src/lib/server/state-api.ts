@@ -114,10 +114,7 @@ export const createStateApi = (config: StateApiConfig): StateApi => {
       asStringArray(await get(`${stagePath(stack, stage)}/resources`)),
     getResource: async (stack, stage, fqn) => {
       const body = await get(`${stagePath(stack, stage)}/resources/${encodeURIComponent(fqn)}`)
-      if (body === undefined || body === null) {
-        return
-      }
-      return body as PersistedStateView
+      return body ?? undefined
     },
     getStackOutput: async (stack, stage) => {
       const body = await get(`${stagePath(stack, stage)}/output`)
@@ -152,7 +149,7 @@ export const mapWithConcurrency = async <T, R>(
     if (index >= items.length) {
       return
     }
-    results[index] = await mapper(items[index] as T)
+    results[index] = await mapper(items[index])
     return worker()
   }
   const workerCount = Math.max(1, Math.min(limit, items.length))

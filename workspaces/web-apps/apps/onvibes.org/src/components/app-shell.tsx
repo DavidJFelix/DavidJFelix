@@ -38,7 +38,7 @@ export interface AppShellProps {
 export function AppShell({sidebar, children, sidebarOpen, onSidebarClose}: AppShellProps) {
   useEffect(() => {
     if (!sidebarOpen) {
-      return
+      return undefined
     }
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {

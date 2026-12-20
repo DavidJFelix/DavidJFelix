@@ -1,15 +1,15 @@
-import fs from 'fs'
+import fs from 'node:fs'
 import _, {max, min} from 'lodash'
 
 const input = fs
   .readFileSync('./input.txt', 'utf8')
   .split('\n')
-  .map((line) => parseInt(line))
+  .map((line) => Number.parseInt(line))
 
 function extractPreambles(list: number[]): [number, number[]][] {
   const codeList = list.slice(25)
   const preambleList = list
-    .map((_, index, list) => list.slice(index, index + 25))
+    .map((_value, index) => list.slice(index, index + 25))
     .slice(0, codeList.length)
   return _.zip(codeList, preambleList) as [number, number[]][]
 }
@@ -29,17 +29,24 @@ const [incorrectValue] = extractPreambles(input)
 // Part 1
 console.log(incorrectValue)
 
-function breakIncorrectValue(input: number[], incorrectValue: number): number | undefined {
-  for (let first = 0; first < input.length - 1; first++) {
-    for (let second = first + 1; second < input.length; second++) {
-      let seq = input.slice(first, second)
-      let sum = seq.reduce((a, b) => a + b)
-      if (sum === incorrectValue) {
-        return min(seq)! + max(seq)!
+interface BreakIncorrectValueParams {
+  numbers: number[]
+  target: number
+}
+function breakIncorrectValue({numbers, target}: BreakIncorrectValueParams): number | undefined {
+  for (let first = 0; first < numbers.length - 1; first++) {
+    for (let second = first + 1; second < numbers.length; second++) {
+      const seq = numbers.slice(first, second)
+      const sum = seq.reduce((a, b) => a + b)
+      const smallest = min(seq)
+      const largest = max(seq)
+      if (sum === target && smallest !== undefined && largest !== undefined) {
+        return smallest + largest
       }
     }
   }
+  return undefined
 }
 
 // Part 2
-console.log(breakIncorrectValue(input, incorrectValue))
+console.log(breakIncorrectValue({numbers: input, target: incorrectValue}))

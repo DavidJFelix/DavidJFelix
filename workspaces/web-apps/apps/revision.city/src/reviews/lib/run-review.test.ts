@@ -875,16 +875,17 @@ test.each<{name: string; routes: Record<string, Route>; conclusion: string}>([
   },
 )
 
+const logFailingStep: RunStep = async (name, run) => {
+  if (name.startsWith('log ')) {
+    throw new Error('The step failed')
+  }
+  return run({attempt: 1, isLastAttempt: true})
+}
+
 test('runReview completes the check run once when a log step fails', async () => {
   const github = fakeGitHub()
-  const step: RunStep = async (name, run) => {
-    if (name.startsWith('log ')) {
-      throw new Error('The step failed')
-    }
-    return run({attempt: 1, isLastAttempt: true})
-  }
 
-  await runReview(runParams({request: github.request, step}))
+  await runReview(runParams({request: github.request, step: logFailingStep}))
 
   expect(github.sent(CHECK_RUN)).toEqual([
     expect.objectContaining({body: expect.objectContaining({conclusion: 'success'})}),
@@ -1366,8 +1367,9 @@ test('runReview gives each reviewer the title, the description, and every file t
   })
 })
 
+const blob = (text: string) => ({content: btoa(text), encoding: 'base64'})
+
 test('runReview gives each reviewer the root guide and the nearest guide from the base commit', async () => {
-  const blob = (text: string) => ({content: btoa(text), encoding: 'base64'})
   const github = fakeGitHub({
     [BASE_TREE]: () => ({
       sha: 'base-tree',
@@ -1385,7 +1387,7 @@ test('runReview gives each reviewer the root guide and the nearest guide from th
 
   await runReview(runParams({request: github.request, chat}))
 
-  const system = String(chat.mock.calls[0][0].messages[0].content)
+  const system = chat.mock.calls[0][0].messages[0].content
   expect(system).toContain('They come from the base branch')
   expect(
     system.endsWith('Guide: AGENTS.md\n\nUse bun.\n\nGuide: src/AGENTS.md\n\nTest each export.'),
@@ -1401,7 +1403,7 @@ test('runReview gives no guides when the pull request targets another branch', a
   await runReview(runParams({request: github.request, chat}))
 
   expect(chat).toHaveBeenCalledTimes(REVIEWERS.length)
-  expect(String(chat.mock.calls[0][0].messages[0].content)).not.toContain('Guide:')
+  expect(chat.mock.calls[0][0].messages[0].content).not.toContain('Guide:')
   expect(github.sent(BASE_TREE)).toHaveLength(0)
 })
 
@@ -1417,7 +1419,7 @@ test('runReview reviews without guides when it cannot read them', async () => {
   await runReview(runParams({request: github.request, chat}))
 
   expect(chat).toHaveBeenCalledTimes(REVIEWERS.length)
-  expect(String(chat.mock.calls[0][0].messages[0].content)).not.toContain('Guide:')
+  expect(chat.mock.calls[0][0].messages[0].content).not.toContain('Guide:')
   expect(warn).toHaveBeenCalledWith('Could not read the repository guides', {
     error: 'Error: GitHub is down',
   })
@@ -1494,13 +1496,14 @@ test('runReview reviews at most 150 chunks, in steps, and loads the head tree on
   )
 })
 
+// One character above U+00FF makes V8 store the whole string with 2 bytes for
+// each character. The title, the body, the count of findings, and each part
+// of the proof are over their limits, and the suggestion is at its limit.
+const text = (length: number) => '\u0101'.repeat(length)
+
 test.each<RunReviewParams['engine']>(['tool-loop', 'shadow'])(
   'runReview with %s keeps each step result under 1 MiB when each answer is at the finding limits',
   async (engine) => {
-    // One character above U+00FF makes V8 store the whole string with 2 bytes for
-    // each character. The title, the body, the count of findings, and each part
-    // of the proof are over their limits, and the suggestion is at its limit.
-    const text = (length: number) => '\u0101'.repeat(length)
     const finding = {
       severity: 'critical',
       title: text(300),
@@ -1801,21 +1804,21 @@ function summaryCommentRoutes() {
   return {routes, body: () => body}
 }
 
-test('runReview with the shadow posts the same review, check run and summary comment as with the tool loop', async () => {
-  const runWith = async (engine: RunReviewParams['engine']) => {
-    const comment = summaryCommentRoutes()
-    const github = fakeGitHub(comment.routes)
-    await runReview(
-      runParams({
-        request: github.request,
-        chat: answering([highFinding]),
-        engine,
-        reviewAgent: agentAnswering([mediumFinding, {...highFinding, label: 1}]),
-      }),
-    )
-    return {writes: github.writes(), comment: comment.body()}
-  }
+const runWith = async (engine: RunReviewParams['engine']) => {
+  const comment = summaryCommentRoutes()
+  const github = fakeGitHub(comment.routes)
+  await runReview(
+    runParams({
+      request: github.request,
+      chat: answering([highFinding]),
+      engine,
+      reviewAgent: agentAnswering([mediumFinding, {...highFinding, label: 1}]),
+    }),
+  )
+  return {writes: github.writes(), comment: comment.body()}
+}
 
+test('runReview with the shadow posts the same review, check run and summary comment as with the tool loop', async () => {
   const toolLoop = await runWith('tool-loop')
   const shadow = await runWith('shadow')
 
@@ -2127,19 +2130,20 @@ test('runReview with the shadow passes the run and does not run a shadow step ag
   ])
 })
 
+// The first attempt runs to its end, but the Workflow counts it as timed out.
+const timedOutShadowStep: RunStep = async (name, run) => {
+  if (!name.startsWith('shadow review ')) {
+    return run({attempt: 1, isLastAttempt: false})
+  }
+  await run({attempt: 1, isLastAttempt: false})
+  return run({attempt: 2, isLastAttempt: false})
+}
+
 test('runReview with the shadow does not review again in a step that starts again after a time-out', async () => {
   const {log, named} = recordingLog()
-  // The first attempt runs to its end, but the Workflow counts it as timed out.
-  const step: RunStep = async (name, run) => {
-    if (!name.startsWith('shadow review ')) {
-      return run({attempt: 1, isLastAttempt: false})
-    }
-    await run({attempt: 1, isLastAttempt: false})
-    return run({attempt: 2, isLastAttempt: false})
-  }
   const agent = agentAnswering([])
 
-  await runReview(runParams({step, log, engine: 'shadow', reviewAgent: agent}))
+  await runReview(runParams({step: timedOutShadowStep, log, engine: 'shadow', reviewAgent: agent}))
 
   expect(agent.ask).toHaveBeenCalledTimes(REVIEWERS.length)
   expect(named('shadow chunk review')).toHaveLength(REVIEWERS.length)

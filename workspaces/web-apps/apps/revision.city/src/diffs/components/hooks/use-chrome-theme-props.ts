@@ -16,7 +16,7 @@ export function useChromeThemeProps(
   const colorScheme = providerSource.activeTheme.colorScheme
   const override = useMemo(() => {
     if (isNullish(theme)) {
-      return
+      return undefined
     }
     return fixedSource(theme, {resolver, colorScheme})
   }, [theme, resolver, colorScheme])

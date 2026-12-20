@@ -448,6 +448,7 @@ export function usePatchLoader({
     }
   }, [
     domain,
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a retry bumps loadAttempt to run the load again; the patch-load-store tests cover the retry
     loadAttempt,
     onLoadStart,
     path,

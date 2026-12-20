@@ -1,7 +1,9 @@
 import React from 'react'
 import {range} from '../../utils'
 
-function Guess({guess = '', guessStatus = []}) {
+const NO_STATUS = []
+
+function Guess({guess = '', guessStatus = NO_STATUS}) {
   const letterSlots = range(5)
 
   return (

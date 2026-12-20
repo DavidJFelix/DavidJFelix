@@ -1,5 +1,5 @@
 import {IconBraces} from '@pierre/icons'
-import {memo, type ReactNode} from 'react'
+import {memo, type ReactNode, useMemo} from 'react'
 
 import {css, cx} from 'styled-system/css'
 import {isNullish} from '@/diffs/lib/nullish'
@@ -36,6 +36,11 @@ export const SymbolChangesList = memo(function SymbolChangesList({
   onSelectSymbol,
   supported,
 }: SymbolChangesListProps) {
+  const sections = useMemo(
+    () => entries.filter((entry) => (entry.diff?.changes.length ?? 0) > 0),
+    [entries],
+  )
+
   if (!supported) {
     return (
       <EmptyState title="No symbols for this diff">
@@ -47,7 +52,6 @@ export const SymbolChangesList = memo(function SymbolChangesList({
     )
   }
 
-  const sections = entries.filter((entry) => (entry.diff?.changes.length ?? 0) > 0)
   const pendingCount = entries.filter(
     (entry) => entry.status === 'pending' || entry.status === 'loading',
   ).length

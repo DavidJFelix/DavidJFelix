@@ -6,14 +6,14 @@ import remarkGfm from 'remark-gfm'
 import {cn} from '@/lib/utils'
 import {CodeBlock, CodeBlockCode} from './code-block'
 
-export type MarkdownProps = {
+export interface MarkdownProps {
   children: string
   id?: string
   className?: string
   components?: Partial<Components>
 }
 
-type MarkdownBlock = {
+interface MarkdownBlock {
   content: string
   key: string
 }
@@ -69,6 +69,8 @@ const INITIAL_COMPONENTS: Partial<Components> = {
   },
 }
 
+const REMARK_PLUGINS = [remarkGfm, remarkBreaks]
+
 const MemoizedMarkdownBlock = memo(
   function MarkdownBlock({
     content,
@@ -78,7 +80,7 @@ const MemoizedMarkdownBlock = memo(
     components?: Partial<Components>
   }) {
     return (
-      <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={components}>
+      <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={components}>
         {content}
       </ReactMarkdown>
     )

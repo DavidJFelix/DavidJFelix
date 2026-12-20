@@ -95,7 +95,7 @@ export function DiffUrlForm({
   // viewport position, so we re-measure on those events.
   useEffect(() => {
     if (errorAnchor === null) {
-      return
+      return undefined
     }
 
     const updatePosition = () => {

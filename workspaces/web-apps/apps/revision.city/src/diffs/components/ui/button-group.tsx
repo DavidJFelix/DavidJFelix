@@ -30,15 +30,13 @@ function ButtonGroup({
   children,
   ...props
 }: ButtonGroupProps) {
+  const contextValue = React.useMemo(
+    () => ({selectedValue: value, onValueChange, variant, size}),
+    [value, onValueChange, variant, size],
+  )
+
   return (
-    <ButtonGroupContext.Provider
-      value={{
-        selectedValue: value,
-        onValueChange,
-        variant,
-        size,
-      }}
-    >
+    <ButtonGroupContext.Provider value={contextValue}>
       <fieldset
         className={cx(
           css({
@@ -131,9 +129,7 @@ function ButtonGroupProvider({children}: {children: React.ReactNode}) {
 
         // Children.toArray assigns every element a stable key, so use it
         // instead of the array index.
-        const key = React.isValidElement(child)
-          ? (child.key ?? String(position))
-          : JSON.stringify(child)
+        const key = React.isValidElement(child) ? (child.key ?? position) : JSON.stringify(child)
         return (
           <ButtonGroupPositionContext.Provider key={key} value={position}>
             {child}

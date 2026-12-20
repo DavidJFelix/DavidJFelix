@@ -102,18 +102,21 @@ test('the header actions start a new conversation and close the drawer', async (
   expect(onClose).toHaveBeenCalledOnce()
 })
 
-test('a long title truncates inside the row instead of overflowing it', async () => {
-  // given
-  const long: Conversation = {
+const LONG_TITLE: ReadonlyArray<Conversation> = [
+  {
     id: 'long',
     title: 'A title long enough that it cannot possibly fit inside the sidebar row',
     updatedAt: minutesAgo(1),
     messages: [],
-  }
+  },
+]
+
+test('a long title truncates inside the row instead of overflowing it', async () => {
+  // given
   const screen = await render(
     <div style={{width: 288}}>
       <Sidebar
-        conversations={[long]}
+        conversations={LONG_TITLE}
         activeId={null}
         onSelect={() => {}}
         onNew={() => {}}

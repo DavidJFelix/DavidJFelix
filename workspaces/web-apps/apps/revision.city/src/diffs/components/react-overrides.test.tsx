@@ -2,7 +2,6 @@ import '@testing-library/jest-dom/vitest'
 import type {CodeViewHandle} from '@pierre/diffs/react'
 import type {ThemeLike} from '@pierre/theming'
 import {render} from '@testing-library/react'
-import type {CSSProperties} from 'react'
 import {act, createRef} from 'react'
 import {createRoot, type Root} from 'react-dom/client'
 import {expect, test} from 'vitest'
@@ -49,10 +48,9 @@ const darkTheme: ThemeLike = {
   },
 }
 
-const themeNameMapping: ChromeMapping = (_chrome, theme) =>
-  ({
-    '--test-theme-name': theme.name ?? '',
-  }) as CSSProperties
+const themeNameMapping: ChromeMapping = (_chrome, theme) => ({
+  '--test-theme-name': theme.name ?? '',
+})
 
 function ChromeThemedDiv({theme}: {theme: ThemeInput}) {
   const themeProps = useChromeThemeProps(themeNameMapping, theme)

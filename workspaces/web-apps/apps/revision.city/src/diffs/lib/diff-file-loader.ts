@@ -107,6 +107,8 @@ function createDiffFileLoader({
         loadedFilesCache.set(cacheKey, promise)
         return promise
       }
+      default:
+        return fileDiff.type satisfies never
     }
   }
 }

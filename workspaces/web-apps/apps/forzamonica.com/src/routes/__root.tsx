@@ -112,6 +112,10 @@ function NotFound() {
   )
 }
 
+const DEVTOOLS_CONFIG = {position: 'bottom-right'} as const
+
+const DEVTOOLS_PLUGINS = [{name: 'Tanstack Router', render: <TanStackRouterDevtoolsPanel />}]
+
 function RootDocument({children}: {children: React.ReactNode}) {
   return (
     <html lang="en" suppressHydrationWarning>
@@ -132,15 +136,7 @@ function RootDocument({children}: {children: React.ReactNode}) {
             the page never flashes the wrong scheme. */}
         <ScriptOnce>{themeBootstrapScript}</ScriptOnce>
         <ThemeProvider {...THEME_OPTIONS}>{children}</ThemeProvider>
-        <TanStackDevtools
-          config={{position: 'bottom-right'}}
-          plugins={[
-            {
-              name: 'Tanstack Router',
-              render: <TanStackRouterDevtoolsPanel />,
-            },
-          ]}
-        />
+        <TanStackDevtools config={DEVTOOLS_CONFIG} plugins={DEVTOOLS_PLUGINS} />
         <Scripts />
       </body>
     </html>

@@ -45,6 +45,15 @@ const ANSWER_CALL_SYSTEMS = [
   'You answer the smoke test with an answer tool. The cap cuts your reply.',
 ]
 
+// The local model server ends the first reply of the first request with
+// reasoning only and finish reason `stop`, and every reply of the third. The
+// second request gets a text answer.
+const EMPTY_STOP_SYSTEMS = [
+  'You answer the smoke test. Your first reply is empty.',
+  'You answer the smoke test. Your reply is text.',
+  'You answer the smoke test. Your replies are empty.',
+]
+
 const ANSWER_TOOL = {
   name: 'submit_answer',
   note: 'The other tools are off now. Call submit_answer.',
@@ -200,11 +209,10 @@ async function askWithOnlyTool(agent: Agent) {
   return {system: ONLY_TOOL_SYSTEM, calls, answer}
 }
 
-// Each request gets one answer call after its cut. The cap also cuts the
-// answer call of the third request.
-const askWithAnswerCall = (agent: Agent) =>
+// Each request gets at most one answer call.
+const askWithAnswerTool = (agent: Agent, systems: readonly string[]) =>
   Promise.all(
-    ANSWER_CALL_SYSTEMS.map((system) =>
+    systems.map((system) =>
       askAndRecordCalls({
         agent,
         request: {
@@ -272,7 +280,9 @@ export default {
       case '/smoke/tools':
         return Response.json(await askWithTools(agent))
       case '/smoke/answer-call':
-        return Response.json(await askWithAnswerCall(agent))
+        return Response.json(await askWithAnswerTool(agent, ANSWER_CALL_SYSTEMS))
+      case '/smoke/empty-stop':
+        return Response.json(await askWithAnswerTool(agent, EMPTY_STOP_SYSTEMS))
       case '/smoke/deadline':
         return Response.json(await askWithDeadlines(agent))
       case '/smoke/only-tool':

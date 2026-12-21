@@ -597,6 +597,7 @@ test('createReviewAgentAsk logs one agent call event with the run, the review, t
     answerOnly: false,
     answerCallWithoutReasoning: false,
     deadlineCut: false,
+    emptyStopCut: false,
     toolCalls: 2,
     agentModel: 'vendor/agent-model',
     inputTokens: 100,
@@ -657,6 +658,34 @@ test('createReviewAgentAsk logs a model call that the harness cut at the answer 
   )
 })
 
+test('createReviewAgentAsk logs an answer call after an empty stop that gave no answer either', async () => {
+  const log = vi.fn<LogWideEvent>()
+  const reason =
+    'The answer call without reasoning gave no answer (finish reason stop, no text and no tool call, 3 output tokens).'
+  const agent = answering({
+    ...answer,
+    status: 'unanswered',
+    text: '',
+    reason,
+    answerCallWithoutReasoning: true,
+    emptyStopCut: true,
+  })
+
+  const result = await ask(agent, log)({...params, tools: fakeTools()})
+
+  assert('error' in result)
+  expect(String(result.error)).toContain(`The review agent did not answer: ${reason}`)
+  expect(log).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      outcome: 'unanswered',
+      endedBy: 'harness',
+      answerCallWithoutReasoning: true,
+      deadlineCut: false,
+      emptyStopCut: true,
+    }),
+  )
+})
+
 test('createReviewAgentAsk logs the marks of the harness on a tool call when the time limit passes after it', async () => {
   const released = Promise.withResolvers<undefined>()
   const agent = {
@@ -667,6 +696,7 @@ test('createReviewAgentAsk logs the marks of the harness on a tool call when the
         step: 3,
         answerCallWithoutReasoning: true,
         deadlineCut: true,
+        emptyStopCut: true,
       })
       await released.promise
       return answer
@@ -686,6 +716,7 @@ test('createReviewAgentAsk logs the marks of the harness on a tool call when the
       endedBy: 'time-limit',
       answerCallWithoutReasoning: true,
       deadlineCut: true,
+      emptyStopCut: true,
     }),
   )
 })

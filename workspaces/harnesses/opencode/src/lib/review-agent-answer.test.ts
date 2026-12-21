@@ -1,5 +1,11 @@
 import {expect, test} from 'vitest'
-import {countToolCalls, cutReason, runError, summarizeUsage} from './review-agent-answer'
+import {
+  countToolCalls,
+  cutReason,
+  emptyStopReason,
+  runError,
+  summarizeUsage,
+} from './review-agent-answer'
 
 test('adds the usage of each model call of one answer', () => {
   const usage = summarizeUsage([
@@ -104,5 +110,23 @@ test('the reason names the answer call when the provider cut it', () => {
 test('the reason of a cut without a cut reply in the transcript gives no count', () => {
   expect(cutReason({messages: [{type: 'user'}], isAnswerCall: false})).toBe(
     'The provider cut the model reply (finish reason length).',
+  )
+})
+
+test('the reason of an empty answer call gives its finish reason and its output tokens', () => {
+  const messages = [
+    {type: 'assistant', finish: 'stop', tokens: tokens(0, 677)},
+    {type: 'assistant', finish: 'length', tokens: tokens(0, 677)},
+    {type: 'assistant', finish: 'stop', tokens: tokens(3, 0)},
+  ]
+
+  expect(emptyStopReason(messages)).toBe(
+    'The answer call without reasoning gave no answer (finish reason stop, no text and no tool call, 3 output tokens).',
+  )
+})
+
+test('the reason of an empty answer call without its reply in the transcript gives no count', () => {
+  expect(emptyStopReason([{type: 'idle'}])).toBe(
+    'The answer call without reasoning gave no answer (finish reason stop, no text and no tool call).',
   )
 })

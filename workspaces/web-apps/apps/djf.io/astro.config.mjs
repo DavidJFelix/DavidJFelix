@@ -30,21 +30,21 @@ function pagefindIntegration() {
           '.json': 'application/json',
           '.wasm': 'application/wasm',
         }
-        server.middlewares.use('/pagefind', async (req, res, next) => {
+        server.middlewares.use('/pagefind', (req, res, next) => {
           const file = fileURLToPath(
             new URL(
               `.cloudflare/output/v1/workers/default/assets/pagefind${new URL(req.url, 'http://x').pathname}`,
               import.meta.url,
             ),
           )
-          try {
-            const data = await readFile(file)
-            const ext = file.slice(file.lastIndexOf('.'))
-            res.setHeader('Content-Type', types[ext] ?? 'application/octet-stream')
-            res.end(data)
-          } catch {
-            next()
-          }
+          readFile(file).then(
+            (data) => {
+              const ext = file.slice(file.lastIndexOf('.'))
+              res.setHeader('Content-Type', types[ext] ?? 'application/octet-stream')
+              res.end(data)
+            },
+            () => next(),
+          )
         })
       },
       'astro:build:done': async ({dir, logger}) => {

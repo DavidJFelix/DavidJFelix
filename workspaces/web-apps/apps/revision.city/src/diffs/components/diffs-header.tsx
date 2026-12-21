@@ -644,6 +644,7 @@ function ThemeList({
     const offsetWithinScroll = selectedTop - containerTop + container.scrollTop
     const rowHeight = selected.offsetHeight
     container.scrollTop = Math.max(0, offsetWithinScroll - rowHeight)
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the selected row moves when the view changes, so the scroll runs again then
   }, [view])
   return (
     <>

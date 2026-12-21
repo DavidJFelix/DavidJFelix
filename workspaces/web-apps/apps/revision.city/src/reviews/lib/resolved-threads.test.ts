@@ -325,15 +325,16 @@ test('syncCheckRunWithThreads counts again after a write, so a thread that opens
   expect(github.sent(CHECK_RUN).map(({body}) => conclusionOf(body))).toEqual(['success', 'failure'])
 })
 
+const withBody = (fingerprint: string, params: ThreadParams) => ({
+  ...thread(params),
+  comments: {
+    nodes: [
+      {body: `<!-- revision-city:${fingerprint} -->\n\nBody`, author: {login: 'revisioncity'}},
+    ],
+  },
+})
+
 test('listResolvedFingerprints lists a finding only when a user who can push resolved all its threads', async () => {
-  const withBody = (fingerprint: string, params: ThreadParams) => ({
-    ...thread(params),
-    comments: {
-      nodes: [
-        {body: `<!-- revision-city:${fingerprint} -->\n\nBody`, author: {login: 'revisioncity'}},
-      ],
-    },
-  })
   const github = fakeGitHub({
     ...permissions,
     [GRAPHQL]: () =>

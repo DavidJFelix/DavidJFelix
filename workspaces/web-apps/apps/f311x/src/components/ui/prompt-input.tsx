@@ -1,12 +1,12 @@
 'use client'
 
 import type React from 'react'
-import {createContext, useContext, useState} from 'react'
+import {createContext, useCallback, useContext, useMemo, useState} from 'react'
 import {Textarea} from '@/components/ui/textarea'
 import {Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from '@/components/ui/tooltip'
 import {cn} from '@/lib/utils'
 
-type PromptInputContextType = {
+interface PromptInputContextType {
   isLoading: boolean
   value: string
   setValue: (value: string) => void
@@ -52,23 +52,29 @@ function PromptInput({
 }: PromptInputProps) {
   const [internalValue, setInternalValue] = useState(value || '')
 
-  const handleChange = (newValue: string) => {
-    setInternalValue(newValue)
-    onValueChange?.(newValue)
-  }
+  const handleChange = useCallback(
+    (newValue: string) => {
+      setInternalValue(newValue)
+      onValueChange?.(newValue)
+    },
+    [onValueChange],
+  )
+
+  const contextValue = useMemo(
+    () => ({
+      isLoading,
+      value: value ?? internalValue,
+      setValue: onValueChange ?? handleChange,
+      maxHeight,
+      onSubmit,
+      disabled,
+    }),
+    [isLoading, value, internalValue, onValueChange, handleChange, maxHeight, onSubmit, disabled],
+  )
 
   return (
     <TooltipProvider>
-      <PromptInputContext.Provider
-        value={{
-          isLoading,
-          value: value ?? internalValue,
-          setValue: onValueChange ?? handleChange,
-          maxHeight,
-          onSubmit,
-          disabled,
-        }}
-      >
+      <PromptInputContext.Provider value={contextValue}>
         <div
           className={cn(
             'border-input bg-background cursor-text rounded-3xl border p-2 shadow-xs',

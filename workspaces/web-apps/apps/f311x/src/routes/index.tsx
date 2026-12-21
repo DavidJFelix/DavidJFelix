@@ -18,7 +18,10 @@ export const Route = createFileRoute('/')({component: ChatPage})
 
 const AGENT_ENDPOINT = '/agents/chat-agent/default'
 
-type ChatMessagePart = {type: string; text?: string}
+interface ChatMessagePart {
+  type: string
+  text?: string
+}
 
 function ChatPage() {
   const [threadId] = useState(() => crypto.randomUUID())

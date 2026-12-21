@@ -514,7 +514,7 @@ test('session reports the signed-in login without exposing the token', async () 
     {...AUTH, fetch: stubGitHubFetch()},
   )
 
-  const data = (await response.json()) as Record<string, unknown>
+  const data = await response.json<Record<string, unknown>>()
   expect(data).toEqual({
     authenticated: true,
     login: 'test-user',

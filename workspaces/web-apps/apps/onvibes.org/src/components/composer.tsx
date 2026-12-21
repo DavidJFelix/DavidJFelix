@@ -1,5 +1,5 @@
 import {ArrowUp, Square} from 'lucide-react'
-import {type FormEvent, type KeyboardEvent, useId, useState} from 'react'
+import {type ChangeEvent, type FormEvent, type KeyboardEvent, useId, useRef, useState} from 'react'
 import {css} from 'styled-system/css'
 import {IconButton} from '@/components/icon-button'
 
@@ -43,22 +43,21 @@ export interface ComposerProps {
   onStop?: () => void
 }
 
+function fitToContent(el: HTMLTextAreaElement) {
+  el.style.height = 'auto'
+  el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT_PX)}px`
+}
+
 export function Composer({onSend, busy = false, onStop}: ComposerProps) {
   const [draft, setDraft] = useState('')
   const labelId = useId()
   const text = draft.trim()
 
-  // Fit the textarea to its content. A callback ref runs after the DOM holds
-  // the latest value, so it needs no effect and no dependency list -- but only
-  // when React sees a new function, which is why it is created per render
-  // rather than hoisted: a stable ref would run once, on mount, and never
-  // follow the draft.
-  const autosize = (el: HTMLTextAreaElement | null) => {
-    if (!el) {
-      return
-    }
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT_PX)}px`
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
+    setDraft(event.target.value)
+    fitToContent(event.target)
   }
 
   const submit = () => {
@@ -67,6 +66,9 @@ export function Composer({onSend, busy = false, onStop}: ComposerProps) {
     }
     onSend(text)
     setDraft('')
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto'
+    }
   }
 
   const handleSubmit = (event: FormEvent) => {
@@ -89,11 +91,11 @@ export function Composer({onSend, busy = false, onStop}: ComposerProps) {
       </label>
       <textarea
         id={labelId}
-        ref={autosize}
+        ref={textareaRef}
         rows={1}
         value={draft}
         placeholder="Describe the app you want to build"
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={handleChange}
         onKeyDown={handleKeyDown}
         className={textareaClass}
       />

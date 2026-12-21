@@ -47,7 +47,7 @@ interface SiteHeaderProps {
 
 export function SiteHeader({cartQuantity}: SiteHeaderProps) {
   const location = useRouterState({select: (state) => state.location})
-  const {kind} = location.search as {kind?: ProductKind}
+  const {kind} = location.search
   const active = activeNavItem(location.pathname, kind)
   const navProps = (item: NavItem) => ({
     className: cx(navLink, active === item ? navLinkActive : undefined),

@@ -1,4 +1,4 @@
-import fs from 'fs'
+import fs from 'node:fs'
 
 const input = fs
   .readFileSync('./input.txt', 'utf8')
@@ -7,8 +7,8 @@ const input = fs
 
 const part1 = input
   .map(([min, max, letter, password]) => ({
-    min: parseInt(min),
-    max: parseInt(max),
+    min: Number.parseInt(min),
+    max: Number.parseInt(max),
     letter,
     password,
   }))
@@ -21,8 +21,8 @@ console.log(part1)
 
 const part2 = input
   .map(([position1, position2, letter, password]) => ({
-    position1: parseInt(position1),
-    position2: parseInt(position2),
+    position1: Number.parseInt(position1),
+    position2: Number.parseInt(position2),
     letter,
     password,
   }))

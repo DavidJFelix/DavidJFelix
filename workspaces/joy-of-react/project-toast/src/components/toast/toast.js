@@ -12,7 +12,9 @@ const ICONS_BY_VARIANT = {
   error: AlertOctagon,
 }
 
-function Toast({children = '', variant = 'notice', onClose = () => {}}) {
+function noop() {}
+
+function Toast({children = '', variant = 'notice', onClose = noop}) {
   children = children ? children : '16 photos have been uploaded'
   const Icon = ICONS_BY_VARIANT[variant]
   const className = `${styles.toast} ${styles[variant]}`

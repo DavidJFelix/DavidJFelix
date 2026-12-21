@@ -510,6 +510,8 @@ function createGitHubDiffApiUrl(source: GitHubDiffSource): string {
       return createGitHubApiUrl({
         path: `/repos/${encodeURLSegment(source.repo.owner)}/${encodeURLSegment(source.repo.repo)}/compare/${encodeURLSegment(source.range)}`,
       })
+    default:
+      return source satisfies never
   }
 }
 

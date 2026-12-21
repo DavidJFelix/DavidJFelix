@@ -197,16 +197,17 @@ function CartPage() {
 function GiftNoteField({note, registerFlush}: {note: string; registerFlush: RegisterFlush}) {
   const router = useRouter()
   const [draft, setDraft] = useState(note)
+  const [syncedNote, setSyncedNote] = useState(note)
   const [error, setError] = useState<string | null>(null)
   const fieldClasses = field()
   const describedById = useId()
   const inFlight = useRef<Promise<boolean> | null>(null)
 
   // Re-sync the draft whenever the loader refreshes server truth.
-  useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect
+  if (note !== syncedNote) {
+    setSyncedNote(note)
     setDraft(note)
-  }, [note])
+  }
 
   // Resolves false on failure instead of rejecting so blur can fire-and-forget
   // while checkout's flush still learns whether the note actually saved.
@@ -234,9 +235,15 @@ function GiftNoteField({note, registerFlush}: {note: string; registerFlush: Regi
     return run
   }
 
+  // Checkout's flush must see the latest draft, not the one from the render that registered it.
+  const latestCommit = useRef(commit)
+  useEffect(() => {
+    latestCommit.current = commit
+  })
+
   useEffect(() => {
     registerFlush('gift-note', async () => {
-      if (!(await commit())) {
+      if (!(await latestCommit.current())) {
         throw new Error('gift note not saved')
       }
     })
@@ -360,17 +367,17 @@ function CartLineRow({line, registerFlush}: {line: CartLine; registerFlush: Regi
     }, 500)
   }
 
-  const flush = async () => {
+  const flush = useCallback(async () => {
     const settled = pendingCommit.current ? await pendingCommit.current() : await inFlight.current
     if (settled === false) {
       throw new Error('cart update failed')
     }
-  }
+  }, [])
 
   useEffect(() => {
-    registerFlush(line.id, () => flush())
+    registerFlush(line.id, flush)
     return () => registerFlush(line.id, null)
-  }, [line.id, registerFlush])
+  }, [flush, line.id, registerFlush])
 
   const product = line.merchandise.product
   const image = product.featuredImage

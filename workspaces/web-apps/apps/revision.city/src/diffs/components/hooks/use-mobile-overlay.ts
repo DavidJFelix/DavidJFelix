@@ -17,7 +17,7 @@ interface UseMobileOverlayParams {
 export function useMobileOverlay({open, onClose, panelRef, scrollRef}: UseMobileOverlayParams) {
   useEffect(() => {
     if (!open || !window.matchMedia(MOBILE_MEDIA_QUERY).matches) {
-      return
+      return undefined
     }
 
     const {activeElement, body, documentElement} = document

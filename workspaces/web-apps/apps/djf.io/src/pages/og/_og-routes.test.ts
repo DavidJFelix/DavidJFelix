@@ -38,7 +38,10 @@ test('each og image route carries its own post frontmatter as props', () => {
 
 test('GET renders the default card as a 1200x630 PNG', async () => {
   const defaultPath = paths.find((path) => path.params.slug === 'default')
-  const png = await render(defaultPath?.props as (typeof paths)[number]['props'])
+  if (defaultPath === undefined) {
+    throw new Error('no default og route')
+  }
+  const png = await render(defaultPath.props)
   expect(pngSize(png)).toEqual({width: 1200, height: 630})
 })
 

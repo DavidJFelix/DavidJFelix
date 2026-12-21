@@ -253,7 +253,7 @@ export function generatePlan(request: PlanRequest): TrainingPlan {
     const phase = phases[weekIndex] ?? 'base'
     const isRaceWeek = phase === 'race'
     const isStepback = stepbacks[weekIndex] ?? false
-    const weekDates = Array.from({length: 7}, (_, dayIndex) =>
+    const weekDates = Array.from({length: 7}, (_day, dayIndex) =>
       addDays(startDate, weekIndex * 7 + dayIndex),
     )
     const longRunIndex = weekDates.findIndex((date) => getDay(date) === longRunDay)
@@ -262,7 +262,7 @@ export function generatePlan(request: PlanRequest): TrainingPlan {
     const weekVolume = Math.round(longMiles / PLAN_RULES.longRunShareOfWeek)
     const remainder = weekVolume - longMiles
 
-    const workouts = weekDates.map((_, dayIndex): Workout | undefined => {
+    const workouts = weekDates.map((_date, dayIndex): Workout | undefined => {
       if (isRaceWeek) {
         return raceWeekWorkout(dayIndex, request.race.distance)
       }
@@ -275,11 +275,7 @@ export function generatePlan(request: PlanRequest): TrainingPlan {
         return {type: 'long', distanceMiles: longMiles}
       }
       const type: WorkoutType =
-        templateType === 'quality'
-          ? phase === 'base'
-            ? 'easy'
-            : 'interval'
-          : (templateType as WorkoutType)
+        templateType === 'quality' ? (phase === 'base' ? 'easy' : 'interval') : templateType
       const share = PLAN_RULES.remainderShareBySlot[slot] ?? 0
       return {type, distanceMiles: Math.max(1, Math.round(share * remainder))}
     })

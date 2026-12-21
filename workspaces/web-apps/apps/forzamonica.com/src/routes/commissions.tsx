@@ -105,7 +105,7 @@ function CommissionsPage() {
               listStyle: 'none',
             })}
           >
-            {STEPS.map(([number, title, detail]) => (
+            {STEPS.map(([number, stepTitle, detail]) => (
               <li
                 key={number}
                 className={css({display: 'flex', gap: '3.5', alignItems: 'flex-start'})}
@@ -128,7 +128,7 @@ function CommissionsPage() {
                 </span>
                 <div>
                   <p className={css({fontSize: '[14px]', fontWeight: 'bold', color: 'ink'})}>
-                    {title}
+                    {stepTitle}
                   </p>
                   <p className={css({fontSize: '[13px]', color: 'ink.muted', mt: '0.5'})}>
                     {detail}

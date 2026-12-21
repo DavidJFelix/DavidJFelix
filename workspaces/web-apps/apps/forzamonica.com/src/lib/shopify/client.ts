@@ -29,10 +29,10 @@ export async function storefrontQuery<TData>(
     if (!response.ok) {
       throw new StorefrontError(`Storefront API returned ${response.status}`)
     }
-    const result = (await response.json()) as {
+    const result = await response.json<{
       data?: TData
       errors?: Array<{message: string}>
-    }
+    }>()
     if (result.errors?.length) {
       throw new StorefrontError(result.errors.map((e) => e.message).join('; '))
     }

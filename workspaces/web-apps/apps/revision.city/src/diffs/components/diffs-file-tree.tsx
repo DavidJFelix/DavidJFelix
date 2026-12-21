@@ -5,7 +5,7 @@ import type {
   FileTreeOptions,
 } from '@pierre/trees'
 import {useFileTree} from '@pierre/trees/react'
-import {type CSSProperties, memo, useEffect, useMemo, useRef, useState} from 'react'
+import {type CSSProperties, memo, useEffect, useRef, useState} from 'react'
 import {css} from 'styled-system/css'
 import {
   BASE_FILE_TREE_OPTIONS,
@@ -63,7 +63,7 @@ export const DiffsFileTree = memo(function DiffsFileTree({
   // snapshot here so the first model build uses only what `pathCount`
   // describes and so subsequent streaming re-renders don't re-slice the
   // ever-growing live array.
-  const initialPaths = useMemo(() => source.paths.slice(0, source.pathCount), [])
+  const [initialPaths] = useState(() => source.paths.slice(0, source.pathCount))
   const onSelectionChange = useStableCallback((selectedPaths: readonly FileTreePublicId[]) => {
     if (selectedPaths.length !== 1 || isNullish(onSelectItem)) {
       return

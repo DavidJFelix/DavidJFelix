@@ -1,4 +1,4 @@
-import fs from 'fs'
+import fs from 'node:fs'
 import _ from 'lodash'
 
 const input = fs
@@ -15,29 +15,25 @@ const input = fs
     outer: outer.replace(/ bags?/, ''),
     contents: contents.map((bag) => {
       const [count, type] = bag.replace(/ bags?/, '').split(/ (.+)/)
-      return {count: parseInt(count), type}
+      return {count: Number.parseInt(count), type}
     }),
   }))
 
-const invertedGraph = input
-  .map((bag) => bag.contents.map(({type}) => [type, bag.outer]))
-  .flatMap((it) => it)
-  .reduce(
-    (previousValue, [inner, outer]) => ({
-      ...previousValue,
-      [inner]: [..._.get(previousValue, inner, []), outer],
-    }),
-    {} as Record<string, string[]>,
-  )
+const invertedGraph = _.mapValues(
+  _.groupBy(
+    input.flatMap((bag) => bag.contents.map(({type}) => ({inner: type, outer: bag.outer}))),
+    'inner',
+  ),
+  (edges) => edges.map(({outer}) => outer),
+)
 
 interface DepthExpandParams {
   graph: Record<string, string[]>
   key: string
 }
 function depthExpand({graph, key}: DepthExpandParams): string[] {
-  return _.get(graph, key, [] as string[]).reduce(
-    (accumulator, key) => [...accumulator, key, ...depthExpand({graph, key})],
-    [] as string[],
+  return _.get(graph, key, [] as string[]).flatMap((inner) =>
+    [inner].concat(depthExpand({graph, key: inner})),
   )
 }
 
@@ -47,13 +43,10 @@ const bags = Array.from(new Set(depthExpand({graph: invertedGraph, key: 'shiny g
 // Part 1
 console.log(bags.length)
 
-const graph = Object.fromEntries(
+const containsGraph = Object.fromEntries(
   input.map(({outer, contents}) => [
     outer,
-    contents.reduce(
-      (accumulator, {count, type}) => ({...accumulator, [type]: count}),
-      {} as Record<string, number>,
-    ),
+    Object.fromEntries(contents.map(({count, type}) => [type, count])),
   ]),
 )
 
@@ -71,4 +64,4 @@ function depthCountBags({graph, key, multiplier}: DepthCountBagsParams): number 
 }
 
 // Part 2
-console.log(depthCountBags({graph, key: 'shiny gold', multiplier: 1}))
+console.log(depthCountBags({graph: containsGraph, key: 'shiny gold', multiplier: 1}))

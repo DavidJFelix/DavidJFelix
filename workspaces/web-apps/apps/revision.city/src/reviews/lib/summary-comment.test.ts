@@ -344,11 +344,12 @@ test('updateSummaryComment throws and writes nothing while another run holds the
   expect(github.writes()).toEqual([])
 })
 
+const request: GitHubRequest = async () => {
+  throw new Error('GitHub is down')
+}
+
 test('updateSummaryComment releases the lock after a failed write', async () => {
   const lock = createMemorySummaryCommentLock()
-  const request: GitHubRequest = async () => {
-    throw new Error('GitHub is down')
-  }
 
   await expect(updateSummaryComment({...pull, lock, request, section: firstRun})).rejects.toThrow(
     'GitHub is down',

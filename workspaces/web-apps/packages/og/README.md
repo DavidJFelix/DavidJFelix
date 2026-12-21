@@ -36,7 +36,9 @@ Every entry is `{property, content}` or `{name, content}`, which all four framew
 Astro -- spread onto `<meta>` in a layout's head:
 
 ```astro
-{ogTags(ogSite({...site, path: Astro.url.pathname})).map((tag) => <meta {...tag} />)}
+{ogTags(ogSite({...site, path: Astro.url.pathname})).map((tag) => (
+  <meta {...tag} />
+))}
 ```
 
 TanStack Start -- the shapes are members of `MetaDescriptor`, head merging dedupes by name/property

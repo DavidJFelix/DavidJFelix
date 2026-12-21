@@ -91,6 +91,7 @@
     "@sentry/vite-plugin": "11.27.0",
     "@tanstack/devtools-vite": "catalog:",
     "@tanstack/eslint-plugin-query": "5.108.9",
+    "@tanstack/eslint-plugin-router": "catalog:",
     "@testing-library/dom": "catalog:",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "catalog:",

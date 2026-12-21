@@ -102,7 +102,7 @@
     "drizzle-kit": "catalog:",
     "fast-check": "catalog:",
     "jsdom": "catalog:",
-    "msw": "3.0.10",
+    "msw": "3.0.11",
     "oxlint-tsgolint": "catalog:",
     "typescript": "catalog:typescript-7",
     "vite": "catalog:",

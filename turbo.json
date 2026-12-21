@@ -39,12 +39,14 @@
     },
     "lint": {
       "dependsOn": ["topological"],
-      // Member .oxlintrc.jsonc files extend these files, so a change to one must rerun lint.
+      // Member .oxlintrc.jsonc files extend the two oxlint files, and the turbo lint rule reads
+      // turbo.json, so a change to one must rerun lint.
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.config/oxlint-drizzle.jsonc",
         "$TURBO_ROOT$/.config/oxlint-panda.jsonc",
-        "$TURBO_ROOT$/.config/oxlint-tanstack-router.jsonc"
+        "$TURBO_ROOT$/.config/oxlint-tanstack-router.jsonc",
+        "$TURBO_ROOT$/turbo.json"
       ]
     },
     "format": {},
@@ -116,7 +118,13 @@
     },
     "test:e2e": {
       "cache": false,
-      "dependsOn": ["build"]
+      "dependsOn": ["build"],
+      // Strict env mode removes each variable that a task does not list, except
+      // CI. Without this list, the Playwright configs ignore PREVIEW_URL and
+      // test a local build.
+      "env": ["CI", "PREVIEW_URL", "PLAYWRIGHT_PORT", "PLAYWRIGHT_CHROMIUM_EXECUTABLE"],
+      // Secrets: they reach the task, but turbo keeps them out of the hash.
+      "passThroughEnv": ["CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET", "E2E_SESSION_SECRET"]
     }
   }
 }

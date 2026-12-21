@@ -22,7 +22,9 @@ disappear -- fix the actual issue. Two shortcuts are specifically banned:
   runtime, and oxlint has no `settings.react.runtime` to detect it), `unicorn/no-negated-condition`
   off as an exact duplicate of the eslint core `no-negated-condition` that the config turns on, and
   `oxc/no-map-spread` off (its fix mutates in place, against the immutable data rule in
-  [code-style.md](code-style.md)). Do not add per-app variants of either config to dodge a finding.
+  [code-style.md](code-style.md)); `.config/oxlint-outside-turbo.jsonc` turns
+  `turbo/no-undeclared-env-vars` off for the code that turbo does not run (see
+  [Turborepo](#turborepo)). Do not add per-app variants of either config to dodge a finding.
 - **Excluding files to dodge a real finding.** e.g. don't add `!**/*.svg` to skip
   `noSvgWithoutTitle` -- give the SVG a `<title>` or `role="img"` + `aria-label` instead (see any
   `apps/*/public/favicon.svg`).
@@ -113,6 +115,30 @@ The rule message names this case.
 
 To add a Drizzle member, add `eslint-plugin-drizzle` (`catalog:`) to its dev dependencies. Then add
 the shared file and the plugin to its `.oxlintrc.jsonc`.
+
+## Turborepo
+
+oxlint runs `eslint-plugin-turbo` as a JS plugin from the root config. Its rule
+`turbo/no-undeclared-env-vars` runs at `error`. It reports an environment variable that the code
+reads from `process.env` or `import.meta.env` and that `turbo.json` does not list. The root
+`turbo.json` uses strict env mode. In that mode a task gets only the variables that `turbo.json`
+lists for it, and a few such as `CI`. The rule reads `turbo.json`, so `turbo.json` is an input of
+the `lint` task.
+
+To fix a finding, add the variable to the task that reads it. Use `env` for a value that changes
+what the task makes or checks, and `passThroughEnv` for a secret. The rule's documentation allows a
+name in its `allowList` only if the value has no effect on a build output. The root config lists
+three kinds of names:
+
+- Names whose values Vite, Vitest, or Parcel set themselves.
+- Secrets that only the deployed revision.city worker reads.
+- Variables of scripts that mise or a workflow runs outside turbo.
+
+The rule is off for the code that turbo does not run: the repo-root `bin/` scripts, the session
+hook, the battleground scripts, and the harnesses. `turbo.json` has no root task, and the harnesses
+are not members of the root workspace, so no `turbo.json` entry applies to their code. Their
+`.oxlintrc.jsonc` files extend `.config/oxlint-outside-turbo.jsonc`, which turns the rule off. A new
+harness, or another new directory of code outside turbo, extends that file too.
 
 ## Rust
 

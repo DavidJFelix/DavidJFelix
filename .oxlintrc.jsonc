@@ -14,7 +14,7 @@
     "node",
     "promise",
   ],
-  "jsPlugins": ["eslint-plugin-zod", "eslint-plugin-zod-mini"],
+  "jsPlugins": ["eslint-plugin-turbo", "eslint-plugin-zod", "eslint-plugin-zod-mini"],
   "categories": {
     "correctness": "error",
     "suspicious": "error",
@@ -67,6 +67,45 @@
     "prefer-regex-literals": "error",
     "prefer-rest-params": "error",
     "prefer-template": "error",
+    // The rule's docs allow a name in allowList only if its value has no effect on a build output.
+    "turbo/no-undeclared-env-vars": [
+      "error",
+      {
+        "allowList": [
+          // Vite, Vitest, and Parcel set the values of these names themselves.
+          "^BASE_URL$",
+          "^DEV$",
+          "^MODE$",
+          "^NODE_ENV$",
+          "^PROD$",
+          "^SSR$",
+          "^VITEST$",
+          // Only the revision.city worker reads these, when it runs on Cloudflare.
+          "^GITHUB_APP_CLIENT_ID$",
+          "^GITHUB_APP_CLIENT_SECRET$",
+          "^GITHUB_APP_PRIVATE_KEY$",
+          "^GITHUB_APP_SLUG$",
+          "^GITHUB_TOKEN_KEYS$",
+          "^GITHUB_WEBHOOK_SECRET$",
+          "^PREVIEW_AUTH_PROXY_URL$",
+          // Only scripts that mise or a workflow runs outside turbo read these.
+          "^ATPROTO_APP_PASSWORD$",
+          "^CLOUDFLARE_ACCOUNT_ID$",
+          "^CLOUDFLARE_API_TOKEN$",
+          "^DEPLOY_PREVIEW_TEST_CMD$",
+          "^DEPLOY_PROD_TEST_CMD$",
+          "^DESTROY_PREVIEW_TEST_CMD$",
+          "^GITHUB_OUTPUT$",
+          "^GITHUB_TOKEN$",
+          "^OPENROUTER_API_KEY$",
+          "^PR_NUMBER$",
+          "^REVIEW_MODEL$",
+          "^SMOKE_ATTEMPTS$",
+          "^SMOKE_RETRY_DELAY_MS$",
+          "^SMOKE_URLS$",
+        ],
+      },
+    ],
     "oxc/no-const-enum": "error",
     // Its fix is to mutate each element in place, and code-style.md asks for immutable data. A
     // spread into a new object in `map` is how the code builds a changed copy.

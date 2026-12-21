@@ -12,6 +12,6 @@ reported 11 findings:
 - `promise/valid-params` (1): the theme package's `z.catch(schema, 'system')`. The schema no longer
   hides a bad stored mode. `themeModeSchema` is now the plain enum, and the new
   `@davidjfelix/theme/storage` export `readStoredThemeMode` handles the parse error: it logs the
-  value with `console.warn`, removes it from `localStorage`, and returns `null`, as it does when no
-  mode is saved. The theme controller, revision.city, and pkg.dog read the mode through it and use
-  `system` for `null`.
+  value with `console.warn`, tries to remove it from `localStorage`, and returns `null`, as it does
+  when no mode is saved. The theme controller, revision.city, and pkg.dog read the mode through it
+  and use `system` for `null`.

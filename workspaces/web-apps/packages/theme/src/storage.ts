@@ -6,7 +6,7 @@ import {type ThemeMode, themeModeSchema} from './schema'
  *
  * Returns `null` when no mode is saved or storage is unavailable (private mode, denied access, SSR).
  * A stored value outside the theme contract is a parse error: the function logs it with
- * `console.warn`, removes the value so that later reads start clean, and returns `null`.
+ * `console.warn`, tries to remove the value so that later reads start clean, and returns `null`.
  */
 export function readStoredThemeMode(storageKey: string): ThemeMode | null {
   let stored: string | null | undefined

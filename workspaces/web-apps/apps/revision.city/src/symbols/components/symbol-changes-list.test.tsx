@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom/vitest'
 import {act} from 'react'
 import {createRoot} from 'react-dom/client'
 import {expect, test, vi} from 'vitest'
@@ -100,8 +101,8 @@ function findRow(container: HTMLElement, label: string): HTMLButtonElement | und
 test('names the changed symbol and its file', () => {
   const harness = renderList()
 
-  expect(harness.container.textContent).toContain('Widget.render')
-  expect(harness.container.textContent).toContain('src/widget.ts')
+  expect(harness.container).toHaveTextContent('Widget.render')
+  expect(harness.container).toHaveTextContent('src/widget.ts')
   harness.unmount()
 })
 
@@ -162,8 +163,8 @@ test('shows what a renamed symbol used to be called', () => {
     ],
   })
 
-  expect(harness.container.textContent).toContain('welcome')
-  expect(harness.container.textContent).toContain('was greet')
+  expect(harness.container).toHaveTextContent('welcome')
+  expect(harness.container).toHaveTextContent('was greet')
   harness.unmount()
 })
 
@@ -184,7 +185,7 @@ test('says when a renamed symbol also had its body edited', () => {
     ],
   })
 
-  expect(harness.container.textContent).toContain('was greet · body edited')
+  expect(harness.container).toHaveTextContent('was greet · body edited')
   harness.unmount()
 })
 
@@ -201,7 +202,7 @@ test.each([
 test('explains itself on a diff source it cannot read', () => {
   const harness = renderList({entries: [], supported: false})
 
-  expect(harness.container.textContent).toContain('No symbols for this diff')
+  expect(harness.container).toHaveTextContent('No symbols for this diff')
   harness.unmount()
 })
 
@@ -217,15 +218,15 @@ test('passes along why a diff could not be read', () => {
     ],
   })
 
-  expect(harness.container.textContent).toContain('Could not read this diff')
-  expect(harness.container.textContent).toContain('Sign in with GitHub to raise the limit')
+  expect(harness.container).toHaveTextContent('Could not read this diff')
+  expect(harness.container).toHaveTextContent('Sign in with GitHub to raise the limit')
   harness.unmount()
 })
 
 test('says so when a diff changed no nameable symbol', () => {
   const harness = renderList({entries: [createEntry([])]})
 
-  expect(harness.container.textContent).toContain('No symbol changes')
+  expect(harness.container).toHaveTextContent('No symbol changes')
   harness.unmount()
 })
 
@@ -255,7 +256,7 @@ test('names a file too large to read beside the files that changed', () => {
   const note = harness.container.querySelector('details')
   expect(note?.querySelector('summary')?.textContent).toBe('1 file not read')
   expect(note?.textContent).toContain('src/generated.ts: too large')
-  expect(harness.container.textContent).toContain('Widget.render')
+  expect(harness.container).toHaveTextContent('Widget.render')
   harness.unmount()
 })
 
@@ -276,7 +277,7 @@ test('offers to read a failed file again', () => {
 test('does not claim no changes for a file it did not read', () => {
   const harness = renderList({entries: [TOO_LARGE_FILE]})
 
-  expect(harness.container.textContent).toContain('No symbol changes in the files that were read')
+  expect(harness.container).toHaveTextContent('No symbol changes in the files that were read')
   expect(harness.container.querySelector('summary')?.textContent).toBe('1 file not read')
   expect(findRow(harness.container, 'Retry')).toBeUndefined()
   harness.unmount()
@@ -301,9 +302,9 @@ const MODIFIED_ARRAY: SymbolChange = {
 test('summarizes how a sequence-valued key changed', () => {
   const harness = renderList({entries: [createEntry([MODIFIED_ARRAY])]})
 
-  expect(harness.container.textContent).toContain('3 → 4 elements')
-  expect(harness.container.textContent).toContain('"ciphertext"')
-  expect(harness.container.textContent).toContain('at 1')
+  expect(harness.container).toHaveTextContent('3 → 4 elements')
+  expect(harness.container).toHaveTextContent('"ciphertext"')
+  expect(harness.container).toHaveTextContent('at 1')
   harness.unmount()
 })
 
@@ -337,8 +338,8 @@ test('summarizes how an overload group changed and what an added overload now co
     ],
   })
 
-  expect(harness.container.textContent).toContain('2 → 3 overloads')
-  expect(harness.container.textContent).toContain(
+  expect(harness.container).toHaveTextContent('2 → 3 overloads')
+  expect(harness.container).toHaveTextContent(
     'at 0 · now before function parse(input: string): Node',
   )
   harness.unmount()
@@ -369,9 +370,9 @@ test('caps the element edits it shows behind a count', () => {
     ],
   })
 
-  expect(harness.container.textContent).toContain('"word7"')
-  expect(harness.container.textContent).not.toContain('"word8"')
-  expect(harness.container.textContent).toContain('and 4 more')
+  expect(harness.container).toHaveTextContent('"word7"')
+  expect(harness.container).not.toHaveTextContent('"word8"')
+  expect(harness.container).toHaveTextContent('and 4 more')
   harness.unmount()
 })
 
@@ -385,7 +386,7 @@ test('does not draw a finished file again when a later file arrives', () => {
     {...createEntry([MODIFIED_METHOD]), itemId: 'item-2', name: 'src/b.ts'},
   ])
 
-  expect(harness.container.textContent).toContain('src/b.ts')
+  expect(harness.container).toHaveTextContent('src/b.ts')
   expect(SequenceEditRows).toHaveBeenCalledTimes(1)
   harness.unmount()
 })
@@ -398,6 +399,6 @@ test('reports progress while files are still being read', () => {
     ],
   })
 
-  expect(harness.container.textContent).toContain('Reading 1 more file')
+  expect(harness.container).toHaveTextContent('Reading 1 more file')
   harness.unmount()
 })

@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import type {ColorMode} from '@pierre/theming'
-import {act, fireEvent, render, screen} from '@testing-library/react'
+import {fireEvent, render, screen} from '@testing-library/react'
 import {expect, test, vi} from 'vitest'
 
 import {ThemeDropdown} from './diffs-header'
@@ -37,9 +37,8 @@ const openThemeMenu = async () => {
       setLightThemeName={ignoreThemeName}
     />,
   )
-  await act(async () => {
-    fireEvent.click(screen.getByRole('button', {name: 'Theme settings'}))
-  })
+  fireEvent.click(screen.getByRole('button', {name: 'Theme settings'}))
+  await screen.findByRole('menu')
   return {setColorMode, unmount: view.unmount}
 }
 

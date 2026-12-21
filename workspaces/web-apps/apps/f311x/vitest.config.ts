@@ -7,6 +7,8 @@ export default defineConfig({
   plugins: [react()],
   resolve: {tsconfigPaths: true},
   test: {
+    // Testing Library cleans up after each test only when Vitest gives it a global afterEach.
+    globals: true,
     environment: 'jsdom',
     include: ['src/**/*.test.{ts,tsx}'],
     // Playwright specs share the .test.ts suffix but run under their own runner.

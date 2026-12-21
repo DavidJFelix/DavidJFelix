@@ -7,6 +7,8 @@ export default defineConfig({
   plugins: [react()],
   resolve: {tsconfigPaths: true},
   test: {
+    // Testing Library cleans up after each test only when Vitest gives it a global afterEach.
+    globals: true,
     // The file name picks the environment: `*.test.tsx` and `*.dom.test.ts` run
     // in jsdom, and the other `*.test.ts` files run in node.
     projects: [

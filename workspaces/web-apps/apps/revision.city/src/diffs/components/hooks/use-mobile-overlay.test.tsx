@@ -1,4 +1,5 @@
-import {cleanup, fireEvent, render} from '@testing-library/react'
+import '@testing-library/jest-dom/vitest'
+import {fireEvent, render, screen} from '@testing-library/react'
 import {useRef} from 'react'
 import {expect, onTestFinished, test, vi} from 'vitest'
 
@@ -34,40 +35,38 @@ function Overlay({open, onClose}: OverlayProps) {
 }
 
 function renderOverlay(props: OverlayProps) {
-  const view = render(<Overlay {...props} />)
-  onTestFinished(cleanup)
-  return view
+  return render(<Overlay {...props} />)
 }
 
 test('the viewer is inert only while the overlay is open', () => {
   stubPhoneWidth(true)
   const onClose = vi.fn<() => void>()
   const view = renderOverlay({open: false, onClose})
-  expect(view.getByTestId('viewer').hasAttribute('inert')).toBe(false)
+  expect(screen.getByTestId('viewer')).not.toHaveAttribute('inert')
 
   view.rerender(<Overlay open onClose={onClose} />)
-  expect(view.getByTestId('viewer').hasAttribute('inert')).toBe(true)
+  expect(screen.getByTestId('viewer')).toHaveAttribute('inert')
 
   view.rerender(<Overlay open={false} onClose={onClose} />)
-  expect(view.getByTestId('viewer').hasAttribute('inert')).toBe(false)
+  expect(screen.getByTestId('viewer')).not.toHaveAttribute('inert')
 })
 
 test('opening moves focus into the panel', () => {
   stubPhoneWidth(true)
   const onClose = vi.fn<() => void>()
   const view = renderOverlay({open: false, onClose})
-  view.getByRole('button', {name: 'Toggle'}).focus()
+  screen.getByRole('button', {name: 'Toggle'}).focus()
 
   view.rerender(<Overlay open onClose={onClose} />)
 
-  expect(document.activeElement).toBe(view.getByTestId('panel'))
+  expect(screen.getByTestId('panel')).toHaveFocus()
 })
 
 test('opening focuses the panel without a scroll, so the slide does not jump', () => {
   stubPhoneWidth(true)
   const onClose = vi.fn<() => void>()
   const view = renderOverlay({open: false, onClose})
-  const focus = vi.spyOn(view.getByTestId('panel'), 'focus')
+  const focus = vi.spyOn(screen.getByTestId('panel'), 'focus')
 
   view.rerender(<Overlay open onClose={onClose} />)
 
@@ -78,7 +77,7 @@ test('Escape calls onClose, and closing puts focus back on the opener', () => {
   stubPhoneWidth(true)
   const onClose = vi.fn<() => void>()
   const view = renderOverlay({open: false, onClose})
-  const toggle = view.getByRole('button', {name: 'Toggle'})
+  const toggle = screen.getByRole('button', {name: 'Toggle'})
   toggle.focus()
   view.rerender(<Overlay open onClose={onClose} />)
 
@@ -86,7 +85,7 @@ test('Escape calls onClose, and closing puts focus back on the opener', () => {
   expect(onClose).toHaveBeenCalledOnce()
 
   view.rerender(<Overlay open={false} onClose={onClose} />)
-  expect(document.activeElement).toBe(toggle)
+  expect(toggle).toHaveFocus()
 })
 
 test('other keys do not close the overlay', () => {
@@ -109,30 +108,30 @@ test('opening locks the page and viewer scroll, and closing restores it', () => 
     document.documentElement.style.overscrollBehavior = ''
   })
   const view = renderOverlay({open: false, onClose})
-  const viewer = view.getByTestId('viewer')
+  const viewer = screen.getByTestId('viewer')
   viewer.style.overflow = 'scroll'
 
   view.rerender(<Overlay open onClose={onClose} />)
-  expect(document.body.style.overflow).toBe('hidden')
-  expect(document.documentElement.style.overscrollBehavior).toBe('none')
-  expect(viewer.style.overflow).toBe('hidden')
+  expect(document.body).toHaveStyle({overflow: 'hidden'})
+  expect(document.documentElement).toHaveStyle({overscrollBehavior: 'none'})
+  expect(viewer).toHaveStyle({overflow: 'hidden'})
 
   view.rerender(<Overlay open={false} onClose={onClose} />)
-  expect(document.body.style.overflow).toBe('auto')
-  expect(document.documentElement.style.overscrollBehavior).toBe('auto')
-  expect(viewer.style.overflow).toBe('scroll')
+  expect(document.body).toHaveStyle({overflow: 'auto'})
+  expect(document.documentElement).toHaveStyle({overscrollBehavior: 'auto'})
+  expect(viewer).toHaveStyle({overflow: 'scroll'})
 })
 
 test('at desktop width the open flag does nothing', () => {
   stubPhoneWidth(false)
   const onClose = vi.fn<() => void>()
   const view = renderOverlay({open: false, onClose})
-  view.getByRole('button', {name: 'Toggle'}).focus()
+  screen.getByRole('button', {name: 'Toggle'}).focus()
 
   view.rerender(<Overlay open onClose={onClose} />)
   fireEvent.keyDown(document, {key: 'Escape'})
 
-  expect(document.body.style.overflow).toBe('')
-  expect(document.activeElement).not.toBe(view.getByTestId('panel'))
+  expect(document.body).not.toHaveStyle({overflow: 'hidden'})
+  expect(screen.getByTestId('panel')).not.toHaveFocus()
   expect(onClose).not.toHaveBeenCalled()
 })

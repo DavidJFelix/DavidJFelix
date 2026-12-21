@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom/vitest'
 // cSpell:ignore unstub -- vi.unstubAllGlobals
 import {
   createMemoryHistory,
@@ -44,7 +45,7 @@ test('a render error shows the app panel and is reported once', async () => {
     createRoot(container).render(<RouterProvider router={router} />)
   })
 
-  expect(container.textContent).toContain('Couldn’t show this page')
+  expect(container).toHaveTextContent('Couldn’t show this page')
   expect(reportError).toHaveBeenCalledOnce()
   expect(reportError).toHaveBeenCalledWith(expect.objectContaining({message: 'render failed'}))
   vi.unstubAllGlobals()

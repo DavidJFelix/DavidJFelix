@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom/vitest'
 import {act} from 'react'
 import {createRoot} from 'react-dom/client'
 import {expect, test, vi} from 'vitest'
@@ -28,7 +29,7 @@ test('route error panel shows a calm message and no error text', () => {
   const panel = renderPanel(vi.fn<() => void>())
 
   expect(panel.querySelector('[role="alert"]')?.textContent).toContain('Couldn’t show this page')
-  expect(panel.textContent).not.toContain(ERROR_TEXT)
+  expect(panel).not.toHaveTextContent(ERROR_TEXT)
 })
 
 test('route error panel resets the boundary and reloads the route on try again', () => {

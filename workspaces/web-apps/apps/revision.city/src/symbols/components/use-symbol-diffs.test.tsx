@@ -1,4 +1,4 @@
-import {act, cleanup, renderHook, waitFor} from '@testing-library/react'
+import {act, renderHook, waitFor} from '@testing-library/react'
 import {HttpResponse, type HttpResponseResolver, http, type PathParams} from 'msw'
 import {setupServer} from 'msw/node'
 import {expect, type Mock, onTestFinished, test, vi} from 'vitest'
@@ -91,24 +91,21 @@ const modifiedGreetPerFile: SymbolDiffResolver = async ({request}) => {
 }
 
 function mountHook(enabled: boolean) {
-  const hook = renderHook(
-    ({requests}) => useSymbolDiffs({enabled, requests, sourcePath: 'o/r/pull/1'}),
-    {initialProps: {requests: REQUESTS}},
-  )
-  onTestFinished(cleanup)
-  return hook
+  return renderHook(({requests}) => useSymbolDiffs({enabled, requests, sourcePath: 'o/r/pull/1'}), {
+    initialProps: {requests: REQUESTS},
+  })
 }
 
 // Mounts with the tab open and waits for every file to reach a final status.
 async function mountSettled() {
-  const hook = mountHook(true)
+  const view = mountHook(true)
   await waitFor(() => {
-    const statuses = hook.result.current.entries.map((entry) => entry.status)
+    const statuses = view.result.current.entries.map((entry) => entry.status)
     expect(statuses).toHaveLength(REQUESTS.length)
     expect(statuses).not.toContain('pending')
     expect(statuses).not.toContain('loading')
   })
-  return hook
+  return view
 }
 
 // Lets any request the hook might have started reach the server, since a
@@ -266,7 +263,6 @@ test('reads every file again for a new source', async () => {
     ({requests, sourcePath}) => useSymbolDiffs({enabled: true, requests, sourcePath}),
     {initialProps: {requests: REQUESTS, sourcePath: 'o/r/pull/1'}},
   )
-  onTestFinished(cleanup)
   await waitFor(() => {
     expect(askedForPaths).toEqual(['o/r/pull/1'])
   })

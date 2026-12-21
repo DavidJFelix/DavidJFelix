@@ -1,9 +1,9 @@
 import '@testing-library/jest-dom/vitest'
 import {type ChangeTypes, type CodeViewItem, DiffRowCursor, processFile} from '@pierre/diffs'
 import type * as DiffsReact from '@pierre/diffs/react'
-import {cleanup, fireEvent, render, screen, within} from '@testing-library/react'
+import {fireEvent, render, screen, within} from '@testing-library/react'
 import type {ComponentProps} from 'react'
-import {expect, onTestFinished, test, vi} from 'vitest'
+import {expect, test, vi} from 'vitest'
 
 import type {SymbolSelection} from '@/symbols/components/symbol-changes-list'
 import type {SymbolDiffEntry} from '@/symbols/components/use-symbol-diffs'
@@ -216,7 +216,6 @@ function renderView(params: RenderViewParams) {
   const retry = vi.fn<() => void>()
   const handlers = {onSelectItem, onSelectSymbol, retry}
   const {rerender} = render(<SemanticDiffView {...viewPropsOf({...params, ...handlers})} />)
-  onTestFinished(cleanup)
   return {
     onSelectItem,
     onSelectSymbol,
@@ -247,8 +246,11 @@ function renderPublicSurface() {
 }
 
 function rowOf(name: string | RegExp): HTMLElement {
-  const row = screen.getByRole('button', {name}).closest('li')
-  if (row === null) {
+  // Nested list items come later in document order, so the last match is the innermost row.
+  const row = screen
+    .getAllByRole('listitem')
+    .findLast((item) => within(item).queryByRole('button', {name}) !== null)
+  if (row === undefined) {
     throw new Error(`No row for ${name}`)
   }
   return row
@@ -315,7 +317,7 @@ test.each([
   renderPublicSurface()
 
   const row = rowOf(name)
-  expect(row.closest('ul')).toHaveAccessibleName(new RegExp(`^${effect}`))
+  expect(screen.getByRole('list', {name: new RegExp(`^${effect}`)})).toContainElement(row)
   expect(within(row).getByText(effect)).toBeInTheDocument()
   expect(within(row).getByText((_, element) => element?.textContent === text)).toBeInTheDocument()
 })
@@ -404,7 +406,7 @@ test.each([
     await renderRevisions(EXPORT_CHANGES)
 
     const row = within(rowOf(name))
-    expect(rowOf(name).closest('ul')).toHaveAccessibleName(new RegExp(`^${effect}`))
+    expect(screen.getByRole('list', {name: new RegExp(`^${effect}`)})).toContainElement(rowOf(name))
     expect(row.getByText((_, element) => element?.textContent === text)).toBeInTheDocument()
     expect(row.getByText(declaration)).toBeInTheDocument()
     expect(row.queryByText('Before')).not.toBeInTheDocument()
@@ -429,12 +431,13 @@ test('a row shows the declaration, and a changed declaration shows both', () => 
     within(rowOf(/^parseCookies/)).getByText('export function parseCookies(header: string)'),
   ).toBeInTheDocument()
   const changedRow = within(rowOf(/^fetchUser/))
-  expect(changedRow.getByText('Before').nextElementSibling).toHaveTextContent(
-    'export function fetchUser(token: string)',
-  )
-  expect(changedRow.getByText('After').nextElementSibling).toHaveTextContent(
-    'export function fetchUser(token: string, signal: AbortSignal)',
-  )
+  expect(changedRow.getAllByRole('term').map((term) => term.textContent)).toEqual([
+    'Before',
+    'After',
+  ])
+  const [before, after] = changedRow.getAllByRole('definition')
+  expect(before).toHaveTextContent('export function fetchUser(token: string)')
+  expect(after).toHaveTextContent('export function fetchUser(token: string, signal: AbortSignal)')
 })
 
 test('a click on a symbol row selects the symbol where it now starts', () => {

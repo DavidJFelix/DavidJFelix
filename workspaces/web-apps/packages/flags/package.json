@@ -37,6 +37,7 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitest/coverage-v8": "catalog:",
+    "eslint-plugin-testing-library": "catalog:",
     "fast-check": "catalog:",
     "jsdom": "catalog:",
     "oxlint-tsgolint": "catalog:",

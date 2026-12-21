@@ -39,15 +39,16 @@ dependency is a trigger the effect does not read (`hooks/use-patch-loader.ts` re
 `diffs-header.tsx` scrolls again when the view changes).
 
 Assume the rule is right and find out why before you call a finding wrong. The other use of the
-escape hatch is a case that the rule's own documentation names as a caveat. `eslint/no-await-in-loop`
-names loops whose iterations depend on each other. Most of those have a better shape: `for await`
-over a stream, recursion for pagination and retries, and `Promise.all` for independent work. The
-disables that remain are `apps/revision.city/src/lib/stream-chunks.ts` (the manual stream read for
-browsers older than the Vite build target allows for async iteration) and the writes in
-`apps/djf.io/bin/sync-standard-site.ts` (one at a time, so the PDS does not rate limit the sync).
+escape hatch is a case that the rule's own documentation names as a caveat.
+`eslint/no-await-in-loop` names loops whose iterations depend on each other. Most of those have a
+better shape: `for await` over a stream, recursion for pagination and retries, and `Promise.all` for
+independent work. The disables that remain are `apps/revision.city/src/lib/stream-chunks.ts` (the
+manual stream read for browsers older than the Vite build target allows for async iteration) and the
+writes in `apps/djf.io/bin/sync-standard-site.ts` (one at a time, so the PDS does not rate limit the
+sync).
 
-Prefer pinning the tool back if a linter
-bump makes a rule newly wrong across many files -- the escape hatch is for one-offs.
+Prefer pinning the tool back if a linter bump makes a rule newly wrong across many files -- the
+escape hatch is for one-offs.
 
 ## Rust
 

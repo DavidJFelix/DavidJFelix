@@ -8,6 +8,6 @@
     },
   },
   "rules": {
-    "tailwindcss/no-arbitrary-value": "warn",
+    "tailwindcss/no-arbitrary-value": "error",
   },
 }

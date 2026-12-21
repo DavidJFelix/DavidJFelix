@@ -11,7 +11,8 @@
     "testing-library/utils-module": "off",
   },
   "rules": {
-    "tailwindcss/no-arbitrary-value": "warn",
+    // Radix sets its positioning variables at runtime, such as --radix-tooltip-content-transform-origin.
+    "tailwindcss/no-arbitrary-value": ["error", {"allowVariables": "runtime"}],
   },
   "overrides": [
     {

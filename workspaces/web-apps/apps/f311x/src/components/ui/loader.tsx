@@ -71,6 +71,9 @@ const WAVE_BARS: Record<LoaderSize, StaggeredItem[]> = {
 }
 
 const BARS_BARS = staggeredItems('bars-bar', 3, (i) => ({animationDelay: `${i * 0.2}s`}))
+const LOADING_DOTS = staggeredItems('loading-dot', 3, (i) => ({
+  animationDelay: `${(i + 1) * 0.2}s`,
+}))
 
 export interface LoaderProps {
   variant?:
@@ -136,7 +139,7 @@ export function ClassicLoader({
         {CLASSIC_BARS[size].map(({key, style}) => (
           <div
             key={key}
-            className="bg-primary absolute animate-[spinner-fade_1.2s_linear_infinite] rounded-full"
+            className="bg-primary absolute animate-spinner-fade rounded-full"
             style={style}
           />
         ))}
@@ -161,7 +164,7 @@ export function PulseLoader({
 
   return (
     <div className={cn('relative', sizeClasses[size], className)}>
-      <div className="border-primary absolute inset-0 animate-[thin-pulse_1.5s_ease-in-out_infinite] rounded-full border-2" />
+      <div className="border-primary absolute inset-0 animate-thin-pulse rounded-full border-2" />
       <span className="sr-only">Loading</span>
     </div>
   )
@@ -181,13 +184,7 @@ export function PulseDotLoader({
   }
 
   return (
-    <div
-      className={cn(
-        'bg-primary animate-[pulse-dot_1.2s_ease-in-out_infinite] rounded-full',
-        sizeClasses[size],
-        className,
-      )}
-    >
+    <div className={cn('bg-primary animate-pulse-dot rounded-full', sizeClasses[size], className)}>
       <span className="sr-only">Loading</span>
     </div>
   )
@@ -217,10 +214,7 @@ export function DotsLoader({
       {DOTS_DOTS.map(({key, style}) => (
         <div
           key={key}
-          className={cn(
-            'bg-primary animate-[bounce-dots_1.4s_ease-in-out_infinite] rounded-full',
-            dotSizes[size],
-          )}
+          className={cn('bg-primary animate-bounce-dots rounded-full', dotSizes[size])}
           style={style}
         />
       ))}
@@ -253,7 +247,7 @@ export function TypingLoader({
       {TYPING_DOTS.map(({key, style}) => (
         <div
           key={key}
-          className={cn('bg-primary animate-[typing_1s_infinite] rounded-full', dotSizes[size])}
+          className={cn('bg-primary animate-typing rounded-full', dotSizes[size])}
           style={style}
         />
       ))}
@@ -286,10 +280,7 @@ export function WaveLoader({
       {WAVE_BARS[size].map(({key, style}) => (
         <div
           key={key}
-          className={cn(
-            'bg-primary animate-[wave_1s_ease-in-out_infinite] rounded-full',
-            barWidths[size],
-          )}
+          className={cn('bg-primary animate-wave rounded-full', barWidths[size])}
           style={style}
         />
       ))}
@@ -322,10 +313,7 @@ export function BarsLoader({
       {BARS_BARS.map(({key, style}) => (
         <div
           key={key}
-          className={cn(
-            'bg-primary h-full animate-[wave-bars_1.2s_ease-in-out_infinite]',
-            barWidths[size],
-          )}
+          className={cn('bg-primary h-full animate-wave-bars', barWidths[size])}
           style={style}
         />
       ))}
@@ -362,7 +350,7 @@ export function TerminalLoader({
   return (
     <div className={cn('flex items-center space-x-1', containerSizes[size], className)}>
       <span className={cn('text-primary font-mono', textSizes[size])}>{'>'}</span>
-      <div className={cn('bg-primary animate-[blink_1s_step-end_infinite]', cursorSizes[size])} />
+      <div className={cn('bg-primary animate-blink', cursorSizes[size])} />
       <span className="sr-only">Loading</span>
     </div>
   )
@@ -384,15 +372,7 @@ export function TextBlinkLoader({
   }
 
   return (
-    <div
-      className={cn(
-        'animate-[text-blink_2s_ease-in-out_infinite] font-medium',
-        textSizes[size],
-        className,
-      )}
-    >
-      {text}
-    </div>
+    <div className={cn('animate-text-blink font-medium', textSizes[size], className)}>{text}</div>
   )
 }
 
@@ -414,9 +394,7 @@ export function TextShimmerLoader({
   return (
     <div
       className={cn(
-        'bg-[linear-gradient(to_right,var(--muted-foreground)_40%,var(--foreground)_60%,var(--muted-foreground)_80%)]',
-        'bg-size-[200%_auto] bg-clip-text font-medium text-transparent',
-        'animate-[shimmer_4s_infinite_linear]',
+        'bg-shimmer animate-shimmer bg-clip-text font-medium text-transparent',
         textSizes[size],
         className,
       )}
@@ -445,9 +423,11 @@ export function TextDotsLoader({
     <div className={cn('inline-flex items-center', className)}>
       <span className={cn('text-primary font-medium', textSizes[size])}>{text}</span>
       <span className="inline-flex">
-        <span className="text-primary animate-[loading-dots_1.4s_infinite_0.2s]">.</span>
-        <span className="text-primary animate-[loading-dots_1.4s_infinite_0.4s]">.</span>
-        <span className="text-primary animate-[loading-dots_1.4s_infinite_0.6s]">.</span>
+        {LOADING_DOTS.map(({key, style}) => (
+          <span key={key} className="text-primary animate-loading-dots" style={style}>
+            .
+          </span>
+        ))}
       </span>
     </div>
   )

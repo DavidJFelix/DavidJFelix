@@ -12,7 +12,7 @@ import type {
 import {type CodeViewAnnotationArgs, useStableCallback} from '@pierre/diffs/react'
 import {IconChevronSm} from '@pierre/icons'
 import {useSelector, useStore} from '@xstate/store-react'
-import {memo, type RefObject, useEffect, useMemo} from 'react'
+import {type MouseEvent, memo, type RefObject, useCallback, useEffect, useMemo} from 'react'
 
 import {css, cx} from 'styled-system/css'
 import type {AvatarName} from '@/diffs/lib/annotation'
@@ -320,9 +320,8 @@ export const DiffsViewer = memo(function DiffsViewer({
       <CollapseDiffButton
         disabled={item.fileDiff.splitLineCount === 0 && item.fileDiff.unifiedLineCount === 0}
         collapsed={item.collapsed}
-        onToggle={() => {
-          handleToggleItemCollapsed(item.id)
-        }}
+        itemId={item.id}
+        onToggle={handleToggleItemCollapsed}
       />
     )
   })
@@ -416,14 +415,24 @@ export const DiffsViewer = memo(function DiffsViewer({
 interface CollapseDiffButtonProps {
   disabled?: boolean
   collapsed?: boolean
-  onToggle: () => void
+  itemId: string
+  onToggle: (itemId: string) => void
 }
 
 function CollapseDiffButton({
   disabled = false,
   collapsed = false,
+  itemId,
   onToggle,
 }: CollapseDiffButtonProps) {
+  const handleClick = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      event.preventDefault()
+      event.stopPropagation()
+      onToggle(itemId)
+    },
+    [onToggle, itemId],
+  )
   return (
     <button
       type="button"
@@ -446,11 +455,7 @@ function CollapseDiffButton({
         _hover: {bg: 'diffs.muted', color: 'diffs.foreground'},
         _disabled: {pointerEvents: 'none', opacity: '0.5'},
       })}
-      onClick={(event) => {
-        event.preventDefault()
-        event.stopPropagation()
-        onToggle()
-      }}
+      onClick={handleClick}
     >
       <IconChevronSm
         aria-hidden="true"

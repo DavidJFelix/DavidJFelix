@@ -13,6 +13,7 @@ import {useSelector} from '@xstate/store-react'
 import {
   type CSSProperties,
   memo,
+  type PointerEvent,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -155,6 +156,19 @@ export const DiffsSidebar = memo(function DiffsSidebar({
     [store],
   )
 
+  const handleTabChange = useCallback(
+    (value: string) => {
+      store.trigger.tabOpened({tab: isSidebarTab(value) ? value : 'files'})
+    },
+    [store],
+  )
+  const toggleDiffStats = useCallback(() => {
+    store.trigger.statusPanelToggled({panel: 'diffStats'})
+  }, [store])
+  const toggleSystemMonitor = useCallback(() => {
+    store.trigger.statusPanelToggled({panel: 'systemMonitor'})
+  }, [store])
+
   const panelRef = useRef<HTMLDivElement | null>(null)
   useMobileOverlay({
     open: mobileOverlayOpen,
@@ -214,9 +228,7 @@ export const DiffsSidebar = memo(function DiffsSidebar({
             })}
             variant="ghost"
             value={activeTab}
-            onValueChange={(value) => {
-              store.trigger.tabOpened({tab: isSidebarTab(value) ? value : 'files'})
-            }}
+            onValueChange={handleTabChange}
           >
             <ButtonGroupItem value="files" size="icon-only" className={css({boxShadow: '[none]'})}>
               <IconFileTree className={ICON_SIZE_CLASS} />
@@ -341,17 +353,13 @@ export const DiffsSidebar = memo(function DiffsSidebar({
         )}
         <DiffsStats
           expanded={activeStatusPanel === 'diffStats'}
-          onToggle={() => {
-            store.trigger.statusPanelToggled({panel: 'diffStats'})
-          }}
+          onToggle={toggleDiffStats}
           stats={diffStats}
           streaming={streaming}
         />
         <WorkerPoolStatus
           expanded={activeStatusPanel === 'systemMonitor'}
-          onToggle={() => {
-            store.trigger.statusPanelToggled({panel: 'systemMonitor'})
-          }}
+          onToggle={toggleSystemMonitor}
           viewerRef={viewerRef}
           themeCycle={themeCycle}
         />
@@ -445,12 +453,14 @@ function SidebarWrapper({
 // Statuses that can appear in a diff, in the order they should appear in the
 // filter dropdown. Colors mirror the exact light-dark() values from the tree's
 // style.css so the badges match what the tree rows show.
-const DIFF_STATUS_ITEMS: {
+interface DiffStatusItem {
   status: GitStatus
   label: string
   short: string
   color: string
-}[] = [
+}
+
+const DIFF_STATUS_ITEMS: DiffStatusItem[] = [
   {
     status: 'added',
     label: 'Added',
@@ -499,9 +509,6 @@ function FileTreeFilterButton({
   const [isMac] = useState(
     () => typeof navigator !== 'undefined' && /mac/i.test(navigator.platform),
   )
-  // Track whether Alt was held on the most recent pointer-down so the
-  // onCheckedChange handler (which receives no event) can branch on it.
-  const altKeyRef = useRef(false)
   return (
     <DropdownMenu align="end">
       <DropdownMenuTrigger asChild>
@@ -553,49 +560,15 @@ function FileTreeFilterButton({
           </small>
         </DropdownMenuLabel>
         <DropdownMenuSeparator className={css({mx: '2'})} />
-        {visibleItems.map(({status, label, short, color}) => (
-          <DropdownMenuCheckboxItem
-            key={status}
-            checked={selectedStatuses.has(status)}
-            indicatorSide="right"
-            onPointerDown={(e) => {
-              altKeyRef.current = e.altKey
-            }}
-            closeOnSelect={false}
-            onCheckedChange={() => {
-              if (altKeyRef.current) {
-                onIsolate(status)
-              } else {
-                onToggle(status)
-              }
-            }}
-            className={
-              isFiltered && !selectedStatuses.has(status)
-                ? css({color: 'diffs.muted.foreground'})
-                : undefined
-            }
-          >
-            <span
-              className={css({
-                mr: '2',
-                w: '4',
-                flexShrink: '0',
-                rounded: 'diffs.sm',
-                textAlign: 'center',
-                fontFamily: 'diffs.mono',
-                fontSize: 'xs',
-                lineHeight: '[1rem]',
-                fontWeight: 'semibold',
-              })}
-              style={{
-                color,
-                backgroundColor: `color-mix(in srgb, ${color} 15%, transparent)`,
-              }}
-            >
-              {short}
-            </span>
-            {label}
-          </DropdownMenuCheckboxItem>
+        {visibleItems.map((item) => (
+          <StatusFilterItem
+            key={item.status}
+            item={item}
+            checked={selectedStatuses.has(item.status)}
+            muted={isFiltered && !selectedStatuses.has(item.status)}
+            onIsolate={onIsolate}
+            onToggle={onToggle}
+          />
         ))}
         <DropdownMenuSeparator className={css({mx: '2'})} />
         <DropdownMenuItem className={css({px: '2'})} disabled={!isFiltered} onSelect={onClear}>
@@ -607,10 +580,83 @@ function FileTreeFilterButton({
   )
 }
 
+interface StatusFilterItemProps {
+  item: DiffStatusItem
+  checked: boolean
+  muted: boolean
+  onIsolate: (status: GitStatus) => void
+  onToggle: (status: GitStatus) => void
+}
+
+function StatusFilterItem({
+  item: {status, label, short, color},
+  checked,
+  muted,
+  onIsolate,
+  onToggle,
+}: StatusFilterItemProps) {
+  // Track whether Alt was held on the most recent pointer-down so the
+  // onCheckedChange handler (which receives no event) can branch on it.
+  const altKeyRef = useRef(false)
+  const handlePointerDown = useCallback((event: PointerEvent) => {
+    altKeyRef.current = event.altKey
+  }, [])
+  const handleCheckedChange = useCallback(() => {
+    if (altKeyRef.current) {
+      onIsolate(status)
+    } else {
+      onToggle(status)
+    }
+  }, [onIsolate, onToggle, status])
+  return (
+    <DropdownMenuCheckboxItem
+      checked={checked}
+      indicatorSide="right"
+      onPointerDown={handlePointerDown}
+      closeOnSelect={false}
+      onCheckedChange={handleCheckedChange}
+      className={muted ? css({color: 'diffs.muted.foreground'}) : undefined}
+    >
+      <span
+        className={css({
+          mr: '2',
+          w: '4',
+          flexShrink: '0',
+          rounded: 'diffs.sm',
+          textAlign: 'center',
+          fontFamily: 'diffs.mono',
+          fontSize: 'xs',
+          lineHeight: '[1rem]',
+          fontWeight: 'semibold',
+        })}
+        style={{
+          color,
+          backgroundColor: `color-mix(in srgb, ${color} 15%, transparent)`,
+        }}
+      >
+        {short}
+      </span>
+      {label}
+    </DropdownMenuCheckboxItem>
+  )
+}
+
 // Lives in its own component so we can call useFileTreeSearch only once we
 // actually have a model; conditional hook calls aren't allowed in the parent.
+function preventDefault(event: PointerEvent) {
+  event.preventDefault()
+}
+
 function FileTreeSearchToggle({model}: {model: FileTree}) {
   const search = useFileTreeSearch(model)
+  const {isOpen, open, close} = search
+  const toggleSearch = useCallback(() => {
+    if (isOpen) {
+      close()
+    } else {
+      open()
+    }
+  }, [isOpen, open, close])
   return (
     <Button
       type="button"
@@ -622,16 +668,8 @@ function FileTreeSearchToggle({model}: {model: FileTree}) {
       // Avoid focus moving to this button before click: the tree search input
       // closes on blur, so without preventDefault the blur runs first, then
       // click sees isOpen false and calls open() again.
-      onPointerDown={(event) => {
-        event.preventDefault()
-      }}
-      onClick={() => {
-        if (search.isOpen) {
-          search.close()
-        } else {
-          search.open()
-        }
-      }}
+      onPointerDown={preventDefault}
+      onClick={toggleSearch}
     >
       <IconSearch className={ICON_SIZE_CLASS} />
     </Button>

@@ -30,6 +30,7 @@ function Home() {
   const [activeId, setActiveId] = useState(firstId)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const closeSidebar = useCallback(() => setSidebarOpen(false), [])
+  const openSidebar = useCallback(() => setSidebarOpen(true), [])
 
   const active = conversations.find((c) => c.id === activeId) ?? conversations[0]
 
@@ -79,7 +80,7 @@ function Home() {
           key={active.id}
           conversation={active}
           onMessagesChange={handleMessagesChange}
-          onOpenSidebar={() => setSidebarOpen(true)}
+          onOpenSidebar={openSidebar}
         />
       )}
     </AppShell>

@@ -10,6 +10,7 @@ import {
 import type {ThemeBootstrapOptions} from './bootstrap'
 import {
   createThemeController,
+  NEXT_THEME_MODE,
   type ResolvedColorScheme,
   THEME_MODES,
   type ThemeController,
@@ -31,6 +32,8 @@ interface ThemeContextValue {
   modes: ThemeMode[]
   resolvedColorScheme?: ResolvedColorScheme
   setMode: (mode: ThemeMode) => void
+  // Sets the next mode from NEXT_THEME_MODE, with one identity across renders.
+  cycleMode: () => void
 }
 
 // What the server renders with: the defaults every fresh client also starts
@@ -81,14 +84,19 @@ export function ThemeProvider({children, storageKey, themeColors}: ThemeProvider
     [controller],
   )
 
+  const cycleMode = useCallback(() => {
+    controller.setMode(NEXT_THEME_MODE[controller.getState().mode])
+  }, [controller])
+
   const contextValue = useMemo<ThemeContextValue>(
     () => ({
       mode: mounted ? state.mode : undefined,
       modes: THEME_MODES,
       resolvedColorScheme: mounted ? state.resolvedColorScheme : undefined,
       setMode,
+      cycleMode,
     }),
-    [mounted, state, setMode],
+    [mounted, state, setMode, cycleMode],
   )
 
   return <ThemeContext.Provider value={contextValue}>{children}</ThemeContext.Provider>
@@ -99,6 +107,7 @@ export function useTheme(): ThemeContextValue {
     useContext(ThemeContext) ?? {
       modes: [],
       setMode: () => {},
+      cycleMode: () => {},
     }
   )
 }

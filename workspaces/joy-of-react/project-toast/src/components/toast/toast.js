@@ -14,7 +14,8 @@ const ICONS_BY_VARIANT = {
 
 function noop() {}
 
-function Toast({children = '', variant = 'notice', onClose = noop}) {
+function Toast({id, children = '', variant = 'notice', onClose = noop}) {
+  const handleClose = React.useCallback(() => onClose(id), [onClose, id])
   children = children ? children : '16 photos have been uploaded'
   const Icon = ICONS_BY_VARIANT[variant]
   const className = `${styles.toast} ${styles[variant]}`
@@ -31,7 +32,7 @@ function Toast({children = '', variant = 'notice', onClose = noop}) {
       <button
         type="button"
         className={styles.closeButton}
-        onClick={onClose}
+        onClick={handleClose}
         aria-label="Dismiss message"
         aria-live="off"
       >

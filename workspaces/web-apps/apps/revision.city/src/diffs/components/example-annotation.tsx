@@ -1,6 +1,6 @@
 import type {CodeViewLineSelection, DiffLineAnnotation} from '@pierre/diffs'
 import {IconX} from '@pierre/icons'
-import {memo} from 'react'
+import {type MouseEvent, memo, useCallback} from 'react'
 
 import {css, cx} from 'styled-system/css'
 import {Button} from '@/diffs/components/ui/button'
@@ -25,7 +25,17 @@ export const ExampleAnnotation = memo(function ExampleAnnotation({
   onDelete,
   onToggleSelection,
 }: ExampleAnnotationProps) {
-  const selection = {id: itemId, range: annotation.metadata.range}
+  const {range, key} = annotation.metadata
+  const handleToggle = useCallback(() => {
+    onToggleSelection({id: itemId, range})
+  }, [onToggleSelection, itemId, range])
+  const handleDelete = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      event.stopPropagation()
+      onDelete(itemId, key)
+    },
+    [onDelete, itemId, key],
+  )
   return (
     <div
       className={cx(
@@ -53,9 +63,7 @@ export const ExampleAnnotation = memo(function ExampleAnnotation({
           color: 'inherit',
           cursor: 'pointer',
         })}
-        onClick={() => {
-          onToggleSelection(selection)
-        }}
+        onClick={handleToggle}
       >
         <CommentAuthorAvatar seed={annotation.metadata.author} />
         <span className={css({display: 'flex', flexDirection: 'column'})}>
@@ -71,10 +79,7 @@ export const ExampleAnnotation = memo(function ExampleAnnotation({
         variant="default"
         size="icon-sm"
         aria-label="Delete comment"
-        onClick={(event) => {
-          event.stopPropagation()
-          onDelete(itemId, annotation.metadata.key)
-        }}
+        onClick={handleDelete}
         className={css({
           pointerEvents: 'none',
           position: 'absolute',

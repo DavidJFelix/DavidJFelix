@@ -4,6 +4,8 @@ import {render} from 'vitest-browser-react'
 import type {Conversation} from '@/lib/conversations'
 import {Sidebar} from './sidebar'
 
+function noop() {}
+
 const MINUTE = 60_000
 const minutesAgo = (minutes: number) => Date.now() - minutes * MINUTE
 
@@ -118,9 +120,9 @@ test('a long title truncates inside the row instead of overflowing it', async ()
       <Sidebar
         conversations={LONG_TITLE}
         activeId={null}
-        onSelect={() => {}}
-        onNew={() => {}}
-        onClose={() => {}}
+        onSelect={noop}
+        onNew={noop}
+        onClose={noop}
       />
     </div>,
   )

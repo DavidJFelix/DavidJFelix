@@ -2,6 +2,8 @@ import {IconX} from '@pierre/icons'
 import {useNavigate} from '@tanstack/react-router'
 import {useSelector, useStore} from '@xstate/store-react'
 import {
+  type ChangeEvent,
+  type KeyboardEvent,
   type ReactNode,
   type SubmitEvent,
   useCallback,
@@ -126,6 +128,40 @@ export function DiffUrlForm({
     [store],
   )
 
+  const handleChange = useCallback(
+    ({currentTarget}: ChangeEvent<HTMLInputElement>) => {
+      store.trigger.changed({url: currentTarget.value})
+    },
+    [store],
+  )
+
+  const handleBlur = useCallback(() => {
+    store.trigger.blurred()
+  }, [store])
+
+  const handleKeyDown = useCallback(
+    (e: KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === 'Escape') {
+        store.trigger.escaped()
+        inputRef.current?.blur()
+      } else if (e.key === 'Enter') {
+        store.trigger.enterPressed()
+      }
+    },
+    [store],
+  )
+
+  const handleClear = useCallback(() => {
+    store.trigger.cleared()
+    inputRef.current?.focus()
+  }, [store])
+
+  const handleErrorTransitionEnd = useCallback(() => {
+    if (!invalid) {
+      setErrorAnchor(null)
+    }
+  }, [invalid])
+
   // Show the clear button when the input has content. When an initialUrl is
   // set (viewer header), hide it while the user is actively editing so it
   // doesn't distract — restore it once committed or on error.
@@ -168,20 +204,9 @@ export function DiffUrlForm({
         enterKeyHint="go"
         value={url}
         type="url"
-        onChange={({currentTarget}) => {
-          store.trigger.changed({url: currentTarget.value})
-        }}
-        onBlur={() => {
-          store.trigger.blurred()
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            store.trigger.escaped()
-            inputRef.current?.blur()
-          } else if (e.key === 'Enter') {
-            store.trigger.enterPressed()
-          }
-        }}
+        onChange={handleChange}
+        onBlur={handleBlur}
+        onKeyDown={handleKeyDown}
         placeholder={placeholder}
       />
       {showClear && (
@@ -205,10 +230,7 @@ export function DiffUrlForm({
               opacity: '0.75',
             },
           })}
-          onClick={() => {
-            store.trigger.cleared()
-            inputRef.current?.focus()
-          }}
+          onClick={handleClear}
         >
           <IconX className={css({w: '4', h: '4'})} />
         </Button>
@@ -237,11 +259,7 @@ export function DiffUrlForm({
               }),
               invalid ? css({opacity: '1'}) : css({opacity: '0'}),
             )}
-            onTransitionEnd={() => {
-              if (!invalid) {
-                setErrorAnchor(null)
-              }
-            }}
+            onTransitionEnd={handleErrorTransitionEnd}
           >
             <div
               className={css({

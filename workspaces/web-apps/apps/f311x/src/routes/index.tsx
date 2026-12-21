@@ -1,7 +1,7 @@
 import {fetchServerSentEvents, useChat} from '@tanstack/ai-react'
 import {createFileRoute} from '@tanstack/react-router'
 import {ArrowUp, Square} from 'lucide-react'
-import {useState} from 'react'
+import {useCallback, useState} from 'react'
 import {Button} from '@/components/ui/button'
 import {
   ChatContainerContent,
@@ -32,23 +32,24 @@ function ChatPage() {
   const [draft, setDraft] = useState('')
 
   const isStreaming = chat.status === 'streaming'
+  const {sendMessage, stop} = chat
 
-  const handleSubmit = async () => {
+  const handleSubmit = useCallback(async () => {
     const text = draft.trim()
     if (!text || isStreaming) {
       return
     }
     setDraft('')
-    await chat.sendMessage(text)
-  }
+    await sendMessage(text)
+  }, [draft, isStreaming, sendMessage])
 
-  const handleButtonClick = () => {
+  const handleButtonClick = useCallback(() => {
     if (isStreaming) {
-      chat.stop()
+      stop()
       return
     }
     void handleSubmit()
-  }
+  }, [isStreaming, stop, handleSubmit])
 
   return (
     <main className="flex h-dvh flex-col">

@@ -1,3 +1,4 @@
+import {createRef} from 'react'
 import {expect, test} from 'vitest'
 import {render} from 'vitest-browser-react'
 
@@ -59,14 +60,11 @@ test('the two voices sit on opposite edges of the column', async () => {
 
 test('the ref lands on the bubble element', async () => {
   // given
-  const seen: Array<HTMLDivElement | null> = []
-  const ref = (el: HTMLDivElement | null) => {
-    seen.push(el)
-  }
+  const ref = createRef<HTMLDivElement>()
 
   // when
   await render(<MessageBubble message={{id: 'u', role: 'user', text: 'Ref me'}} ref={ref} />)
 
   // then
-  expect(seen[0]?.getAttribute('data-role')).toBe('user')
+  expect(ref.current?.getAttribute('data-role')).toBe('user')
 })

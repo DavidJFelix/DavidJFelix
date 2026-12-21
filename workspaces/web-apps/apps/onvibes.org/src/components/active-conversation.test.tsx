@@ -8,6 +8,8 @@ import {ActiveConversation, CHAT_ENDPOINT, type MessagesChange} from './active-c
 
 const NOW = 1_700_000_000_000
 
+function noop() {}
+
 // A hanging reply parks here forever, until the client cancels the stream.
 const forever = new Promise<never>(() => {})
 
@@ -91,7 +93,7 @@ async function renderActive(conversation = createConversation({id: 'thread', now
       <ActiveConversation
         conversation={conversation}
         onMessagesChange={onMessagesChange}
-        onOpenSidebar={() => {}}
+        onOpenSidebar={noop}
       />
     </div>,
   )

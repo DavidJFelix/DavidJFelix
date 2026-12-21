@@ -143,6 +143,24 @@ export function fixedSource(
     }
   }
 
+  async function loadTheme(name: string): Promise<void> {
+    try {
+      const theme = await resolver.resolveTheme(name)
+      resolved = theme
+      reportedScheme = schemeOf(theme)
+      if (
+        !isNullish(selection) &&
+        selection.lightThemeName === selection.darkThemeName &&
+        selection.lightThemeName === name
+      ) {
+        selection = {...selection, colorScheme: reportedScheme}
+      }
+      notify()
+    } catch {
+      // Resolution failures leave the previous value in place.
+    }
+  }
+
   // Pull the name (if any) for the slot we should show, plus an already-resolved
   // object when the input carried one directly.
   function selectSlot(): {name?: string; object?: ThemeLike} {
@@ -195,23 +213,7 @@ export function fixedSource(
     const cached = resolver.getResolvedTheme(slot.name)
     if (isNullish(cached)) {
       // Load on demand; notify when it settles so subscribers re-read.
-      void resolver
-        .resolveTheme(slot.name)
-        .then((theme) => {
-          resolved = theme
-          reportedScheme = schemeOf(theme)
-          if (
-            !isNullish(selection) &&
-            selection.lightThemeName === selection.darkThemeName &&
-            selection.lightThemeName === slot.name
-          ) {
-            selection = {...selection, colorScheme: reportedScheme}
-          }
-          notify()
-        })
-        .catch(() => {
-          // Resolution failures leave the previous value in place.
-        })
+      void loadTheme(slot.name)
     } else {
       resolved = cached
       reportedScheme = schemeOf(cached)

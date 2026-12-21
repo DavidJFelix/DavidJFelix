@@ -57,12 +57,21 @@ export const persistedStateViewSchema = z.looseObject({
 })
 export type PersistedStateView = z.infer<typeof persistedStateViewSchema>
 
+// maskState can turn a whole `props`, `attr` or `old` record into a placeholder string.
+const maskedStateViewSchema = persistedStateViewSchema.extend({
+  props: z.json().optional(),
+  attr: z.json().optional(),
+  old: z.json().optional(),
+})
+export type MaskedStateView = z.infer<typeof maskedStateViewSchema>
+
 /** Actions share the FQN namespace; legacy rows without `kind` are resources. */
-export const isAction = (state: PersistedStateView): boolean => state.kind === 'action'
+export const isAction = (state: Pick<MaskedStateView, 'kind'>): boolean => state.kind === 'action'
 
 /** The `resourceType` / `actionType` of a row, whichever kind it is. */
-export const typeOf = (state: PersistedStateView): string =>
-  (isAction(state) ? state.actionType : state.resourceType) ?? 'unknown'
+export const typeOf = (
+  state: Pick<MaskedStateView, 'kind' | 'actionType' | 'resourceType'>,
+): string => (isAction(state) ? state.actionType : state.resourceType) ?? 'unknown'
 
 export type StatusTone = 'ok' | 'busy' | 'warn' | 'unknown'
 
@@ -141,8 +150,13 @@ export const maskState = (value: unknown): unknown => {
   return result
 }
 
+export const maskStateView = (state: PersistedStateView | undefined): MaskedStateView | undefined =>
+  maskedStateViewSchema.optional().parse(maskState(state))
+
 /** Counts per status across a stage's rows, in a stable display order. */
-export const statusCounts = (states: PersistedStateView[]): Array<[string, number]> => {
+export const statusCounts = (
+  states: Pick<MaskedStateView, 'status'>[],
+): Array<[string, number]> => {
   const counts = new Map<string, number>()
   for (const state of states) {
     const status = state.status ?? 'unknown'

@@ -2,6 +2,7 @@ import {expect, test} from 'vitest'
 import {
   isAction,
   maskState,
+  maskStateView,
   type PersistedStateView,
   REDACTED_PLACEHOLDER,
   statusCounts,
@@ -93,4 +94,23 @@ test('statusCounts tallies by status in stable order', () => {
     ['unknown', 1],
     ['updating', 1],
   ])
+})
+
+test('maskStateView keeps a row whose whole record is a redacted or duration envelope', () => {
+  const state: PersistedStateView = {
+    resourceType: 'AWS.SecretsManager.Secret',
+    props: {name: 'api-key'},
+    attr: {__redacted__: 'super-secret'},
+    old: {__duration__: {_tag: 'Millis', millis: 1000}},
+  }
+  expect(maskStateView(state)).toEqual({
+    resourceType: 'AWS.SecretsManager.Secret',
+    props: {name: 'api-key'},
+    attr: REDACTED_PLACEHOLDER,
+    old: '1000ms',
+  })
+})
+
+test('maskStateView passes a missing row through', () => {
+  expect(maskStateView(undefined)).toBeUndefined()
 })

@@ -6,6 +6,7 @@ import {
   isAtLeast,
   type ModelFinding,
   modelFindingSchema,
+  placeFindings,
   reviewerFindingSchema,
 } from './findings'
 import {chunkPullRequestFiles, renderChunk} from './review-chunks'
@@ -151,6 +152,94 @@ test('anchorFindings drops a finding whose label is not in the chunk', () => {
   expect(
     anchorFindings({reviewerId: 'security', chunk, rendered, findings: [modelFinding({label: 9})]}),
   ).toEqual([])
+})
+
+// In the chunk, labels 1 to 3 are the new-file lines 20 to 22.
+test('placeFindings gives a file line of the chunk its label', () => {
+  const given = modelFinding({path: 'a.ts', label: 21})
+
+  expect(placeFindings({chunk, rendered, findings: [given]})).toEqual([
+    {outcome: 'repaired', finding: {...given, label: 2}, given},
+  ])
+})
+
+test('placeFindings gives a file line range of the chunk its labels and keeps its suggestion', () => {
+  const given = modelFinding({path: 'a.ts', label: 21, endLabel: 22, suggestion: 'fixed'})
+
+  const [placed] = placeFindings({chunk, rendered, findings: [given]})
+  const [anchored] = anchorFindings({
+    reviewerId: 'security',
+    chunk,
+    rendered,
+    findings: [placed.finding],
+  })
+
+  expect(placed).toEqual({
+    outcome: 'repaired',
+    finding: {...given, label: 2, endLabel: 3},
+    given,
+  })
+  expect([anchored.startLine, anchored.endLine, anchored.suggestion]).toEqual([21, 22, 'fixed'])
+})
+
+test('placeFindings cuts a repaired range to its first line when the end is not a file line of the chunk', () => {
+  const given = modelFinding({path: 'a.ts', label: 21, endLabel: 30, suggestion: 'fixed'})
+
+  expect(placeFindings({chunk, rendered, findings: [given]})).toEqual([
+    {
+      outcome: 'repaired',
+      finding: {...given, label: 2, endLabel: null, suggestion: null},
+      given,
+    },
+  ])
+})
+
+test('placeFindings drops a finding whose label and end label are outside the chunk', () => {
+  const given = modelFinding({path: 'a.ts', label: 40, endLabel: 41})
+
+  expect(placeFindings({chunk, rendered, findings: [given]})).toEqual([
+    {outcome: 'dropped', finding: given, reason: 'label not in chunk'},
+  ])
+})
+
+test('placeFindings keeps a label of the chunk as it is, also with an end label outside the chunk', () => {
+  const given = modelFinding({path: 'a.ts', label: 2, endLabel: 22})
+
+  expect(placeFindings({chunk, rendered, findings: [given]})).toEqual([
+    {outcome: 'kept', finding: given},
+  ])
+})
+
+test('placeFindings drops a finding on a removed line, which has no new-file line', () => {
+  // Old lines 41 and 42 are removed; new line 41 is label 2.
+  const [removed] = chunkPullRequestFiles([
+    {path: 'a.ts', status: 'modified', patch: '@@ -40,3 +40,2 @@\n ctx\n-old1\n-old2\n+new'},
+  ])
+  const given = modelFinding({path: 'a.ts', label: 42})
+
+  expect(
+    placeFindings({chunk: removed, rendered: renderChunk(removed), findings: [given]}),
+  ).toEqual([{outcome: 'dropped', finding: given, reason: 'label not in chunk'}])
+})
+
+test.each([
+  {name: 'no path', path: undefined, reason: 'label not in chunk'},
+  {name: 'a null path', path: null, reason: 'label not in chunk'},
+  {name: 'the path of another file', path: 'b.ts', reason: 'other file'},
+])('placeFindings does not repair a file line of a finding with $name', ({path, reason}) => {
+  const given = modelFinding({path, label: 21})
+
+  expect(placeFindings({chunk, rendered, findings: [given]})).toEqual([
+    {outcome: 'dropped', finding: given, reason},
+  ])
+})
+
+test('placeFindings drops a finding about another file, also with a label of the chunk', () => {
+  const given = modelFinding({path: 'b.ts', label: 2})
+
+  expect(placeFindings({chunk, rendered, findings: [given]})).toEqual([
+    {outcome: 'dropped', finding: given, reason: 'other file'},
+  ])
 })
 
 test('decideOutcome reports medium and above and fails on high and above', () => {

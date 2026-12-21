@@ -63,13 +63,15 @@ SvelteKit, and Nuxt apps extend the config that their framework generates.
 | --------- | ------------------------- | ----------------------------------------------------------- |
 | Toolchain | rustup (mise installs it) | root `rust-toolchain.toml` (one pinned stable release)      |
 | Lint      | clippy                    | lint levels in root `Cargo.toml`, behavior in `clippy.toml` |
+| Bevy lint | bevy_lint                 | `[workspace.metadata.bevy_lint]` in root `Cargo.toml`       |
 | Format    | rustfmt                   | none: stock defaults                                        |
 
 Every Rust crate (Exercism, Advent of Code) is a member of the one root Cargo workspace, with one
 `Cargo.lock`. A crate opts in to the lint tables with `[lints] workspace = true`;
 `mise run check:rust-lints` fails when a crate does not, or when a source file overrides a lint
-inline. The mise tasks are `lint:rust`, `check:rust-lints`, `format:rust`, and `test:rust`, and the
-`CI rust` workflow runs them. Renovate updates the toolchain pin.
+inline. The mise tasks are `lint:rust`, `lint:bevy`, `check:rust-lints`, `format:rust`, and
+`test:rust`, and the `CI rust` workflow runs them. Renovate updates the toolchain pin, and the
+bevy_lint pin in `bin/lint-bevy.ts` (with the nightly toolchain that comes with it).
 
 ### Go _(aspirational — no Go in the repo today)_
 

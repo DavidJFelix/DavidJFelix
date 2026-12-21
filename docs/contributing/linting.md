@@ -94,6 +94,14 @@ is advisory and does not. In CI, each finding also shows as an annotation on the
 a yellow mark for a warning, a red mark for an error. GitHub shows at most 10 of each kind for each
 step, so read the log when there are more.
 
+`mise run lint:bevy` adds Bevy's own lints
+([bevy_lint](https://thebevyflock.github.io/bevy_cli/linter/)) for each crate that depends on Bevy,
+with the same output and annotations. Their levels are in `[workspace.metadata.bevy_lint]` in the
+root `Cargo.toml`, because a Cargo `[lints]` table cannot name a `bevy::` lint. bevy_lint is a
+compiler driver, so it runs on the nightly toolchain that built it, not on the `rust-toolchain.toml`
+pin. `bin/lint-bevy.ts` pins the bevy_cli commit; on the first run it installs that toolchain and
+builds the linter into `target/bevy-lint/`.
+
 When a lint fires, find the correct way to write the code. A panic becomes a returned `Option` or
 `Result`; a test asserts on the returned value; an index becomes `get` or a slice pattern; an `as`
 cast becomes `try_from`. The standard library has no checked conversion from a float to an integer,

@@ -17,9 +17,10 @@ mise run test   # Worker and deploy script tests (bun)
 mise run build  # release web bundle in dist/
 ```
 
-The Rust lints and tests run with the rest of the workspace: `mise run lint:rust` and
-`mise run test:rust` from the repo root. On Linux, the native build uses X11 only, without Wayland
-and gamepads, so it needs no system development packages.
+The Rust lints and tests run with the rest of the workspace: `mise run lint:rust`,
+`mise run lint:bevy` (Bevy's own lints), and `mise run test:rust` from the repo root. On Linux, the
+native build uses X11 only, without Wayland and gamepads, so it needs no system development
+packages.
 
 ## Deploy
 

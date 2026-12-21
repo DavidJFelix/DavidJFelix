@@ -36,6 +36,19 @@
       "depNameTemplate": "@biomejs/biome",
       "datasourceTemplate": "npm",
       "versioningTemplate": "npm"
+    },
+    {
+      "description": "bin/lint-bevy.ts pins bevy_lint to a commit of TheBevyFlock/bevy_cli, beside the version that the commit builds. In December 2026 no release supported Bevy 0.20, so the pin is a commit on main at 0.7.0-dev. This manager reads the pair as one git-tags dependency, so each new lint-v* tag (first lint-v0.7.0) moves the version and the commit together. The script reads the nightly toolchain from the source at that commit, so no other pin moves. While the pin is not on a tag, Renovate warns that it cannot find a new digest; the warning stops at lint-v0.7.0",
+      "customType": "regex",
+      "managerFilePatterns": ["/^bin/lint-bevy\\.ts$/"],
+      "matchStrings": [
+        "version: '(?<currentValue>[^']+)',\\s+rev: '(?<currentDigest>[0-9a-f]{40})'"
+      ],
+      "depNameTemplate": "bevy_lint",
+      "packageNameTemplate": "https://github.com/TheBevyFlock/bevy_cli",
+      "datasourceTemplate": "git-tags",
+      "extractVersionTemplate": "^lint-v(?<version>.+)$",
+      "versioningTemplate": "semver"
     }
   ],
   "packageRules": [

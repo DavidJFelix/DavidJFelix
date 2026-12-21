@@ -280,3 +280,24 @@ suspicious = { level = "deny", priority = -1 }
 
 non_kebab_case_features = "deny"
 non_kebab_case_packages = "deny"
+
+# Bevy's own lints. bevy_lint (`mise run lint:bevy`) reads their levels from
+# this table, because a Cargo [lints] table cannot name a bevy:: lint. This
+# table has no priority field, so give each lint one level only: through its
+# group, or by its name.
+[workspace.metadata.bevy_lint]
+complexity = "deny"
+correctness = "deny"
+nursery = "deny"
+pedantic = "deny"
+performance = "deny"
+style = "deny"
+suspicious = "deny"
+# As for clippy, we enable restriction lints one at a time. update_schedule
+# and fixed_update_schedule stay off: together they ban both the Update and
+# the FixedUpdate schedule.
+missing_clone = "deny"
+missing_copy = "deny"
+missing_default = "deny"
+missing_reflect = "deny"
+panicking_methods = "deny"

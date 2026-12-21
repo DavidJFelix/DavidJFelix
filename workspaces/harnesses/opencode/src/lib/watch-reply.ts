@@ -24,8 +24,8 @@ export interface WatchReplyParams extends EmptyStopCheckParams {
 
 // Passes the stream through one complete event at a time, through the empty
 // stop check. At the deadline it stops the read of the provider stream and
-// ends the stream with `DEADLINE_END`. A stream that has its finish reason
-// stays as it is.
+// ends the stream with `DEADLINE_END`. A stream that has its finish reason is
+// not cut at the deadline.
 export function watchReply({
   response,
   endsAt,

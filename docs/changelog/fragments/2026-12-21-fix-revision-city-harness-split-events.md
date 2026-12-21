@@ -5,7 +5,7 @@ stream, and it passes on only complete events. When a network chunk ended in the
 a read gave no complete event, and the stream did not read again. Then the reply stopped until the
 answer deadline cut it at 240 s, or, for the answer call, which has no deadline, until the 300 s
 time limit of revision.city. Asks of 240 s or more went from 2 of 1,303 before #1375 to 236 of 1,244
-after #1392. Now a read that gives no complete event reads again at once. A unit test and the smoke
-test send events in small pieces, and both fail without the fix. A local workerd run of 40 asks in
-one Durable Object with split model streams stalled without the fix and answered all 40 in at most
-7.3 s with it.
+after #1392. Only silent harness runs were affected. Now a read that gives no complete event reads
+again at once. The smoke test sent each reply in one chunk, so it never split an event; now it sends
+each reply in pieces of 16 bytes and fails without the fix, as a new unit test does. The
+`watchReply` comment no longer says that a stream with its finish reason stays as it is.

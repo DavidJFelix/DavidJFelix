@@ -15,19 +15,8 @@
       },
     },
   },
-  // oxfmt owns formatting for JS/TS/JSX/TSX, JSON/JSONC, CSS, and Vue
-  // (.oxfmtrc.json). Biome formats only what oxfmt cannot parse yet: .astro
-  // frontmatter and .svelte script blocks. Style options mirror .oxfmtrc.json.
-  "formatter": {
-    "enabled": true,
-    "includes": ["**/*.astro", "**/*.svelte"],
-    "useEditorconfig": true,
-    "indentStyle": "space",
-    "indentWidth": 2,
-    "lineEnding": "lf",
-    "lineWidth": 100,
-    "attributePosition": "auto",
-  },
+  // oxfmt (.oxfmtrc.json) formats .astro and .svelte files too.
+  "formatter": {"enabled": false},
   // Oxlint (root .oxlintrc.jsonc) is the primary linter. Biome's linter is
   // pruned to the rules oxlint has no equivalent for, at their old recommended
   // severities. The migration PR proved rule-by-rule (via a since-removed
@@ -108,19 +97,6 @@
         "noQuickfixBiome": "info",
         "useBiomeIgnoreFolder": "warn",
       },
-    },
-  },
-  "javascript": {
-    "formatter": {
-      "quoteStyle": "single",
-      "jsxQuoteStyle": "double",
-      "quoteProperties": "asNeeded",
-      "trailingCommas": "all",
-      "semicolons": "asNeeded",
-      "arrowParentheses": "always",
-      "bracketSameLine": false,
-      "bracketSpacing": false,
-      "attributePosition": "auto",
     },
   },
   "css": {

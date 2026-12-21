@@ -89,8 +89,12 @@ const results = css({
 })
 ---
 
-<button type="button" id="search-button" class={trigger}>Search
-  <kbd class={hint}><span class={onlyOtherPlatforms}>Ctrl K</span><span class={onlyMac}>⌘K</span></kbd>
+<button type="button" id="search-button" class={trigger}>
+  Search
+  <kbd class={hint}>
+    <span class={onlyOtherPlatforms}>Ctrl K</span>
+    <span class={onlyMac}>⌘K</span>
+  </kbd>
 </button>
 
 <dialog id="search-dialog" aria-label="Search posts" closedby="any" class={dialog}>
@@ -206,11 +210,15 @@ const results = css({
         return
       }
       const found = await api.debouncedSearch(value)
-      if (!found || mine !== token) {return}
+      if (!found || mine !== token) {
+        return
+      }
       const fragments = await Promise.all(
         found.results.slice(0, RESULT_LIMIT).map((result) => result.data()),
       )
-      if (mine !== token) {return}
+      if (mine !== token) {
+        return
+      }
       if (fragments.length === 0) {
         showStatus(`No results for “${value}”`)
       } else {

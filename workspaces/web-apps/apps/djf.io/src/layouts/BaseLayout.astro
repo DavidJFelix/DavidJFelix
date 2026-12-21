@@ -160,7 +160,9 @@ const iconMenuOpen = css({display: 'none', '#nav-toggle[aria-expanded=true] &': 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{title} | djf.io</title>
     {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
-    {socialTags.map((tag) => <meta {...tag} />)}
+    {socialTags.map((tag) => (
+      <meta {...tag} />
+    ))}
     <link
       rel="alternate"
       type="application/rss+xml"
@@ -236,7 +238,9 @@ const iconMenuOpen = css({display: 'none', '#nav-toggle[aria-expanded=true] &': 
                     </svg>
                   </a>
                 ) : (
-                  <a href={href} class={navLink}>{label}</a>
+                  <a href={href} class={navLink}>
+                    {label}
+                  </a>
                 ),
               )}
             </div>
@@ -287,14 +291,18 @@ const iconMenuOpen = css({display: 'none', '#nav-toggle[aria-expanded=true] &': 
         </div>
         <div id="nav-menu" class={menuPanel}>
           {navLinks.map(({href, label}) => (
-            <a href={href} class={navLink}>{label}</a>
+            <a href={href} class={navLink}>
+              {label}
+            </a>
           ))}
         </div>
         {/* The panel ships open so the links stay reachable without JavaScript;
             with it, collapse before first paint and let the toggle take over. */}
         <script is:inline>
           const navMenu = document.querySelector('#nav-menu')
-          if (navMenu) {navMenu.hidden = true}
+          if (navMenu) {
+            navMenu.hidden = true
+          }
         </script>
       </nav>
     </header>
@@ -343,7 +351,9 @@ const iconMenuOpen = css({display: 'none', '#nav-toggle[aria-expanded=true] &': 
         }
         toggle.addEventListener('click', () => setOpen(Boolean(menu.hidden)))
         window.addEventListener('keydown', (event) => {
-          if (event.key === 'Escape' && !menu.hidden) {setOpen(false)}
+          if (event.key === 'Escape' && !menu.hidden) {
+            setOpen(false)
+          }
         })
       }
     </script>

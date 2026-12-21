@@ -22,8 +22,7 @@ disappear -- fix the actual issue. Two shortcuts are specifically banned:
   runtime, and oxlint has no `settings.react.runtime` to detect it), `unicorn/no-negated-condition`
   off as an exact duplicate of the eslint core `no-negated-condition` that the config turns on, and
   `oxc/no-map-spread` off (its fix mutates in place, against the immutable data rule in
-  [code-style.md](code-style.md)); the root `biome.jsonc` scopes its formatter to
-  `.astro`/`.svelte`. Do not add per-app variants of either config to dodge a finding.
+  [code-style.md](code-style.md)). Do not add per-app variants of either config to dodge a finding.
 - **Excluding files to dodge a real finding.** e.g. don't add `!**/*.svg` to skip
   `noSvgWithoutTitle` -- give the SVG a `<title>` or `role="img"` + `aria-label` instead (see any
   `apps/*/public/favicon.svg`).

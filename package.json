@@ -117,7 +117,7 @@
     "cspell": "10.7.0",
     "eslint-plugin-zod": "5.6.2",
     "eslint-plugin-zod-mini": "2.5.2",
-    "oxfmt": "0.82.0",
+    "oxfmt": "0.83.0",
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "catalog:",
     "prettier": "3.10.3",

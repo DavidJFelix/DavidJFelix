@@ -2,11 +2,13 @@ name: CD Deploy harnesses
 # Production deploys of the harness Workers in workspaces/harnesses/. A push
 # that changes a harness, the mise tool pins, this workflow, or the setup-mise
 # action deploys each harness in the matrix. The root package.json and bun.lock
-# stay out of paths, because each harness installs and builds from its own. A
-# deploy resets the running ReviewAgent objects, and their asks fail. The
-# Workers have no public host, so no smoke step fetches them after the deploy.
-# A failed deploy keeps the old harness live: the job fails, and a comment on
-# the merged pull request tells the repository owner.
+# stay out of paths: they cannot change what ships, because each harness
+# installs and builds from its own. setup-mise still installs the root tools
+# from them, so a broken root lockfile can fail the deploy. A deploy resets the
+# running ReviewAgent objects, and their asks fail. The Workers have no public
+# host, so no smoke step fetches them after the deploy. A failed deploy keeps
+# the old harness live: the job fails, and a comment on the merged pull request
+# tells the repository owner.
 on:
   push:
     branches: [main]

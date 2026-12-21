@@ -1,6 +1,7 @@
 import {
   type Accounts,
   endAccountSession,
+  endUserSessions,
   readAccountSession,
   SESSION_LIFETIME_MS,
   startAccountSession,
@@ -334,13 +335,8 @@ export async function handleGitHubLogoutEverywhereRequest(
     parseCookies(request.headers.get('cookie')).get(SESSION_COOKIE_NAME),
   )
   const accounts = isNullish(sessionId) ? undefined : await readAccountsOf(options)
-  if (isNullish(sessionId) || isNullish(accounts)) {
-    return createSignedOutResponse(requestURL, returnPath)
-  }
-  const now = new Date()
-  const account = await readAccountSession({accounts, sessionId, host: requestURL.host, now})
-  if (!isNullish(account)) {
-    await accounts.store.revokeUserSessions({userId: account.userId, revokedAt: now})
+  if (!isNullish(sessionId) && !isNullish(accounts)) {
+    await endUserSessions({accounts, sessionId, host: requestURL.host, now: new Date()})
   }
   return createSignedOutResponse(requestURL, returnPath)
 }

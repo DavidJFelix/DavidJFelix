@@ -1,4 +1,5 @@
 import {IconBrandGithub} from '@pierre/icons'
+import {Link} from '@tanstack/react-router'
 import {memo} from 'react'
 
 import {css, cx} from 'styled-system/css'
@@ -103,6 +104,9 @@ export const GitHubAuthControl = memo(function GitHubAuthControl({
             </Button>
             <Button type="button" variant="outline" size="sm" onClick={submitLogout}>
               Sign out
+            </Button>
+            <Button asChild variant="link" size="sm">
+              <Link to="/settings">Settings</Link>
             </Button>
           </div>
         </>

@@ -4,6 +4,7 @@ import {type GitHubSessionContext, githubSessionStore} from '@/diffs/state/githu
 
 const LOGIN_ENDPOINT = '/api/auth/github/login'
 const LOGOUT_ENDPOINT = '/api/auth/github/logout'
+const LOGOUT_EVERYWHERE_ENDPOINT = '/api/auth/github/logout-everywhere'
 // Resolves to a GitHub URL server-side, since which page to land on depends on
 // installations only the session's token can read.
 export const GITHUB_MANAGE_ACCESS_ENDPOINT = '/api/auth/github/installations'
@@ -74,6 +75,10 @@ export function getGitHubLoginURL(returnTo: string): string {
 
 export function getGitHubLogoutURL(returnTo: string): string {
   return `${LOGOUT_ENDPOINT}?${new URLSearchParams({returnTo})}`
+}
+
+export function getGitHubLogoutEverywhereURL(returnTo: string): string {
+  return `${LOGOUT_EVERYWHERE_ENDPOINT}?${new URLSearchParams({returnTo})}`
 }
 
 // The hash never reaches the server, so an auth round-trip lands on the same

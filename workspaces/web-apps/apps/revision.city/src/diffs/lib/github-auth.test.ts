@@ -3,6 +3,7 @@ import {assert, expect, onTestFinished, test, vi} from 'vitest'
 import {
   handleGitHubAuthConfigRequest,
   handleGitHubLoginRequest,
+  handleGitHubLogoutEverywhereRequest,
   handleGitHubLogoutRequest,
   handleGitHubManageAccessRequest,
   handleGitHubOAuthCallbackRequest,
@@ -679,6 +680,77 @@ test('logout without a session reads no accounts', async () => {
   })
 
   expect(readAccountsSpy).not.toHaveBeenCalled()
+  expectClearedSessionCookie(response)
+})
+
+const logoutEverywhereRequest = (sessionCookie: string): Request =>
+  new Request(`${ORIGIN}/api/auth/github/logout-everywhere?returnTo=/diffs/o/r/pull/1`, {
+    headers: {cookie: sessionCookie},
+  })
+
+// Sign-out everywhere ends every session of a user, so these tests sign in users of their own.
+const signInAs = async (githubUserId: number) =>
+  (
+    await signIn(
+      stubGitHubFetch({user: {id: githubUserId, login: `user-${githubUserId}`, avatar_url: ''}}),
+    )
+  ).sessionCookie
+
+test('logout everywhere ends every session of the user but not of others, with no GitHub call', async () => {
+  const [firstSession, secondSession, otherUserSession] = [
+    await signInAs(7),
+    await signInAs(7),
+    await signInAs(8),
+  ]
+  const fetchImpl = vi.fn<FetchLike>()
+
+  const response = await handleGitHubLogoutEverywhereRequest(
+    logoutEverywhereRequest(firstSession),
+    {...AUTH, fetch: fetchImpl},
+  )
+
+  expect(response.status).toBe(302)
+  expect(getSetCookies(response)).toEqual([CLEARED_SESSION_COOKIE, CLEARED_OLD_COOKIE])
+  expect(response.headers.get('location')).toBe('/diffs/o/r/pull/1')
+  expect(await resolveSession(firstSession)).toBeUndefined()
+  expect(await resolveSession(secondSession)).toBeUndefined()
+  expect(await resolveSession(otherUserSession)).toBeDefined()
+  expect(fetchImpl).not.toHaveBeenCalled()
+})
+
+test('logout everywhere refuses a request from another site and keeps the session', async () => {
+  const sessionCookie = await signInAs(9)
+  const request = new Request(`${ORIGIN}/api/auth/github/logout-everywhere`, {
+    method: 'POST',
+    headers: {cookie: sessionCookie, origin: OTHER_ORIGIN},
+  })
+
+  const response = await handleGitHubLogoutEverywhereRequest(request, AUTH)
+
+  expect(response.status).toBe(403)
+  expect(getSetCookies(response)).toEqual([])
+  expect(await resolveSession(sessionCookie)).toBeDefined()
+})
+
+test.each([
+  {visitor: 'with no session', cookie: '', options: AUTH},
+  {
+    visitor: 'with an unknown session',
+    cookie: `revision-city-session=${'a'.repeat(43)}`,
+    options: AUTH,
+  },
+  {
+    visitor: 'without the account database or keys',
+    cookie: `revision-city-session=${'a'.repeat(43)}`,
+    options: NO_ACCOUNTS,
+  },
+])('logout everywhere $visitor clears the cookies', async (row) => {
+  const response = await handleGitHubLogoutEverywhereRequest(
+    logoutEverywhereRequest(row.cookie),
+    row.options,
+  )
+
+  expect(response.status).toBe(302)
   expectClearedSessionCookie(response)
 })
 

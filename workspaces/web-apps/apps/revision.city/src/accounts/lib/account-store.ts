@@ -56,6 +56,11 @@ export interface RevokeSessionParams {
   revokedAt: Date
 }
 
+export interface RevokeUserSessionsParams {
+  userId: string
+  revokedAt: Date
+}
+
 // A sign-in takes two calls, because the cipher needs the user id before it encrypts the tokens.
 export interface AccountStore {
   // Adds the user, or updates the login and the avatar of the user with the same GitHub user id.
@@ -64,6 +69,7 @@ export interface AccountStore {
   saveSignIn: (params: SaveSignInParams) => Promise<void>
   readSession: (params: ReadSessionParams) => Promise<Account | undefined>
   revokeSession: (params: RevokeSessionParams) => Promise<void>
+  revokeUserSessions: (params: RevokeUserSessionsParams) => Promise<void>
 }
 
 export function createSqliteAccountStore(db: BaseSQLiteDatabase<'async', unknown>): AccountStore {
@@ -120,6 +126,12 @@ export function createSqliteAccountStore(db: BaseSQLiteDatabase<'async', unknown
         .set({revokedAt})
         .where(and(eq(sessions.idHash, sessionIdHash), isNull(sessions.revokedAt)))
     },
+    revokeUserSessions: async ({userId, revokedAt}) => {
+      await db
+        .update(sessions)
+        .set({revokedAt})
+        .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)))
+    },
   }
 }
 
@@ -166,6 +178,13 @@ export function createMemoryAccountStore(): AccountStore {
       const session = sessionsByIdHash.get(sessionIdHash)
       if (session !== undefined) {
         sessionsByIdHash.set(sessionIdHash, {...session, revokedAt: session.revokedAt ?? revokedAt})
+      }
+    },
+    revokeUserSessions: async ({userId, revokedAt}) => {
+      for (const [idHash, session] of sessionsByIdHash) {
+        if (session.userId === userId) {
+          sessionsByIdHash.set(idHash, {...session, revokedAt: session.revokedAt ?? revokedAt})
+        }
       }
     },
   }

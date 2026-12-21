@@ -2,6 +2,7 @@ import {expect, test, vi} from 'vitest'
 import {
   type Accounts,
   endAccountSession,
+  endUserSessions,
   readAccountSession,
   readAccounts,
   SESSION_LIFETIME_MS,
@@ -144,4 +145,33 @@ test('ends one session and keeps the other session of the user', async () => {
 
   expect(await readAccountSession({accounts, sessionId: ended, host, now})).toBeUndefined()
   expect(await readAccountSession({accounts, sessionId: kept, host, now})).toBeDefined()
+})
+
+const readSessionRow = async (accounts: Accounts, sessionId: string) =>
+  accounts.store.readSession({sessionIdHash: await hashSessionId(sessionId), host, now})
+
+test.each([
+  {token: 'an unreadable', expiresAt: undefined, tokenKeys: KEY_TWO},
+  {token: 'an expired', expiresAt: now, tokenKeys: KEY_ONE},
+])('ends every session of the user, also with $token GitHub token', async (row) => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  const accounts = await createAccounts()
+  const second = await signIn(accounts)
+  const first = await signIn(accounts, row.expiresAt)
+  const keyed = {...accounts, keyring: (await createAccounts(row.tokenKeys)).keyring}
+  expect(await readAccountSession({accounts: keyed, sessionId: first, host, now})).toBeUndefined()
+
+  await endUserSessions({accounts: keyed, sessionId: first, host, now})
+
+  expect(await readSessionRow(accounts, first)).toBeUndefined()
+  expect(await readSessionRow(accounts, second)).toBeUndefined()
+})
+
+test('ends no session for an unknown session id', async () => {
+  const accounts = await createAccounts()
+  const kept = await signIn(accounts)
+
+  await endUserSessions({accounts, sessionId: 'unknown-session', host, now})
+
+  expect(await readSessionRow(accounts, kept)).toBeDefined()
 })

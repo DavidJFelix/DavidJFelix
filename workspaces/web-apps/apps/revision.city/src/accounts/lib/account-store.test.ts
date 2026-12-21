@@ -7,6 +7,7 @@ import {
   type GitHubTokens,
   type GitHubUser,
 } from './account-store'
+import {githubConnections} from './schema'
 
 const stores: [string, () => Promise<AccountStore>][] = [
   ['sqlite', async () => createSqliteAccountStore((await createMigratedDatabase()).db)],
@@ -184,6 +185,36 @@ test.each(stores)(
     expect(await readSession(store, 'hash-2')).toBeDefined()
   },
 )
+
+test.each(stores)(
+  'the %s store revokes every session of a user and keeps other users and later sign-ins',
+  async (_name, create) => {
+    const store = await create()
+    const user = await signIn(store, {githubUser: author, sessionIdHash: 'hash-1'})
+    await signIn(store, {githubUser: author, sessionIdHash: 'hash-2'})
+    await signIn(store, {githubUser: reviewer, sessionIdHash: 'hash-3'})
+    await store.revokeSession({sessionIdHash: 'hash-1', revokedAt: days(1)})
+
+    await store.revokeUserSessions({userId: user.id, revokedAt: days(1)})
+    await signIn(store, {githubUser: author, sessionIdHash: 'hash-4'})
+
+    expect(await readSession(store, 'hash-1')).toBeUndefined()
+    expect(await readSession(store, 'hash-2')).toBeUndefined()
+    expect(await readSession(store, 'hash-3')).toBeDefined()
+    expect(await readSession(store, 'hash-4')).toBeDefined()
+  },
+)
+
+test('the sqlite store keeps the GitHub connection when it revokes every session of a user', async () => {
+  const {db} = await createMigratedDatabase()
+  const store = createSqliteAccountStore(db)
+  const user = await signIn(store, {githubUser: author, sessionIdHash: 'hash-1'})
+
+  await store.revokeUserSessions({userId: user.id, revokedAt: days(1)})
+
+  const connections = await db.select({userId: githubConnections.userId}).from(githubConnections)
+  expect(connections).toEqual([{userId: user.id}])
+})
 
 test('the sqlite store reads a session in one query', async () => {
   const {db, queries} = await createMigratedDatabase()

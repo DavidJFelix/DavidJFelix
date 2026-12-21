@@ -1,6 +1,7 @@
 import {
   type Accounts,
   endAccountSession,
+  endUserSessions,
   readAccountSession,
   SESSION_LIFETIME_MS,
   startAccountSession,
@@ -315,6 +316,32 @@ export async function handleGitHubLogoutRequest(
   if (!isNullish(sessionId) && !isNullish(accounts)) {
     await endAccountSession({accounts, sessionId, now: new Date()})
   }
+  return createSignedOutResponse(requestURL, returnPath)
+}
+
+// Ends every session of the user, so every browser is signed out. The GitHub
+// token and connection stay; the next sign-in replaces them.
+export async function handleGitHubLogoutEverywhereRequest(
+  request: Request,
+  options: GitHubAuthOptions = {},
+): Promise<Response> {
+  const requestURL = new URL(request.url)
+  const origin = request.headers.get('origin')
+  if (!isNullish(origin) && origin !== requestURL.origin) {
+    return createAuthTextResponse('Sign out from this site.', 403)
+  }
+  const returnPath = sanitizeReturnPath(requestURL.searchParams.get('returnTo'))
+  const sessionId = readSessionId(
+    parseCookies(request.headers.get('cookie')).get(SESSION_COOKIE_NAME),
+  )
+  const accounts = isNullish(sessionId) ? undefined : await readAccountsOf(options)
+  if (!isNullish(sessionId) && !isNullish(accounts)) {
+    await endUserSessions({accounts, sessionId, host: requestURL.host, now: new Date()})
+  }
+  return createSignedOutResponse(requestURL, returnPath)
+}
+
+function createSignedOutResponse(requestURL: URL, returnPath: string): Response {
   const secure = isSecureRequest(requestURL)
   return createRedirectResponse(returnPath, [
     serializeExpiredCookie(SESSION_COOKIE_NAME, secure),

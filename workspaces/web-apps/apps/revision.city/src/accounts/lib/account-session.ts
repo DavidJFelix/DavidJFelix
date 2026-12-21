@@ -145,3 +145,29 @@ export async function endAccountSession({
 }: EndAccountSessionParams): Promise<void> {
   await store.revokeSession({sessionIdHash: await hashSessionId(sessionId), revokedAt: now})
 }
+
+export interface EndUserSessionsParams {
+  accounts: Accounts
+  sessionId: string
+  host: string
+  now: Date
+}
+
+// Reads the session row and not the token, so an expired or unreadable token
+// does not stop the sign-out.
+export async function endUserSessions({
+  accounts: {store},
+  sessionId,
+  host,
+  now,
+}: EndUserSessionsParams): Promise<void> {
+  const account = await store.readSession({
+    sessionIdHash: await hashSessionId(sessionId),
+    host,
+    now,
+  })
+  if (isNullish(account)) {
+    return
+  }
+  await store.revokeUserSessions({userId: account.user.id, revokedAt: now})
+}

@@ -603,7 +603,7 @@ function PlanGrid({plan, today}: {plan: TrainingPlan; today: string}) {
   const headerDates = plan.weeks[0]?.days ?? []
   return (
     <div className="hidden md:block overflow-x-auto">
-      <div className="grid grid-cols-[auto_repeat(7,minmax(0,1fr))] gap-1 text-xs min-w-[56rem]">
+      <div className="grid grid-cols-week gap-1 text-xs min-w-4xl">
         <div />
         {headerDates.map((day) => (
           <div key={day.date} className="p-1 text-center font-semibold">

@@ -77,7 +77,7 @@ function ChatPage() {
                     <MessageContent
                       markdown={!isUser}
                       className={
-                        isUser ? 'bg-primary text-primary-foreground max-w-[80%]' : 'max-w-[80%]'
+                        isUser ? 'bg-primary text-primary-foreground max-w-4/5' : 'max-w-4/5'
                       }
                     >
                       {body || (isStreaming ? '…' : '')}

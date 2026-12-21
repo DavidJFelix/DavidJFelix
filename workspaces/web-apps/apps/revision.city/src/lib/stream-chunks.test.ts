@@ -41,3 +41,23 @@ test('streamChunks cancels the stream when the reader stops early where streams 
   expect(cancelled).toBe(true)
   expect(stream.locked).toBe(false)
 })
+
+test('streamChunks keeps the reader error when the cancel of a manual read fails', async () => {
+  const failure = new Error('viewer rejected the chunk')
+  const stream = new ReadableStream<string>({
+    pull(controller) {
+      controller.enqueue('a')
+    },
+    cancel() {
+      throw new Error('cancel failed')
+    },
+  })
+  Object.defineProperty(stream, Symbol.asyncIterator, {value: undefined})
+  const readAll = async () => {
+    for await (const chunk of streamChunks(stream)) {
+      expect(chunk).toBe('a')
+      throw failure
+    }
+  }
+  await expect(readAll()).rejects.toBe(failure)
+})

@@ -14,7 +14,7 @@ runs:
     - name: install sccache
       uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
       with:
-        version: v0.21.0
+        version: v0.22.0
 
     # A step that writes to $GITHUB_ENV lets a later step run code (zizmor
     # github-env), so the settings go in config files that only cargo and

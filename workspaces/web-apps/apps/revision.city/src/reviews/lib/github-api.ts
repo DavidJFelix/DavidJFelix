@@ -1,4 +1,4 @@
-import {z} from 'zod'
+import * as z from 'zod'
 import type {Fetch} from './openrouter'
 import type {PullRequestFile} from './review-chunks'
 
@@ -75,7 +75,7 @@ const PAGE_SIZE = 100
 export interface ListAllPagesParams<Item> {
   request: GitHubRequest
   path: string
-  schema: z.ZodType<Item>
+  pageSchema: z.ZodType<Item[]>
   maxPages: number
 }
 
@@ -86,18 +86,18 @@ export function listAllPages<Item>(params: ListAllPagesParams<Item>): Promise<It
 async function listPagesFrom<Item>({
   request,
   path,
-  schema,
+  pageSchema,
   maxPages,
   page,
 }: ListAllPagesParams<Item> & {page: number}): Promise<Item[]> {
   const separator = path.includes('?') ? '&' : '?'
   const batch = await request({
     path: `${path}${separator}per_page=${PAGE_SIZE}&page=${page}`,
-    schema: z.array(schema),
+    schema: pageSchema,
   })
   return batch.length < PAGE_SIZE || page >= maxPages
     ? batch
-    : [...batch, ...(await listPagesFrom({request, path, schema, maxPages, page: page + 1}))]
+    : [...batch, ...(await listPagesFrom({request, path, pageSchema, maxPages, page: page + 1}))]
 }
 
 export interface PullRequestParams {
@@ -172,6 +172,8 @@ const pullRequestFileSchema = z.object({
   patch: z.string().optional(),
 })
 
+const pullRequestFilePageSchema = z.array(pullRequestFileSchema)
+
 // GitHub lists at most 3000 files for a pull request.
 const MAX_FILE_PAGES = 30
 
@@ -183,7 +185,7 @@ export async function listPullRequestFiles({
   const files = await listAllPages({
     request,
     path: `${repositoryPath(repository)}/pulls/${pullNumber}/files`,
-    schema: pullRequestFileSchema,
+    pageSchema: pullRequestFilePageSchema,
     maxPages: MAX_FILE_PAGES,
   })
   return files.map(({filename, status, patch}) => ({path: filename, status, patch}))

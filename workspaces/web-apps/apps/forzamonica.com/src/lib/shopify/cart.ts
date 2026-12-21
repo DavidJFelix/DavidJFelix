@@ -3,10 +3,10 @@ import {deleteCookie, getCookie, setCookie} from '@tanstack/react-start/server'
 
 import {storefrontQuery} from '@/lib/shopify/client.ts'
 import {
-  addToCartInput,
-  removeCartLineInput,
-  updateCartLineInput,
-  updateCartNoteInput,
+  addToCartInputSchema,
+  removeCartLineInputSchema,
+  updateCartLineInputSchema,
+  updateCartNoteInputSchema,
 } from '@/lib/shopify/inputs.ts'
 import {
   CART_CREATE_MUTATION,
@@ -85,7 +85,7 @@ export const fetchCartQuantity = createServerFn().handler(async (): Promise<numb
 })
 
 export const addToCart = createServerFn({method: 'POST'})
-  .validator(addToCartInput)
+  .validator(addToCartInputSchema)
   .handler(async ({data: {variantId, quantity}}): Promise<Cart> => {
     const lines = [{merchandiseId: variantId, quantity}]
     const cartId = getCookie(CART_COOKIE)
@@ -115,7 +115,7 @@ export const addToCart = createServerFn({method: 'POST'})
 // cart page re-runs its loader after every mutation, so a null here resolves
 // to the empty-cart state rather than a stuck error loop.
 export const updateCartLine = createServerFn({method: 'POST'})
-  .validator(updateCartLineInput)
+  .validator(updateCartLineInputSchema)
   .handler(async ({data: {lineId, quantity}}): Promise<Cart | null> => {
     const cartId = getCookie(CART_COOKIE)
     if (!cartId) {
@@ -129,7 +129,7 @@ export const updateCartLine = createServerFn({method: 'POST'})
   })
 
 export const removeCartLine = createServerFn({method: 'POST'})
-  .validator(removeCartLineInput)
+  .validator(removeCartLineInputSchema)
   .handler(async ({data: {lineId}}): Promise<Cart | null> => {
     const cartId = getCookie(CART_COOKIE)
     if (!cartId) {
@@ -145,7 +145,7 @@ export const removeCartLine = createServerFn({method: 'POST'})
 // Backs the cart page's gift-note field; the note rides along to Shopify
 // checkout with the cart.
 export const updateCartNote = createServerFn({method: 'POST'})
-  .validator(updateCartNoteInput)
+  .validator(updateCartNoteInputSchema)
   .handler(async ({data: {note}}): Promise<Cart | null> => {
     const cartId = getCookie(CART_COOKIE)
     if (!cartId) {

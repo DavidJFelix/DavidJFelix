@@ -53,7 +53,7 @@ export async function resolvePdsEndpoint(did: string): Promise<string> {
   return endpoint
 }
 
-const repoRecordSchema = z.object({uri: z.string(), value: z.record(z.string(), z.unknown())})
+const repoRecordSchema = z.object({uri: z.string(), value: z.record(z.string(), z.json())})
 
 type RepoRecord = z.infer<typeof repoRecordSchema>
 

@@ -1,7 +1,7 @@
 import {chat, toServerSentEventsResponse} from '@tanstack/ai'
 import {createOpenRouterText} from '@tanstack/ai-openrouter'
 import {createFileRoute} from '@tanstack/react-router'
-import {z} from 'zod'
+import * as z from 'zod'
 import {CHAT_MODEL, chatEnvSchema, chatRequestSchema, SYSTEM_PROMPT} from '@/lib/chat'
 
 // The chat endpoint. The client (src/components/active-conversation.tsx) POSTs

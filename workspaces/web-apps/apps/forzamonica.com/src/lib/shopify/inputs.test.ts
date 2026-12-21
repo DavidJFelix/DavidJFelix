@@ -1,14 +1,14 @@
 import {execValidator} from '@tanstack/react-start'
 import {expect, test} from 'vitest'
-import type {z} from 'zod'
+import type * as z from 'zod'
 
 import {
-  addToCartInput,
-  fetchProductInput,
+  addToCartInputSchema,
+  fetchProductInputSchema,
   isProductHandle,
-  removeCartLineInput,
-  updateCartLineInput,
-  updateCartNoteInput,
+  removeCartLineInputSchema,
+  updateCartLineInputSchema,
+  updateCartNoteInputSchema,
 } from './inputs'
 
 // From mock.shop, the store the app reads today.
@@ -22,22 +22,30 @@ const ACCENTED_HANDLE = `caf${String.fromCodePoint(0xe9)}-print`
 const COMBINING_ACCENT_HANDLE = `cafe${String.fromCodePoint(0x301)}-print`
 
 test.each<[string, z.ZodType, unknown]>([
-  ['a mock.shop variant', addToCartInput, {variantId: VARIANT_ID, quantity: 1}],
-  ['the largest quantity', addToCartInput, {variantId: VARIANT_ID, quantity: 999}],
-  ['a mock.shop line', updateCartLineInput, {lineId: LINE_ID, quantity: 2}],
+  ['a mock.shop variant', addToCartInputSchema, {variantId: VARIANT_ID, quantity: 1}],
+  ['the largest quantity', addToCartInputSchema, {variantId: VARIANT_ID, quantity: 999}],
+  ['a mock.shop line', updateCartLineInputSchema, {lineId: LINE_ID, quantity: 2}],
   [
     'an update of a line with its cart',
-    updateCartLineInput,
+    updateCartLineInputSchema,
     {lineId: LINE_ID_WITH_CART, quantity: 1},
   ],
-  ['a line from the Shopify cart guide', removeCartLineInput, {lineId: 'gid://shopify/CartLine/1'}],
-  ['a removal of a line with its cart', removeCartLineInput, {lineId: LINE_ID_WITH_CART}],
-  ['an empty note', updateCartNoteInput, {note: ''}],
-  ['a gift note', updateCartNoteInput, {note: 'Happy birthday, Sam!'}],
-  ['a note at the limit', updateCartNoteInput, {note: 'a'.repeat(5000)}],
-  ['a note of 5000 emoji', updateCartNoteInput, {note: EMOJI.repeat(5000)}],
-  ['a handle', fetchProductInput, 'slides'],
-  ['a malformed handle, which the handler answers as an unknown product', fetchProductInput, '..'],
+  [
+    'a line from the Shopify cart guide',
+    removeCartLineInputSchema,
+    {lineId: 'gid://shopify/CartLine/1'},
+  ],
+  ['a removal of a line with its cart', removeCartLineInputSchema, {lineId: LINE_ID_WITH_CART}],
+  ['an empty note', updateCartNoteInputSchema, {note: ''}],
+  ['a gift note', updateCartNoteInputSchema, {note: 'Happy birthday, Sam!'}],
+  ['a note at the limit', updateCartNoteInputSchema, {note: 'a'.repeat(5000)}],
+  ['a note of 5000 emoji', updateCartNoteInputSchema, {note: EMOJI.repeat(5000)}],
+  ['a handle', fetchProductInputSchema, 'slides'],
+  [
+    'a malformed handle, which the handler answers as an unknown product',
+    fetchProductInputSchema,
+    '..',
+  ],
 ])('accepts %s', async (_name, schema, input) => {
   await expect(execValidator(schema, input)).resolves.toEqual(input)
 })
@@ -64,7 +72,7 @@ test.each<[string, unknown, string]>([
   ['a missing quantity', {variantId: VARIANT_ID}, 'invalid_type'],
   ['no object', null, 'invalid_type'],
 ])('addToCart refuses %s', async (_name, input, code) => {
-  await expect(execValidator(addToCartInput, input)).rejects.toThrow(`"code": "${code}"`)
+  await expect(execValidator(addToCartInputSchema, input)).rejects.toThrow(`"code": "${code}"`)
 })
 
 test.each<[string, unknown, string]>([
@@ -72,7 +80,7 @@ test.each<[string, unknown, string]>([
   ['a zero quantity', {lineId: LINE_ID, quantity: 0}, 'too_small'],
   ['a negative quantity', {lineId: LINE_ID, quantity: -2}, 'too_small'],
 ])('updateCartLine refuses %s', async (_name, input, code) => {
-  await expect(execValidator(updateCartLineInput, input)).rejects.toThrow(`"code": "${code}"`)
+  await expect(execValidator(updateCartLineInputSchema, input)).rejects.toThrow(`"code": "${code}"`)
 })
 
 test.each<[string, unknown, string]>([
@@ -82,7 +90,7 @@ test.each<[string, unknown, string]>([
   ['a line that is too long', {lineId: `${LINE_ID}?cart=${'c'.repeat(230)}`}, 'too_big'],
   ['an object in place of a line', {lineId: {id: LINE_ID}}, 'invalid_type'],
 ])('removeCartLine refuses %s', async (_name, input, code) => {
-  await expect(execValidator(removeCartLineInput, input)).rejects.toThrow(`"code": "${code}"`)
+  await expect(execValidator(removeCartLineInputSchema, input)).rejects.toThrow(`"code": "${code}"`)
 })
 
 test.each<[string, unknown, string]>([
@@ -91,14 +99,16 @@ test.each<[string, unknown, string]>([
   ['a note over the limit', {note: 'a'.repeat(5001)}, 'too_big'],
   ['a note of 5001 emoji', {note: EMOJI.repeat(5001)}, 'too_big'],
 ])('updateCartNote refuses %s', async (_name, input, code) => {
-  await expect(execValidator(updateCartNoteInput, input)).rejects.toThrow(`"code": "${code}"`)
+  await expect(execValidator(updateCartNoteInputSchema, input)).rejects.toThrow(`"code": "${code}"`)
 })
 
 test.each<[string, unknown]>([
   ['a numeric handle', 1],
   ['an object in place of a handle', {handle: 'slides'}],
 ])('fetchProduct refuses %s', async (_name, input) => {
-  await expect(execValidator(fetchProductInput, input)).rejects.toThrow('"code": "invalid_type"')
+  await expect(execValidator(fetchProductInputSchema, input)).rejects.toThrow(
+    '"code": "invalid_type"',
+  )
 })
 
 test.each<[string, string]>([

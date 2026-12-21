@@ -5,7 +5,7 @@ import {
   type WorkflowStepConfig,
 } from 'cloudflare:workers'
 import {drizzle} from 'drizzle-orm/d1'
-import {z} from 'zod'
+import * as z from 'zod'
 import {runCheckRunWork} from './lib/check-run-work'
 import {dismissCheckRun} from './lib/dismiss-check-run'
 import {createGitHubRequest} from './lib/github-api'
@@ -16,7 +16,10 @@ import type {CheckRunWorkParams} from './lib/webhook'
 import {createRunStep} from './lib/workflow-step'
 
 const checkRunWorkflowEnvSchema = z.object({
-  DB: z.custom<D1Database>((value) => typeof value === 'object' && value !== null),
+  DB: z.custom<D1Database>(
+    (value) => typeof value === 'object' && value !== null,
+    'DB must be a D1 binding',
+  ),
   GITHUB_APP_CLIENT_ID: z.string().min(1),
   GITHUB_APP_PRIVATE_KEY: z.string().min(1),
 })

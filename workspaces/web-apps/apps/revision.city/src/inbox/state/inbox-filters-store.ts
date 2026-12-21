@@ -2,11 +2,21 @@ import {createStoreLogic, type StoreFromStoreLogicCreator} from '@xstate/store'
 import * as z from 'zod/mini'
 
 import {EMPTY_INBOX_FILTERS, type InboxFilters} from '@/inbox/lib/inbox-filters'
-import type {InboxReason} from '@/inbox/lib/inbox-item'
+import {INBOX_REASONS} from '@/inbox/lib/inbox-item'
 
-const inboxFiltersSchema = z.custom<InboxFilters>()
+const inboxReasonSchema = z.enum(INBOX_REASONS)
 
-const inboxReasonSchema = z.custom<InboxReason>()
+const nameListSchema = z.readonly(z.array(z.string()))
+
+const inboxFiltersSchema = z.object({
+  query: z.string(),
+  repositoryFullNames: nameListSchema,
+  authorLogins: nameListSchema,
+  assigneeLogins: nameListSchema,
+  requestedReviewers: nameListSchema,
+  reasons: z.readonly(z.array(inboxReasonSchema)),
+  areDraftsHidden: z.boolean(),
+}) satisfies z.ZodMiniType<InboxFilters>
 
 const inboxFiltersEventSchemas = {
   queryChanged: z.object({query: z.string()}),

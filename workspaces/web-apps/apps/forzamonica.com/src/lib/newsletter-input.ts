@@ -1,9 +1,9 @@
-import {z} from 'zod'
+import * as z from 'zod'
 
 const MAX_EMAIL_LENGTH = 254
 
 // The form's <input type="email"> uses this rule from the HTML spec, so the server agrees with it.
-export const subscribeToNewsletterInput = z.object({
+export const subscribeToNewsletterInputSchema = z.object({
   email: z
     .string()
     .trim()

@@ -6,9 +6,9 @@ import type {DarkThemeName, LightThemeName} from '@/diffs/lib/theme-names'
 
 export const THEME_CYCLE_DURATIONS_SECONDS = [3, 0.8, 0.4, 0.1] as const
 
-const lightThemeNameSchema = z.custom<LightThemeName>()
+const lightThemeNameSchema = z.string() satisfies z.ZodMiniType<LightThemeName>
 
-const darkThemeNameSchema = z.custom<DarkThemeName>()
+const darkThemeNameSchema = z.string() satisfies z.ZodMiniType<DarkThemeName>
 
 const themeCycleDurationSecondsSchema = z.literal(THEME_CYCLE_DURATIONS_SECONDS)
 

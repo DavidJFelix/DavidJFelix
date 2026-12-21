@@ -16,23 +16,24 @@ type ImageFormats = [
 ]
 
 // The image() schema that Astro gives a collection schema, rebuilt for the test.
-const image: SchemaContext['image'] = () =>
-  z.object({
-    src: z.string(),
-    width: z.number(),
-    height: z.number(),
-    format: z.union<ImageFormats>([
-      z.literal('png'),
-      z.literal('jpg'),
-      z.literal('jpeg'),
-      z.literal('tiff'),
-      z.literal('webp'),
-      z.literal('gif'),
-      z.literal('svg'),
-      z.literal('avif'),
-      z.literal('apng'),
-    ]),
-  })
+const imageSchema = z.object({
+  src: z.string(),
+  width: z.number(),
+  height: z.number(),
+  format: z.union<ImageFormats>([
+    z.literal('png'),
+    z.literal('jpg'),
+    z.literal('jpeg'),
+    z.literal('tiff'),
+    z.literal('webp'),
+    z.literal('gif'),
+    z.literal('svg'),
+    z.literal('avif'),
+    z.literal('apng'),
+  ]),
+})
+
+const image: SchemaContext['image'] = () => imageSchema
 
 const schema = blogSchema({image})
 

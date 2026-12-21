@@ -11,7 +11,9 @@
 
 import {existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, statSync} from 'node:fs'
 import {basename, join, resolve} from 'node:path'
-import {z} from 'zod'
+import * as z from 'zod'
+
+const frontmatterSchema = z.record(z.string(), z.json())
 
 export interface CheckPersonaParams {
   file: string
@@ -32,7 +34,7 @@ export function checkPersona({file, text}: CheckPersonaParams): string[] {
   } catch (error) {
     return [`${file}: frontmatter is not strict YAML -- ${String(error)}`]
   }
-  const mapping = z.record(z.string(), z.unknown()).safeParse(data)
+  const mapping = frontmatterSchema.safeParse(data)
   if (!mapping.success || Array.isArray(data)) {
     return [`${file}: frontmatter is not a YAML mapping`]
   }
@@ -41,7 +43,7 @@ export function checkPersona({file, text}: CheckPersonaParams): string[] {
   const expected = basename(file, '.md')
   if (frontmatter.name !== expected) {
     findings.push(
-      `${file}: frontmatter name "${String(frontmatter.name)}" does not match filename "${expected}"`,
+      `${file}: frontmatter name ${JSON.stringify(frontmatter.name)} does not match filename "${expected}"`,
     )
   }
   if (typeof frontmatter.description !== 'string' || frontmatter.description.trim() === '') {

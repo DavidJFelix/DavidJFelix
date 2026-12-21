@@ -1,6 +1,6 @@
 // cSpell:ignore revisioncity -- the GitHub App's slug
 import {expect, test} from 'vitest'
-import {z} from 'zod'
+import * as z from 'zod'
 import type {Finding} from './findings'
 import {GitHubApiError, type GitHubRequest} from './github-api'
 import {
@@ -185,8 +185,9 @@ test('postReview posts each new finding as an inline comment on the head', async
   ).toBe(true)
 })
 
-const sentComments = (body: unknown) =>
-  z.object({comments: z.array(z.object({body: z.string()}))}).parse(body).comments
+const sentCommentsSchema = z.object({comments: z.array(z.object({body: z.string()}))})
+
+const sentComments = (body: unknown) => sentCommentsSchema.parse(body).comments
 
 const OLD_FINGERPRINT = '0123456789abcdef'
 
@@ -293,6 +294,8 @@ test('postReview gives an earlier comment to one finding only', async () => {
   ])
 })
 
+const sentCommentLinesSchema = z.object({comments: z.array(z.object({line: z.number()}))})
+
 test('postReview posts the 50 most severe findings in one review', async () => {
   const github = fakeGitHub(({path}) => (path === COMMENTS_PATH ? [] : {id: 1}))
   const findings = [
@@ -311,9 +314,7 @@ test('postReview posts the 50 most severe findings in one review', async () => {
       findings,
     }),
   ).toMatchObject({count: 50, inline: true})
-  const {comments} = z
-    .object({comments: z.array(z.object({line: z.number()}))})
-    .parse(github.calls[1].body)
+  const {comments} = sentCommentLinesSchema.parse(github.calls[1].body)
   expect(comments).toHaveLength(50)
   expect(comments[0].line).toBe(99)
 })

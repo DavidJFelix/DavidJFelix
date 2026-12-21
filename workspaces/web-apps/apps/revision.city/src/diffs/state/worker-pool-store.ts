@@ -9,10 +9,29 @@ import {
   type WorkerScriptReload,
 } from '@/diffs/lib/worker-failure'
 
-const workerStatsSchema = z.custom<WorkerStats>()
+const workerStatsSchema = z.object({
+  managerState: z.enum(['waiting', 'initializing', 'initialized']),
+  workersFailed: z.boolean(),
+  configuredWorkers: z.number(),
+  totalWorkers: z.number(),
+  readyWorkers: z.number(),
+  retryingWorkerSlots: z.number(),
+  failedWorkerSlots: z.number(),
+  busyWorkers: z.number(),
+  queuedTasks: z.number(),
+  activeTasks: z.number(),
+  themeSubscribers: z.number(),
+  fileCacheSize: z.number(),
+  diffCacheSize: z.number(),
+}) satisfies z.ZodMiniType<WorkerStats>
 
-const workerRecoverySchema = z.custom<WorkerRecovery>()
+const workerRecoverySchema = z.enum([
+  'retry-pool',
+  'reload-page',
+  'none',
+]) satisfies z.ZodMiniType<WorkerRecovery>
 
+// oxlint-disable-next-line zod-mini/no-promise-schema -- z.function types an async function only through z.promise, and the store never parses the function.
 const restartPoolSchema = z.function({input: [], output: z.promise(z.void())})
 
 const workerPoolStateSchema = z.enum(['initializing', 'ready', 'failed'])

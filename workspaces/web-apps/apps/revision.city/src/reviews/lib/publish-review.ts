@@ -1,5 +1,5 @@
 // cSpell:ignore revisioncity -- the GitHub App's slug
-import {z} from 'zod'
+import * as z from 'zod'
 import {type CheckRunState, encodeCheckRun} from '../state/check-run-store'
 import {bySeverity, type Finding, isAtLeast, type Severity} from './findings'
 import {
@@ -34,7 +34,9 @@ const MAX_COMMENTS_PER_REVIEW = 50
 // post a finding again.
 const MAX_COMMENT_PAGES = 30
 
-const ignoredResponse = z.unknown()
+const ignoredResponseSchema = z.json()
+
+const createdCheckRunSchema = z.object({id: z.number()})
 
 // The check run of one review run on one head.
 export interface RunCheckRunParams {
@@ -61,7 +63,7 @@ export async function createCheckRun({
       // an external id that it does not know.
       external_id: runId,
     },
-    schema: z.object({id: z.number()}),
+    schema: createdCheckRunSchema,
   })
   return checkRun.id
 }
@@ -75,6 +77,8 @@ const runCheckRunSchema = z.object({
   external_id: z.string().nullable(),
 })
 
+const runCheckRunsSchema = z.object({check_runs: z.array(runCheckRunSchema)})
+
 // GitHub can create a check run and lose the answer, so a retry must look for
 // the run's check run before it creates one.
 export async function findRunCheckRun({
@@ -85,7 +89,7 @@ export async function findRunCheckRun({
 }: RunCheckRunParams): Promise<number | undefined> {
   const {check_runs: checkRuns} = await request({
     path: `${repositoryPath(repository)}/commits/${headSha}/check-runs?check_name=${encodeURIComponent(CHECK_RUN_NAME)}&filter=all&per_page=${RUN_CHECK_RUNS_PAGE}`,
-    schema: z.object({check_runs: z.array(runCheckRunSchema)}),
+    schema: runCheckRunsSchema,
   })
   return checkRuns.find(
     (checkRun) => checkRun.external_id === runId && checkRun.status !== 'completed',
@@ -111,7 +115,7 @@ export async function updateCheckRun({
     method: 'PATCH',
     path: `${repositoryPath(repository)}/check-runs/${checkRunId}`,
     body: encodeCheckRun(state),
-    schema: ignoredResponse,
+    schema: ignoredResponseSchema,
   })
 }
 
@@ -128,7 +132,7 @@ export async function removeLabel({
   await request({
     method: 'DELETE',
     path: `${repositoryPath(repository)}/issues/${pullNumber}/labels/${encodeURIComponent(label)}`,
-    schema: ignoredResponse,
+    schema: ignoredResponseSchema,
   })
 }
 
@@ -139,6 +143,8 @@ const reviewCommentSchema = z.object({
   line: z.number().nullable(),
   user: z.object({login: z.string()}).nullable(),
 })
+
+const reviewCommentPageSchema = z.array(reviewCommentSchema)
 
 export interface PostReviewParams extends PullRequestParams {
   headSha: string
@@ -169,7 +175,7 @@ export async function postReview({
   const comments = await listAllPages({
     request,
     path: `${pullPath}/comments`,
-    schema: reviewCommentSchema,
+    pageSchema: reviewCommentPageSchema,
     maxPages: MAX_COMMENT_PAGES,
   })
   const claimed = claimComments({findings, comments: comments.flatMap(readAppComment)})
@@ -207,7 +213,7 @@ export async function postReview({
             : {}),
         })),
       },
-      schema: ignoredResponse,
+      schema: ignoredResponseSchema,
     })
   } catch (error) {
     // GitHub refuses the whole review when it cannot place one comment. The
@@ -220,7 +226,7 @@ export async function postReview({
       method: 'POST',
       path: `${pullPath}/reviews`,
       body: {...review, body: formatReviewBody({findings: freshFindings, inlineAccepted: false})},
-      schema: ignoredResponse,
+      schema: ignoredResponseSchema,
     })
     return {count: fresh.length, inline: false, fingerprints}
   }

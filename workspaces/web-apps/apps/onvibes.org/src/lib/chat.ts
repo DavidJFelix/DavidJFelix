@@ -2,7 +2,7 @@
 // carry, what the worker needs to answer it, and which model answers. Pure
 // schemas and constants; src/routes/api/chat.ts does the I/O.
 
-import {z} from 'zod'
+import * as z from 'zod'
 
 // OpenRouter model id. The catalog lists the sibling `-pro` and `:batch`
 // variants; the plain one is the interactive chat tier.

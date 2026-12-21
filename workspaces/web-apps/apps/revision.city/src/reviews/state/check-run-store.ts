@@ -19,7 +19,11 @@ const RESOLVED_SUMMARY_PREFIX =
 const DISMISSED_TITLE_PREFIX = 'Dismissed: '
 const DISMISSED_SUMMARY_NOTE = ' dismissed the findings, so this check passes. '
 
-const checkRunOutputSchema = z.custom<CheckRunOutput>()
+const checkRunOutputSchema = z.object({
+  title: z.string(),
+  summary: z.string(),
+  text: z.optional(z.string()),
+}) satisfies z.ZodMiniType<CheckRunOutput>
 
 // A `failed-resolvable` check run failed only on findings in threads of the
 // app. It passes when `countOpenAppThreads` finds no open thread.

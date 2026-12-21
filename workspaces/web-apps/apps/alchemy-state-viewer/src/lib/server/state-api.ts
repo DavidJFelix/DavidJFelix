@@ -1,7 +1,7 @@
 // Minimal fetch client for the alchemy Cloudflare state store's HTTP API
 // (alchemy-effect packages/alchemy/src/State/HttpStateApi.ts). Read-only by
 // design: this app never exposes the store's PUT/DELETE surface.
-import {z} from 'zod'
+import * as z from 'zod'
 import {type PersistedStateView, persistedStateViewSchema} from '#lib/state.ts'
 
 /** The slice of fetch this client uses; keeps test stubs cast-free. */
@@ -91,6 +91,8 @@ const getJson = async (
   }
 }
 
+const versionResponseSchema = z.object({version: z.number()})
+
 export const createStateApi = (config: StateApiConfig): StateApi => {
   const resolved: ResolvedConfig = {
     baseUrl: trimTrailingSlash(config.url),
@@ -102,7 +104,7 @@ export const createStateApi = (config: StateApiConfig): StateApi => {
   return {
     getVersion: async () => {
       const body = await get('/version')
-      const version = z.object({version: z.number()}).safeParse(body).data?.version
+      const version = versionResponseSchema.safeParse(body).data?.version
       if (version === undefined) {
         throw new StateApiError({message: 'State store /version returned an unexpected shape'})
       }
@@ -124,8 +126,10 @@ export const createStateApi = (config: StateApiConfig): StateApi => {
   }
 }
 
+const stringArraySchema = z.array(z.string())
+
 const asStringArray = (body: unknown): string[] => {
-  const parsed = z.array(z.string()).safeParse(body)
+  const parsed = stringArraySchema.safeParse(body)
   if (!parsed.success) {
     throw new StateApiError({
       message: 'State store returned an unexpected shape (expected string[])',

@@ -21,7 +21,7 @@
 // never as a passing 200. See bin/cloudflare-access.ts.
 
 import {type SmokeFetch, checkRoute} from '@davidjfelix/smoke'
-import {z} from 'zod'
+import * as z from 'zod'
 import {accessHeaders} from './cloudflare-access'
 
 export interface SmokeProbe {

@@ -1,4 +1,4 @@
-import {z} from 'zod'
+import * as z from 'zod'
 import {
   GitHubApiError,
   type GitHubRepository,
@@ -181,7 +181,7 @@ type GuideFile = z.infer<typeof guideFileSchema>
 const contentsSchema = z.union([
   guideFileSchema,
   z.object({type: z.enum(['symlink', 'submodule'])}),
-  z.array(z.unknown()),
+  z.array(z.json()),
 ])
 
 interface LookUpGuideFileParams extends Omit<LookUpGuidesParams, 'paths'> {

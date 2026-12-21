@@ -1,6 +1,7 @@
 import {EventType, type StreamChunk} from '@tanstack/ai/client'
 import {expect, test, vi} from 'vitest'
 import {render} from 'vitest-browser-react'
+import {z} from 'zod'
 
 import {type Conversation, createConversation} from '@/lib/conversations'
 import {ActiveConversation, CHAT_ENDPOINT, type MessagesChange} from './active-conversation'
@@ -52,10 +53,12 @@ function encode(chunk: StreamChunk): string {
   return `data: ${JSON.stringify(chunk)}\n\n`
 }
 
-interface WireRequest {
-  threadId?: string
-  messages: Array<{role: string; content?: unknown}>
-}
+const wireRequestSchema = z.object({
+  threadId: z.string().optional(),
+  messages: z.array(z.object({role: z.string(), content: z.unknown().optional()})),
+})
+
+type WireRequest = z.infer<typeof wireRequestSchema>
 
 // Stands in for the worker: answers each POST with the next response in turn
 // (the last one repeats) and keeps every request body for the assertions.
@@ -67,7 +70,9 @@ function stubChat(...responses: Array<() => Response>) {
       expect(input).toBe(CHAT_ENDPOINT)
       expect(init?.method).toBe('POST')
       expect(typeof init?.body).toBe('string')
-      requests.push(JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as WireRequest)
+      requests.push(
+        wireRequestSchema.parse(JSON.parse(typeof init?.body === 'string' ? init.body : '{}')),
+      )
       const respond = responses[Math.min(requests.length, responses.length) - 1]
       if (respond === undefined) {
         throw new Error('no response staged')

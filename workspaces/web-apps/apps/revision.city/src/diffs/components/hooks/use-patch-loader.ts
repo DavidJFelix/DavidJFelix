@@ -7,6 +7,7 @@ import {
 import {useStableCallback} from '@pierre/diffs/react'
 import {useSelector, useStore} from '@xstate/store-react'
 import {type RefObject, useCallback, useEffect, useRef, useState} from 'react'
+import {z} from 'zod'
 
 import {CODE_VIEW_BATCH_COUNT, getInitialBatchSize} from '@/diffs/lib/constants'
 import {
@@ -551,10 +552,7 @@ async function createPatchRequestError(response: Response): Promise<Error> {
 
 function parseJSONObject(body: string): Record<string, unknown> | undefined {
   try {
-    const parsed: unknown = JSON.parse(body)
-    return typeof parsed === 'object' && parsed !== null
-      ? (parsed as Record<string, unknown>)
-      : undefined
+    return z.record(z.string(), z.unknown()).safeParse(JSON.parse(body)).data
   } catch {
     return undefined
   }

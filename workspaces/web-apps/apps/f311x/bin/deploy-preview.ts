@@ -12,6 +12,7 @@
 // the real gate.
 
 import {appendFileSync} from 'node:fs'
+import {z} from 'zod'
 
 const prNumber = process.env.PR_NUMBER
 if (!prNumber || !/^\d+$/.test(prNumber)) {
@@ -70,7 +71,14 @@ if (process.env.GITHUB_OUTPUT) {
   appendFileSync(process.env.GITHUB_OUTPUT, `url=${url}\n`)
 }
 
-async function cf(account: string, token: string, path: string): Promise<unknown> {
+interface CfParams<T> {
+  account: string
+  token: string
+  path: string
+  schema: z.ZodType<T>
+}
+
+async function cf<T>({account, token, path, schema}: CfParams<T>): Promise<T> {
   const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}${path}`, {
     headers: {authorization: `Bearer ${token}`},
   })
@@ -78,7 +86,7 @@ async function cf(account: string, token: string, path: string): Promise<unknown
   if (!res.ok || !json.success) {
     throw new Error(`Cloudflare API ${path} -> HTTP ${res.status} ${JSON.stringify(json.errors)}`)
   }
-  return json.result
+  return schema.parse(json.result)
 }
 
 async function resolvePreviewUrl(
@@ -88,11 +96,21 @@ async function resolvePreviewUrl(
 ): Promise<string> {
   // Worker names are lowercased: f311x-website-<stage>-<random16>.
   const prefix = `f311x-website-${stageName}-`.toLowerCase()
-  const scripts = (await cf(account, token, '/workers/scripts')) as Array<{id: string}>
+  const scripts = await cf({
+    account,
+    token,
+    path: '/workers/scripts',
+    schema: z.array(z.object({id: z.string()})),
+  })
   const match = scripts.find((s) => s.id.toLowerCase().startsWith(prefix))
   if (!match) {
     throw new Error(`no deployed worker found with prefix ${prefix}`)
   }
-  const {subdomain} = (await cf(account, token, '/workers/subdomain')) as {subdomain: string}
+  const {subdomain} = await cf({
+    account,
+    token,
+    path: '/workers/subdomain',
+    schema: z.object({subdomain: z.string()}),
+  })
   return `https://${match.id}.${subdomain}.workers.dev/`
 }

@@ -3,6 +3,7 @@ import {eachDayOfInterval} from 'date-fns/eachDayOfInterval'
 import {eachMonthOfInterval} from 'date-fns/eachMonthOfInterval'
 import {format} from 'date-fns/format'
 import {subDays} from 'date-fns/subDays'
+import {toDate} from 'date-fns/toDate'
 import Holidays from 'date-holidays'
 
 interface DayFeatureBase {
@@ -118,12 +119,12 @@ export function getCalendarDisplayState(interval: Interval): MonthState[] {
     let start: Date
     let end: Date
     if (monthIndex === 0) {
-      start = interval.start as Date
+      start = toDate(interval.start)
     } else {
       start = month
     }
     if (monthIndex === months.length - 1) {
-      end = interval.end as Date
+      end = toDate(interval.end)
     } else {
       end = subDays(months[monthIndex + 1], 1)
     }

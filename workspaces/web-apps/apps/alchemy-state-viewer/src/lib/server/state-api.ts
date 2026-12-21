@@ -1,7 +1,8 @@
 // Minimal fetch client for the alchemy Cloudflare state store's HTTP API
 // (alchemy-effect packages/alchemy/src/State/HttpStateApi.ts). Read-only by
 // design: this app never exposes the store's PUT/DELETE surface.
-import type {PersistedStateView} from '#lib/state.ts'
+import {z} from 'zod'
+import {type PersistedStateView, persistedStateViewSchema} from '#lib/state.ts'
 
 /** The slice of fetch this client uses; keeps test stubs cast-free. */
 export type FetchLike = (
@@ -101,8 +102,8 @@ export const createStateApi = (config: StateApiConfig): StateApi => {
   return {
     getVersion: async () => {
       const body = await get('/version')
-      const version = (body as {version?: unknown} | undefined)?.version
-      if (typeof version !== 'number') {
+      const version = z.object({version: z.number()}).safeParse(body).data?.version
+      if (version === undefined) {
         throw new StateApiError({message: 'State store /version returned an unexpected shape'})
       }
       return version
@@ -114,7 +115,7 @@ export const createStateApi = (config: StateApiConfig): StateApi => {
       asStringArray(await get(`${stagePath(stack, stage)}/resources`)),
     getResource: async (stack, stage, fqn) => {
       const body = await get(`${stagePath(stack, stage)}/resources/${encodeURIComponent(fqn)}`)
-      return body ?? undefined
+      return persistedStateViewSchema.optional().parse(body ?? undefined)
     },
     getStackOutput: async (stack, stage) => {
       const body = await get(`${stagePath(stack, stage)}/output`)
@@ -124,12 +125,13 @@ export const createStateApi = (config: StateApiConfig): StateApi => {
 }
 
 const asStringArray = (body: unknown): string[] => {
-  if (!Array.isArray(body) || body.some((entry) => typeof entry !== 'string')) {
+  const parsed = z.array(z.string()).safeParse(body)
+  if (!parsed.success) {
     throw new StateApiError({
       message: 'State store returned an unexpected shape (expected string[])',
     })
   }
-  return body as string[]
+  return parsed.data
 }
 
 /**

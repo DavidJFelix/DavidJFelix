@@ -25,7 +25,8 @@
     "eslint/no-await-in-loop": "warn",
     "react-perf/jsx-no-new-function-as-prop": "warn",
     "react-perf/jsx-no-new-object-as-prop": "warn",
-    "typescript/no-unsafe-type-assertion": "warn",
+
+    "typescript/no-unsafe-type-assertion": "error",
     "import/no-unassigned-import": [
       "error",
       {"allow": ["**/*.css", "@testing-library/jest-dom/vitest", "@fontsource-variable/**/*"]},

@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import _, {max, min} from 'lodash'
+import {max, min} from 'lodash'
 
 const input = fs
   .readFileSync('./input.txt', 'utf8')
@@ -11,7 +11,7 @@ function extractPreambles(list: number[]): [number, number[]][] {
   const preambleList = list
     .map((_value, index) => list.slice(index, index + 25))
     .slice(0, codeList.length)
-  return _.zip(codeList, preambleList) as [number, number[]][]
+  return codeList.map((code, index): [number, number[]] => [code, preambleList[index]])
 }
 
 function generatePreambleSumSet(preamble: number[]): Set<number> {
@@ -22,9 +22,13 @@ function generatePreambleSumSet(preamble: number[]): Set<number> {
   )
 }
 
-const [incorrectValue] = extractPreambles(input)
-  .map(([val, preamble]) => [val, generatePreambleSumSet(preamble)] as [number, Set<number>])
-  .find(([val, preambleSet]) => !preambleSet.has(val)) as [number, Set<number>]
+const incorrectEntry = extractPreambles(input).find(
+  ([val, preamble]) => !generatePreambleSumSet(preamble).has(val),
+)
+if (incorrectEntry === undefined) {
+  throw new Error('every value is a sum of two numbers in its preamble')
+}
+const [incorrectValue] = incorrectEntry
 
 // Part 1
 console.log(incorrectValue)

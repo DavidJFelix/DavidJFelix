@@ -1,4 +1,30 @@
 import {EventType, type StreamChunk} from '@tanstack/ai/client'
+import {z} from 'zod'
+
+const optionalString = z.string().optional().catch(undefined)
+
+const contentSegmentSchema = z.object({
+  type: optionalString,
+  text: optionalString,
+  content: optionalString,
+})
+
+/**
+ * A chat message as it arrives on the wire. The client serializes its UI
+ * messages with `uiMessagesToWire`, which yields `ModelMessage`-shaped objects
+ * (`content` is a string, or an array of content parts for multimodal turns).
+ * We also tolerate the raw `UIMessage` shape (`parts`) so this keeps working
+ * even if a caller posts UI messages directly. A field of an unexpected shape
+ * parses as absent.
+ */
+const incomingMessageSchema = z.object({
+  role: optionalString,
+  content: z
+    .union([z.string(), z.array(contentSegmentSchema)])
+    .nullish()
+    .catch(undefined),
+  parts: z.array(contentSegmentSchema).optional().catch(undefined),
+})
 
 /**
  * The slice of the AG-UI `RunAgentInput` payload the agent endpoint receives
@@ -6,30 +32,13 @@ import {EventType, type StreamChunk} from '@tanstack/ai/client'
  * context, forwardedProps), but the echo stub only needs the correlation ids
  * and the conversation so far.
  */
-export interface RunAgentInput {
-  threadId?: string
-  runId?: string
-  messages?: ReadonlyArray<IncomingMessage>
-}
+export const runAgentInputSchema = z.object({
+  threadId: optionalString,
+  runId: optionalString,
+  messages: z.array(incomingMessageSchema).optional().catch(undefined),
+})
 
-/**
- * A chat message as it arrives on the wire. The client serializes its UI
- * messages with `uiMessagesToWire`, which yields `ModelMessage`-shaped objects
- * (`content` is a string, or an array of content parts for multimodal turns).
- * We also tolerate the raw `UIMessage` shape (`parts`) so this keeps working
- * even if a caller posts UI messages directly.
- */
-export interface IncomingMessage {
-  role?: string
-  content?: string | ReadonlyArray<ContentSegment> | null
-  parts?: ReadonlyArray<ContentSegment>
-}
-
-interface ContentSegment {
-  type?: string
-  text?: string
-  content?: string
-}
+export type RunAgentInput = z.infer<typeof runAgentInputSchema>
 
 /**
  * Build the assistant's reply. This is an echo stub — no model is wired yet —
@@ -86,7 +95,7 @@ export async function* chatAgentStream(input: RunAgentInput): AsyncGenerator<Str
   yield {type: EventType.RUN_FINISHED, threadId, runId, finishReason: 'stop', timestamp: Date.now()}
 }
 
-function segmentsToText(content: IncomingMessage['content']): string {
+function segmentsToText(content: z.infer<typeof incomingMessageSchema>['content']): string {
   if (typeof content === 'string') {
     return content
   }
@@ -96,7 +105,7 @@ function segmentsToText(content: IncomingMessage['content']): string {
   return content.map((segment) => segmentText(segment)).join('')
 }
 
-function segmentText(segment: ContentSegment): string {
+function segmentText(segment: z.infer<typeof contentSegmentSchema>): string {
   if (segment.type !== undefined && segment.type !== 'text') {
     return ''
   }

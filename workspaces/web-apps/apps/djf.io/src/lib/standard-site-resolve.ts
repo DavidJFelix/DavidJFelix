@@ -8,6 +8,7 @@
 // ./standard-site.) This is the only networked module, and is excluded from
 // coverage in vitest.config.ts.
 
+import {z} from 'astro/zod'
 import {
   ATPROTO_DID,
   DOCUMENT_COLLECTION,
@@ -26,19 +27,23 @@ function resolutionEnabled(): boolean {
   return Boolean(process.env.STANDARD_SITE_RESOLVE)
 }
 
-async function getJson(url: string): Promise<unknown> {
+async function getJson<T>(url: string, schema: z.ZodType<T>): Promise<T> {
   const response = await fetch(url, {signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)})
   if (!response.ok) {
     throw new Error(`${url} -> ${response.status}`)
   }
-  return response.json()
+  return schema.parse(await response.json())
 }
+
+const didDocSchema = z.object({
+  service: z
+    .array(z.object({id: z.string().optional(), serviceEndpoint: z.string().optional()}))
+    .optional(),
+})
 
 // Resolve a did:plc to its atproto PDS endpoint via the PLC directory DID doc.
 export async function resolvePdsEndpoint(did: string): Promise<string> {
-  const doc = (await getJson(`${PLC_DIRECTORY}/${did}`)) as {
-    service?: Array<{id?: string; serviceEndpoint?: string}>
-  }
+  const doc = await getJson(`${PLC_DIRECTORY}/${did}`, didDocSchema)
   const endpoint = doc.service?.find((service) =>
     service.id?.endsWith('atproto_pds'),
   )?.serviceEndpoint
@@ -48,10 +53,14 @@ export async function resolvePdsEndpoint(did: string): Promise<string> {
   return endpoint
 }
 
-interface RepoRecord {
-  uri: string
-  value: Record<string, unknown>
-}
+const repoRecordSchema = z.object({uri: z.string(), value: z.record(z.string(), z.unknown())})
+
+type RepoRecord = z.infer<typeof repoRecordSchema>
+
+const recordPageSchema = z.object({
+  cursor: z.string().optional(),
+  records: z.array(repoRecordSchema).optional(),
+})
 
 // Paginated, unauthenticated read of one collection from the repo's PDS.
 async function listAllRecords(pdsBase: string, collection: string): Promise<Array<RepoRecord>> {
@@ -65,7 +74,7 @@ async function listAllRecords(pdsBase: string, collection: string): Promise<Arra
     if (cursor) {
       url.searchParams.set('cursor', cursor)
     }
-    const page = (await getJson(url.toString())) as {cursor?: string; records?: Array<RepoRecord>}
+    const page = await getJson(url.toString(), recordPageSchema)
     if (page.records) {
       records.push(...page.records)
     }

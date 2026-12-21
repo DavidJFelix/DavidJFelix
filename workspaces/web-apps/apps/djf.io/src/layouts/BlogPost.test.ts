@@ -11,18 +11,19 @@ const container = await AstroContainer.create()
 // `new Date('YYYY-MM-DD')` parses as UTC midnight, then `toLocaleDateString`
 // uses the local zone — TZs west of UTC roll back a day. Construct in local
 // time so assertions are stable across developer machines and CI.
-const fixturePost = (overrides: Partial<CollectionEntry<'blog'>['data']> = {}) =>
-  ({
-    id: 'fixture',
-    body: '',
-    collection: 'blog' as const,
-    data: {
-      title: 'A Real Title',
-      description: 'A real description',
-      date: new Date(2025, 11, 7),
-      ...overrides,
-    },
-  }) as unknown as CollectionEntry<'blog'>
+const fixturePost = (
+  overrides: Partial<CollectionEntry<'blog'>['data']> = {},
+): CollectionEntry<'blog'> => ({
+  id: 'fixture',
+  body: '',
+  collection: 'blog',
+  data: {
+    title: 'A Real Title',
+    description: 'A real description',
+    date: new Date(2025, 11, 7),
+    ...overrides,
+  },
+})
 
 test('BlogPost renders post title as H1', async () => {
   const html = await container.renderToString(BlogPost, {

@@ -431,7 +431,6 @@ test('searches carry the session token and never a client-supplied one', async (
   await listPullRequests(fetchImpl)
 
   for (const call of fetchImpl.mock.calls) {
-    const headers = call[1]?.headers as Record<string, string>
-    expect(headers.Authorization).toBe('Bearer ghu_token')
+    expect(call[1]?.headers).toMatchObject({Authorization: 'Bearer ghu_token'})
   }
 })

@@ -15,6 +15,7 @@ import {readdir, readFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 import {AtpAgent} from '@atproto/api'
 import matter from 'gray-matter'
+import {z} from 'zod'
 import {
   ATPROTO_DID,
   DOCUMENT_COLLECTION,
@@ -32,12 +33,14 @@ const BLOG_DIR = fileURLToPath(new URL('../src/content/blog', import.meta.url))
 // The extensions the blog collection loads (src/content.config.ts).
 const POST_FILE = /^(.+)\.mdx?$/u
 
-interface Frontmatter {
-  title: string
-  description: string
-  date: string | Date
-  tags?: Array<string>
-}
+const frontmatterSchema = z.object({
+  title: z.string(),
+  description: z.string(),
+  date: z.union([z.string(), z.date()]),
+  tags: z.array(z.string()).optional(),
+})
+
+type Frontmatter = z.infer<typeof frontmatterSchema>
 
 async function loadPosts(): Promise<Array<{slug: string; data: Frontmatter}>> {
   const entries = await readdir(BLOG_DIR, {recursive: true})
@@ -48,7 +51,7 @@ async function loadPosts(): Promise<Array<{slug: string; data: Frontmatter}>> {
       continue
     }
     const raw = await readFile(`${BLOG_DIR}/${entry}`, 'utf8')
-    posts.push({slug, data: matter(raw).data as Frontmatter})
+    posts.push({slug, data: frontmatterSchema.parse(matter(raw).data)})
   }
   return posts
 }
@@ -80,11 +83,11 @@ async function listExisting(agent: AtpAgent, collection: string): Promise<Array<
       cursor,
     })
     for (const record of data.records) {
-      const value = record.value as {path?: unknown; site?: unknown}
+      const {path, site} = record.value
       records.push({
         rkey: rkeyFromUri(record.uri),
-        path: typeof value.path === 'string' ? value.path : undefined,
-        site: typeof value.site === 'string' ? value.site : undefined,
+        path: typeof path === 'string' ? path : undefined,
+        site: typeof site === 'string' ? site : undefined,
       })
     }
     cursor = data.cursor

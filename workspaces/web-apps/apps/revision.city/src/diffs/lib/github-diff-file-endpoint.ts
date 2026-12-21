@@ -10,13 +10,13 @@ import {loadGitHubDiffFiles} from './github-diff-file-server'
 import {isNullish} from './nullish'
 
 const CACHE_CONTROL = 'no-store'
-const CHANGE_TYPES = new Set<ChangeTypes>([
+const CHANGE_TYPES: ReadonlyArray<ChangeTypes> = [
   'change',
   'deleted',
   'new',
   'rename-changed',
   'rename-pure',
-])
+]
 
 type GitHubDiffFileRequestOptions = Pick<
   GitHubAuthOptions,
@@ -76,7 +76,7 @@ function parseChangeType(value: string | null): ChangeTypes | undefined {
   if (isNullish(value)) {
     return undefined
   }
-  return CHANGE_TYPES.has(value as ChangeTypes) ? (value as ChangeTypes) : undefined
+  return CHANGE_TYPES.find((changeType) => changeType === value)
 }
 
 function createJSONResponse(body: unknown, options: {status?: number} = {}): Response {

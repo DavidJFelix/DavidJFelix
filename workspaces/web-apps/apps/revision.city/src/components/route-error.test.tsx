@@ -10,7 +10,7 @@ vi.mock('@tanstack/react-router', () => ({useRouter: () => ({invalidate})}))
 
 // React's act() only suppresses its "not wrapped in act" warning when this
 // flag is set; jsdom doesn't set it for us.
-;(globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true
+Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
 
 const ERROR_TEXT = ['secret', 'stack', 'detail'].join(' ')
 

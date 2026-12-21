@@ -3,7 +3,10 @@ import fs from 'node:fs'
 const input = fs
   .readFileSync('./input.txt', 'utf8')
   .split('\n')
-  .map((inputs) => inputs.split(/[\s:-]+/) as [string, string, string, string])
+  .flatMap((line) => {
+    const match = /^(\d+)-(\d+) (\w): (\w+)$/.exec(line)
+    return match === null ? [] : [[match[1], match[2], match[3], match[4]]]
+  })
 
 const part1 = input
   .map(([min, max, letter, password]) => ({

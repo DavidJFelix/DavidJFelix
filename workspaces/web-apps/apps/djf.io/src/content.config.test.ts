@@ -1,8 +1,40 @@
+import type {SchemaContext} from 'astro:content'
 import {z} from 'astro/zod'
 import {expect, test} from 'vitest'
 import {blogSchema} from './content.config'
 
-const schema = blogSchema({image: () => z.any()} as never)
+type ImageFormats = [
+  z.ZodLiteral<'png'>,
+  z.ZodLiteral<'jpg'>,
+  z.ZodLiteral<'jpeg'>,
+  z.ZodLiteral<'tiff'>,
+  z.ZodLiteral<'webp'>,
+  z.ZodLiteral<'gif'>,
+  z.ZodLiteral<'svg'>,
+  z.ZodLiteral<'avif'>,
+  z.ZodLiteral<'apng'>,
+]
+
+// The image() schema that Astro gives a collection schema, rebuilt for the test.
+const image: SchemaContext['image'] = () =>
+  z.object({
+    src: z.string(),
+    width: z.number(),
+    height: z.number(),
+    format: z.union<ImageFormats>([
+      z.literal('png'),
+      z.literal('jpg'),
+      z.literal('jpeg'),
+      z.literal('tiff'),
+      z.literal('webp'),
+      z.literal('gif'),
+      z.literal('svg'),
+      z.literal('avif'),
+      z.literal('apng'),
+    ]),
+  })
+
+const schema = blogSchema({image})
 
 test('blog schema accepts minimal valid frontmatter', () => {
   const result = schema.safeParse({

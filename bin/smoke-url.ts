@@ -21,6 +21,7 @@
 // never as a passing 200. See bin/cloudflare-access.ts.
 
 import {type SmokeFetch, checkRoute} from '@davidjfelix/smoke'
+import {z} from 'zod'
 import {accessHeaders} from './cloudflare-access'
 
 export interface SmokeProbe {
@@ -95,7 +96,16 @@ if (import.meta.main) {
     process.exit(1)
   }
   const routes = (process.env.SMOKE_ROUTES ?? '/').split(',')
-  const probes = JSON.parse(process.env.SMOKE_PROBES || '[]') as readonly SmokeProbe[]
+  const probes: readonly SmokeProbe[] = z
+    .array(
+      z.object({
+        method: z.string(),
+        path: z.string(),
+        status: z.number(),
+        bodyIncludes: z.string().optional(),
+      }),
+    )
+    .parse(JSON.parse(process.env.SMOKE_PROBES || '[]'))
   const retry = {
     attempts: Number(process.env.SMOKE_ATTEMPTS ?? 5),
     retryDelayMs: Number(process.env.SMOKE_RETRY_DELAY_MS ?? 5_000),

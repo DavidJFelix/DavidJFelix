@@ -12,6 +12,7 @@
 // GITHUB_TOKEN (needs `pull-requests: write`).
 
 import type {GhClient} from './github-api'
+import {z} from 'zod'
 import {ghError, isOk, listAll, makeGhClient} from './github-api'
 
 export interface CommentBodyParams {
@@ -60,11 +61,12 @@ interface UpsertParams {
   body: string
 }
 
-interface Comment {
-  id: number
-  body?: string
-  user?: {type?: string} | null
-}
+const commentSchema = z.object({
+  id: z.number(),
+  body: z.string().optional(),
+  user: z.object({type: z.string().optional()}).nullish(),
+})
+type Comment = z.infer<typeof commentSchema>
 
 // Only an app installed on the repository posts as a Bot. A person who posts or
 // quotes the marker must not take over the sticky comment or lose theirs.
@@ -79,7 +81,7 @@ export async function upsertStickyComment(params: UpsertParams): Promise<void> {
   const comments = await listAll({
     gh,
     path: `/repos/${repo}/issues/${prNumber}/comments`,
-    items: (page) => page as Comment[],
+    items: (page) => z.array(commentSchema).parse(page),
   })
 
   // The oldest marked comment stays, so the sticky comment keeps its place in

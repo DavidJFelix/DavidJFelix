@@ -1,3 +1,5 @@
+import {type EmptyStopCheckParams, emptyStopCheck} from './empty-stop'
+
 // OpenCode 2.5.1 sends an aborted or broken stream to a retry or fails the
 // step. It reads this end as a reply that the length limit cut, so the answer
 // call follows. Its OpenRouter plugin makes a reply in the same way.
@@ -13,21 +15,29 @@ function completeEventsLength(text: string): number {
   return last === undefined ? 0 : last.index + last[0].length
 }
 
-export interface CutAtDeadlineParams {
+export interface WatchReplyParams extends EmptyStopCheckParams {
   response: Response
-  // Epoch milliseconds.
-  endsAt: number
+  // Epoch milliseconds. Without it, the watch does not cut the stream.
+  endsAt?: number
   onCut: () => void
 }
 
-// Passes the stream through one complete event at a time. At the deadline it
-// stops the read of the provider stream and ends the stream with
-// `DEADLINE_END`. A stream that has its finish reason stays as it is.
-export function cutAtDeadline({response, endsAt, onCut}: CutAtDeadlineParams): Response {
+// Passes the stream through one complete event at a time, through the empty
+// stop check. At the deadline it stops the read of the provider stream and
+// ends the stream with `DEADLINE_END`. A stream that has its finish reason
+// stays as it is.
+export function watchReply({
+  response,
+  endsAt,
+  onCut,
+  isCut,
+  onEmptyStop,
+}: WatchReplyParams): Response {
   const upstream = response.body
   if (upstream === null || !response.ok) {
     return response
   }
+  const checkEvents = emptyStopCheck({isCut, onEmptyStop})
   const reader = upstream.getReader()
   const decoder = new TextDecoder()
   const encoder = new TextEncoder()
@@ -37,6 +47,9 @@ export function cutAtDeadline({response, endsAt, onCut}: CutAtDeadlineParams): R
   let timer: ReturnType<typeof setTimeout> | undefined
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
+      if (endsAt === undefined) {
+        return
+      }
       timer = setTimeout(
         () => {
           if (isFinished || isClosed) {
@@ -68,7 +81,7 @@ export function cutAtDeadline({response, endsAt, onCut}: CutAtDeadlineParams): R
         clearTimeout(timer)
         const rest = pending + decoder.decode()
         if (rest !== '') {
-          controller.enqueue(encoder.encode(rest))
+          controller.enqueue(encoder.encode(checkEvents(rest)))
         }
         controller.close()
         return
@@ -76,7 +89,7 @@ export function cutAtDeadline({response, endsAt, onCut}: CutAtDeadlineParams): R
       pending += decoder.decode(value, {stream: true})
       const end = completeEventsLength(pending)
       if (end > 0) {
-        const events = pending.slice(0, end)
+        const events = checkEvents(pending.slice(0, end))
         pending = pending.slice(end)
         isFinished ||= FINISH_REASON.test(events)
         controller.enqueue(encoder.encode(events))

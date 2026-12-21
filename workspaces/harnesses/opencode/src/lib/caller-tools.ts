@@ -2,7 +2,6 @@
 // definitions and a callback. OpenCode shows the model only these tools, and
 // the callback runs each tool call on the side of the caller.
 
-import {cutAtDeadline} from './deadline-cut'
 import {
   answerCallOptions,
   capModelCall,
@@ -12,6 +11,7 @@ import {
   requireToolCall,
   withAnswerNote,
 } from './model-call'
+import {watchReply} from './watch-reply'
 
 type JsonSchema = Readonly<Record<string, unknown>>
 
@@ -31,6 +31,8 @@ export interface ToolCall {
   answerCallWithoutReasoning?: true
   // Set after the harness cut a model call at the answer deadline.
   deadlineCut?: true
+  // Set after the harness read an empty stop as a cut reply.
+  emptyStopCut?: true
 }
 
 export interface ToolResult {
@@ -59,7 +61,8 @@ export interface ReviewAgentRequest {
   maxSteps?: number
   // A cut reply with no tool call, or a cut inside a call of this tool, makes the
   // next model call the one answer call. It has no reasoning, only this tool, and
-  // a required tool call.
+  // a required tool call. Except in the answer call, a reply that ends with
+  // finish reason `stop` and has no text and no tool call is a cut reply.
   // The request ends at a second cut or when the answer call does not end the turn.
   answerTool?: AnswerTool
   // Milliseconds from the start of the request, for a request with an answer
@@ -88,6 +91,10 @@ export type LiveRequest = Omit<ReviewAgentRequest, 'prompt' | 'model'> & {
   // OpenRouter sends the usage at the end of the stream, so the usage of the
   // answer leaves out the cut call.
   deadlineCut?: true
+  // The harness read an empty stop as a cut reply.
+  emptyStopCut?: true
+  // The answer call ended with an empty stop, so the request has no answer.
+  answerCallEmptyStop?: true
 }
 
 interface ToolSet {
@@ -213,7 +220,8 @@ export interface CallerToolsPluginParams {
   // The live requests by session id. The plugin counts the model calls of each
   // request, removes the request of a session whose callback fails, and marks
   // the request whose callback ends the turn or names the only tool. It also
-  // marks the answer call, the end at a cut, and the cut at the deadline.
+  // marks the answer call, the end at a cut, the cut at the deadline, and an
+  // empty stop.
   requests: Map<string, LiveRequest>
 }
 
@@ -241,6 +249,7 @@ export function callerToolsPlugin({
             ? {answerCallWithoutReasoning: true}
             : {}),
           ...(request.deadlineCut === true ? {deadlineCut: true} : {}),
+          ...(request.emptyStopCut === true ? {emptyStopCut: true} : {}),
         })
         // A tool call at the same time can fail and remove the request.
         const live = requests.get(sessionID)
@@ -328,19 +337,22 @@ export function callerToolsPlugin({
       })
       await session.hook('http.response', (event) => {
         const request = requests.get(event.sessionID)
-        const endsAt = request === undefined ? undefined : answerDeadline(request)
-        if (endsAt === undefined) {
+        if (request?.answerTool === undefined) {
           return
         }
-        event.response = cutAtDeadline({
+        const mark = (fields: Partial<LiveRequest>) => () => {
+          const live = requests.get(event.sessionID)
+          if (live !== undefined) {
+            requests.set(event.sessionID, {...live, ...fields})
+          }
+        }
+        const isAnswerCall = request.answerCallWithoutReasoning === true
+        event.response = watchReply({
           response: event.response,
-          endsAt,
-          onCut: () => {
-            const live = requests.get(event.sessionID)
-            if (live !== undefined) {
-              requests.set(event.sessionID, {...live, deadlineCut: true})
-            }
-          },
+          endsAt: answerDeadline(request),
+          onCut: mark({deadlineCut: true}),
+          isCut: !isAnswerCall,
+          onEmptyStop: mark(isAnswerCall ? {answerCallEmptyStop: true} : {emptyStopCut: true}),
         })
       })
     },

@@ -43,6 +43,8 @@ interface AgentToolCall extends ReviewToolCall {
   answerCallWithoutReasoning?: true
   // The harness cut a model call at the answer deadline before this call.
   deadlineCut?: true
+  // The harness read an empty stop as a cut reply before this call.
+  emptyStopCut?: true
 }
 
 interface ToolResult {
@@ -77,6 +79,9 @@ export const reviewAgentAnswerSchema = z.object({
   // cut at the answer deadline: OpenRouter sends the usage at the end of the
   // stream.
   deadlineCut: z.boolean().optional(),
+  // The answer call followed a reply that ended with finish reason `stop` and
+  // had no text and no tool call.
+  emptyStopCut: z.boolean().optional(),
 })
 
 type ReviewAgentAnswer = z.infer<typeof reviewAgentAnswerSchema>
@@ -198,6 +203,7 @@ export function createReviewAgentAsk({
       answerOnly: runner.answerOnly(),
       answerCallWithoutReasoning: runner.answerCallWithoutReasoning(),
       deadlineCut: runner.deadlineCut(),
+      emptyStopCut: runner.emptyStopCut(),
     })
     try {
       const answer = parseAnswer(
@@ -224,6 +230,7 @@ export function createReviewAgentAsk({
         answerCallWithoutReasoning:
           answer.answerCallWithoutReasoning ?? runner.answerCallWithoutReasoning(),
         deadlineCut: answer.deadlineCut ?? runner.deadlineCut(),
+        emptyStopCut: answer.emptyStopCut ?? runner.emptyStopCut(),
         toolCalls: answer.toolCalls,
         agentModel: answer.model,
         inputTokens: answer.inputTokens,
@@ -278,6 +285,7 @@ interface ToolRunner {
   // them, as at the time limit, they stay false.
   answerCallWithoutReasoning: () => boolean
   deadlineCut: () => boolean
+  emptyStopCut: () => boolean
 }
 
 // Counts the steps that hold at least one call of a kind.
@@ -310,6 +318,7 @@ function createToolRunner(tools: ReviewTools | undefined): ToolRunner {
   let answerOnly = false
   let answerCallWithoutReasoning = false
   let deadlineCut = false
+  let emptyStopCut = false
   let endedWithoutAnswer: NoAnswerEnd | undefined
   const ended = () => (submitted === undefined ? endedWithoutAnswer : 'answer')
   const reads = new Map<string, FileRead>()
@@ -374,6 +383,7 @@ function createToolRunner(tools: ReviewTools | undefined): ToolRunner {
       callCount += 1
       answerCallWithoutReasoning ||= call.answerCallWithoutReasoning === true
       deadlineCut ||= call.deadlineCut === true
+      emptyStopCut ||= call.emptyStopCut === true
       const content = call.name === SUBMIT_ANSWER_TOOL.name ? submit(call) : await read(call)
       return {
         content,
@@ -396,6 +406,7 @@ function createToolRunner(tools: ReviewTools | undefined): ToolRunner {
     answerOnly: () => answerOnly,
     answerCallWithoutReasoning: () => answerCallWithoutReasoning,
     deadlineCut: () => deadlineCut,
+    emptyStopCut: () => emptyStopCut,
   }
 }
 

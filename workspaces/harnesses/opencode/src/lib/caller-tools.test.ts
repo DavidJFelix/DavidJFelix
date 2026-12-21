@@ -533,11 +533,10 @@ test('a model call before the answer deadline is an ordinary model call', async 
   expect(requests.get(SESSION)?.answerCallWithoutReasoning).toBeUndefined()
 })
 
-test.each([
-  ['without an answer tool', {...LATE, answerTool: undefined}],
-  ['without an answer deadline', {...LATE, answerDeadlineMs: undefined}],
-])('a model call of a request %s has no deadline', async (_name, fields) => {
-  const {runHooks, receiveResponse, requests} = await setUpPlugin(liveRequest(fields))
+test('a model call of a request without an answer tool has no deadline and no watch', async () => {
+  const {runHooks, receiveResponse, requests} = await setUpPlugin(
+    liveRequest({...LATE, answerTool: undefined}),
+  )
   const event = contextEvent()
   const response = openStreamResponse()
 
@@ -548,11 +547,77 @@ test.each([
   expect(receiveResponse(response)).toBe(response)
 })
 
-test('the answer call has no deadline', async () => {
-  const {receiveResponse} = await setUpPlugin(
-    liveRequest({...LATE, answerCallWithoutReasoning: true}),
-  )
-  const response = openStreamResponse()
+// The deadline of `LATE` has passed, so a deadline would cut the stream at once.
+async function readAfterDeadline(request: LiveRequest) {
+  const {receiveResponse, requests} = await setUpPlugin(request)
+  const reader = receiveResponse(openStreamResponse()).body?.getReader()
+  const first = await reader?.read()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  const deadlineCut = requests.get(SESSION)?.deadlineCut
+  await reader?.cancel()
+  return {text: new TextDecoder().decode(first?.value), deadlineCut}
+}
 
-  expect(receiveResponse(response)).toBe(response)
+test.each([
+  ['a model call of a request without an answer deadline', {answerDeadlineMs: undefined}],
+  ['the answer call', {answerCallWithoutReasoning: true as const}],
+])('%s is not cut', async (_name, fields) => {
+  const {text, deadlineCut} = await readAfterDeadline(liveRequest({...LATE, ...fields}))
+
+  expect(text).toBe(OPEN_STREAM)
+  expect(deadlineCut).toBeUndefined()
+})
+
+const EMPTY_STOP = `${OPEN_STREAM}data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n`
+
+test('an empty stop is a cut reply, and the answer call follows with the flag on its tool calls', async () => {
+  const runTool = vi.fn<NonNullable<ReviewAgentRequest['runTool']>>(async () => ({
+    content: 'The answer is in.',
+  }))
+  const {runHooks, receiveResponse, requests, callerTool} = await setUpPlugin(
+    liveRequest({answerTool: ANSWER_TOOL, runTool, tools: [LIST_DIRECTORY, SUBMIT_ANSWER]}),
+  )
+  runHooks(contextEvent())
+
+  const text = await receiveResponse(new Response(EMPTY_STOP)).text()
+  const event = contextEvent({messages: CUT_REPLY})
+  runHooks(event)
+  await callerTool('submit_answer').execute({findings: []}, {sessionID: SESSION})
+
+  expect(text).toContain('"finish_reason":"length"')
+  expect(Object.keys(event.tools)).toEqual(['submit_answer'])
+  expect(requests.get(SESSION)).toMatchObject({
+    emptyStopCut: true,
+    answerCallWithoutReasoning: true,
+  })
+  expect(runTool).toHaveBeenCalledWith({
+    name: 'submit_answer',
+    arguments: '{"findings":[]}',
+    step: 2,
+    answerCallWithoutReasoning: true,
+    emptyStopCut: true,
+  })
+})
+
+test('an empty stop of the answer call stays as it is and marks the request', async () => {
+  const {receiveResponse, requests} = await setUpPlugin(
+    liveRequest({answerTool: ANSWER_TOOL, answerCallWithoutReasoning: true}),
+  )
+
+  const text = await receiveResponse(new Response(EMPTY_STOP)).text()
+
+  expect(text).toBe(EMPTY_STOP)
+  expect(requests.get(SESSION)).toMatchObject({answerCallEmptyStop: true})
+  expect(requests.get(SESSION)?.emptyStopCut).toBeUndefined()
+})
+
+test('an empty stop after the caller is gone marks nothing', async () => {
+  const requests = new Map<string, LiveRequest>()
+  const {receiveResponse} = await setUpPlugin(liveRequest({answerTool: ANSWER_TOOL}), requests)
+  const response = receiveResponse(new Response(EMPTY_STOP))
+  requests.delete(SESSION)
+
+  await response.text()
+
+  expect(requests.has(SESSION)).toBe(false)
 })

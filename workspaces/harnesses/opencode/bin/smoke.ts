@@ -37,17 +37,24 @@
 //    the harness must end each open stream as a cut reply and close the
 //    provider stream. The next model call of each must be the answer call, and
 //    each must end at its submit_answer call soon after the deadline.
-// 8. `/smoke/steps` sends a request whose model makes two tool calls in its
+// 8. `/smoke/empty-stop` sends three requests with an answer tool. The model
+//    server ends the first reply of the first with reasoning only and finish
+//    reason `stop`, and every reply of the third. It answers the second with
+//    text. The next model call of the first and the third must be the one
+//    answer call. The first must end at its submit_answer call. The third must
+//    end with a reason that names finish reason `stop`. The second must end
+//    with the text after one model call.
+// 9. `/smoke/steps` sends a request whose model makes two tool calls in its
 //    first model call and one in its second. The callback must get step 1
 //    with the first two calls and step 2 with the third.
-// 9. `/smoke/concurrent` sends many requests with the three read tools at the
+// 10. `/smoke/concurrent` sends many requests with the three read tools at the
 //    same time. Each must answer, each callback must get only the tool call of
 //    its request, and the first model calls of all requests must be open on
 //    the model server at the same time.
-// 10. `/smoke/storage` reads the database of the object after the first request
+// 11. `/smoke/storage` reads the database of the object after the first request
 //    and after all requests. OpenCode must have the same number of rows, so no
 //    request leaves its prompt, tool results or answer behind.
-// 11. Each model call of all requests must have the caps of a model call of the
+// 12. Each model call of all requests must have the caps of a model call of the
 //    tool loop in revision.city. An answer call has them without reasoning.
 //
 // The Worker serves these paths only when SMOKE_TEST is `true`, which only this
@@ -86,6 +93,15 @@ const HOLD_FORCED_MARK = 'Your forced call does not end.'
 // The model server keeps the stream of the first model call open in the middle
 // of a read_file call for a request whose system prompt has this.
 const HOLD_CALL_MARK = 'Your first tool call does not end.'
+// The model server ends the first reply with reasoning only and finish reason
+// `stop` for a request whose system prompt has this.
+const EMPTY_FIRST_MARK = 'Your first reply is empty.'
+// The model server ends each reply in this way for a request whose system
+// prompt has this.
+const EMPTY_MARK = 'Your replies are empty.'
+// The model server answers with text for a request whose system prompt has
+// this.
+const TEXT_MARK = 'Your reply is text.'
 // The longest time from the deadline to the answer: the answer call waits
 // `MODEL_DELAY_MS`.
 const MAX_ANSWER_AFTER_DEADLINE_MS = 3_000
@@ -96,8 +112,9 @@ const CAPS = {
   top_p: 0.95,
 }
 const ANSWER_CALL_CAPS = {...CAPS, reasoning: {effort: 'none'}}
-// One for each request of `/smoke/answer-call` and `/smoke/deadline`.
-const ANSWER_CALL_COUNT = 6
+// One for each request of `/smoke/answer-call` and `/smoke/deadline`, and two
+// of `/smoke/empty-stop`.
+const ANSWER_CALL_COUNT = 8
 
 const BUILD_CONFIG = '.cloudflare/output/v1/config.json'
 const MAIN_MODULE = '.cloudflare/output/v1/workers/default/bundle/index.js'
@@ -200,11 +217,22 @@ const cutsReply = (call: ModelCall) =>
 
 const cutsToolCall = (call: ModelCall) => call.system.includes(CUT_CALL_MARK) && !isAnswerCall(call)
 
+const repliesEmpty = (call: ModelCall) =>
+  call.system.includes(EMPTY_MARK) ||
+  (call.system.includes(EMPTY_FIRST_MARK) && !isAnswerCall(call))
+
 // The model calls the first tool once, then answers with the tool result. A
 // request without tools gets the answer `ready`. A model call that must call a
 // tool calls the first tool.
 function reply(call: ModelCall): object {
   const {system, tools, earlierReplies, toolChoice, last} = call
+  // OpenRouter sends an empty `content` with the reasoning.
+  if (repliesEmpty(call)) {
+    return {role: 'assistant', content: '', reasoning: 'Let me check the file once'}
+  }
+  if (system.includes(TEXT_MARK)) {
+    return {role: 'assistant', content: ANSWER}
+  }
   if (toolChoice === 'required') {
     return toolCalls(system, [tools[0]])
   }
@@ -464,12 +492,13 @@ async function checkAnswerCall(): Promise<string | null> {
 }
 
 const stepsOf = (calls: unknown) =>
-  records(calls).map(({name, step, answerCallWithoutReasoning, deadlineCut}) =>
+  records(calls).map(({name, step, answerCallWithoutReasoning, deadlineCut, emptyStopCut}) =>
     [
       step,
       name,
       answerCallWithoutReasoning === true && 'answer call',
       deadlineCut === true && 'cut',
+      emptyStopCut === true && 'empty stop',
     ]
       .filter(Boolean)
       .join(' '),
@@ -518,6 +547,66 @@ async function checkDeadline(): Promise<string | null> {
     problems.push(`expected ${Object.keys(DEADLINE_CASES).length} requests`)
   }
   return problems.length === 0 ? null : `/smoke/deadline -> ${problems.join('; ')}`
+}
+
+const EMPTY_STOP_REASON = `finish reason stop, no text and no tool call, ${USAGE.completion_tokens} output tokens`
+
+// The tool calls, the model calls, and the end of each request of
+// `/smoke/empty-stop`.
+const EMPTY_STOP_CASES: Readonly<
+  Record<string, {steps: string[]; modelCalls: number; isAnswered: boolean}>
+> = {
+  [EMPTY_FIRST_MARK]: {
+    steps: ['2 submit_answer answer call empty stop'],
+    modelCalls: 2,
+    isAnswered: true,
+  },
+  [TEXT_MARK]: {steps: [], modelCalls: 1, isAnswered: true},
+  [EMPTY_MARK]: {steps: [], modelCalls: 2, isAnswered: false},
+}
+
+function checkEmptyStopCase(result: Record<string, unknown>): string | null {
+  const system = String(result.system)
+  const answer = answerOf(result)
+  const mark = Object.keys(EMPTY_STOP_CASES).find((key) => system.includes(key))
+  const expected = mark === undefined ? undefined : EMPTY_STOP_CASES[mark]
+  const calls = callsWithSystem(system)
+  const [first, second] = calls
+  const isEmptyStop = mark !== TEXT_MARK
+  const followsEmptyStop =
+    !isEmptyStop ||
+    (first !== undefined &&
+      sameJson(first.caps, CAPS) &&
+      second !== undefined &&
+      isAnswerCall(second) &&
+      sameTools(second.tools, ['submit_answer']) &&
+      second.toolChoice === 'required' &&
+      textOf(second.last?.content) === result.note)
+  const ended = expected?.isAnswered
+    ? answer.status === 'done' &&
+      (isEmptyStop ? answer.reason === 'ended by the caller' : answer.text === ANSWER)
+    : answer.status === 'unanswered' && String(answer.reason).includes(EMPTY_STOP_REASON)
+  const isRight =
+    expected !== undefined &&
+    calls.length === expected.modelCalls &&
+    followsEmptyStop &&
+    ended &&
+    answer.emptyStopCut === isEmptyStop &&
+    answer.answerCallWithoutReasoning === isEmptyStop &&
+    answer.deadlineCut === false &&
+    sameJson(stepsOf(result.calls), expected.steps)
+  return isRight
+    ? null
+    : `${system} The empty stop did not lead to the answer call: ${JSON.stringify({result, calls})}`
+}
+
+async function checkEmptyStop(): Promise<string | null> {
+  const results = records(await get('/smoke/empty-stop'))
+  const problems = results.map(checkEmptyStopCase).filter((problem) => problem !== null)
+  if (results.length !== Object.keys(EMPTY_STOP_CASES).length) {
+    problems.push(`expected ${Object.keys(EMPTY_STOP_CASES).length} requests`)
+  }
+  return problems.length === 0 ? null : `/smoke/empty-stop -> ${problems.join('; ')}`
 }
 
 async function checkModels(): Promise<string | null> {
@@ -668,7 +757,7 @@ async function checkStorage(first: StorageSize): Promise<string | null> {
     : `/smoke/storage -> the requests left data behind: ${JSON.stringify({first, last})}`
 }
 
-// Only `/smoke/answer-call` has answer calls.
+// Only the requests with an answer tool have answer calls.
 function checkCaps(): string | null {
   const uncapped = modelCalls.find((call) => !sameJson(call.caps, CAPS) && !isAnswerCall(call))
   const answerCalls = modelCalls.filter(isAnswerCall)
@@ -692,6 +781,7 @@ async function check(): Promise<string | null> {
     (await checkTools()) ??
     (await checkAnswerCall()) ??
     (await checkDeadline()) ??
+    (await checkEmptyStop()) ??
     (await checkOnlyTool()) ??
     (await checkSteps()) ??
     (await checkConcurrent()) ??
@@ -706,7 +796,7 @@ try {
     const problem = await check()
     if (problem === null) {
       console.log(
-        'OK: the harness capped each model call, made one answer call after a cut and at the deadline, answered with two models, ran the tools of many requests with their steps, limited a request to one tool, and kept no session',
+        'OK: the harness capped each model call, made one answer call after a cut, after an empty stop and at the deadline, answered with two models, ran the tools of many requests with their steps, limited a request to one tool, and kept no session',
       )
     } else {
       console.error(`::error::smoke test failed — ${problem}`)

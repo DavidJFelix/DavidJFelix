@@ -33,6 +33,9 @@ export interface ReviewAgentAnswer extends AnswerUsage {
   // The harness cut a model call at the answer deadline. The token counts and
   // the cost leave that call out.
   deadlineCut: boolean
+  // The answer call followed a reply that ended with finish reason `stop` and
+  // had no text and no tool call.
+  emptyStopCut: boolean
 }
 
 const NO_USAGE: AnswerUsage = {
@@ -65,19 +68,30 @@ export const countToolCalls = (messages: readonly TranscriptMessage[]): number =
 export const runError = (messages: readonly TranscriptMessage[]): string | undefined =>
   messages.findLast(({type}) => type === 'idle')?.error?.message
 
+// OpenCode keeps the reasoning tokens out of the output tokens.
+const lastTokens = (messages: readonly TranscriptMessage[], finish: string): number | undefined => {
+  const tokens = messages.findLast(
+    (message) => message.type === 'assistant' && message.finish === finish,
+  )?.tokens
+  return tokens === undefined ? undefined : tokens.output + tokens.reasoning
+}
+
 interface CutReasonParams {
   messages: readonly TranscriptMessage[]
   isAnswerCall: boolean
 }
 
 // The provider can cut a reply before the cap of the model call, so the reason
-// gives the count. OpenCode keeps the reasoning tokens out of the output tokens.
+// gives the count.
 export function cutReason({messages, isAnswerCall}: CutReasonParams): string {
   const reply = isAnswerCall ? 'the answer call without reasoning' : 'the model reply'
-  const tokens = messages.findLast(
-    ({type, finish}) => type === 'assistant' && finish === 'length',
-  )?.tokens
-  const count =
-    tokens === undefined ? '' : ` after ${tokens.output + tokens.reasoning} output tokens`
+  const tokens = lastTokens(messages, 'length')
+  const count = tokens === undefined ? '' : ` after ${tokens} output tokens`
   return `The provider cut ${reply}${count} (finish reason length).`
+}
+
+export function emptyStopReason(messages: readonly TranscriptMessage[]): string {
+  const tokens = lastTokens(messages, 'stop')
+  const count = tokens === undefined ? '' : `, ${tokens} output tokens`
+  return `The answer call without reasoning gave no answer (finish reason stop, no text and no tool call${count}).`
 }

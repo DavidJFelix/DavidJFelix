@@ -13,6 +13,7 @@ import {
 import {
   countToolCalls,
   cutReason,
+  emptyStopReason,
   type ReviewAgentAnswer,
   runError,
   summarizeUsage,
@@ -123,18 +124,21 @@ export class ReviewAgent extends DurableObject<ReviewAgentEnv> {
       return {
         ...(ended?.isTurnEnded === true
           ? {status: 'done', reason: ENDED_BY_CALLER}
-          : {
-              status,
-              text,
-              reason:
-                ended?.endedByCut === true
-                  ? cutReason({messages, isAnswerCall})
-                  : (runError(messages) ?? reason),
-            }),
+          : ended?.answerCallEmptyStop === true
+            ? {status: 'unanswered', text, reason: emptyStopReason(messages)}
+            : {
+                status,
+                text,
+                reason:
+                  ended?.endedByCut === true
+                    ? cutReason({messages, isAnswerCall})
+                    : (runError(messages) ?? reason),
+              }),
         model,
         toolCalls: countToolCalls(messages),
         answerCallWithoutReasoning: isAnswerCall,
         deadlineCut: ended?.deadlineCut === true,
+        emptyStopCut: ended?.emptyStopCut === true,
         ...summarizeUsage(messages),
       }
     } finally {

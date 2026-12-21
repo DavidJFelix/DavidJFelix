@@ -111,8 +111,9 @@ export const DiffsCommentsList = memo(function DiffsCommentsList({
                 justifyContent: 'center',
                 rounded: '[4px]',
                 verticalAlign: 'top',
-                _light: {color: 'white', bg: '[rgb(0, 159, 255)]'},
-                _dark: {bg: '[rgb(0, 159, 255)]', color: 'black'},
+                color: 'white',
+                bg: 'diffs.modified',
+                _dark: {color: 'black'},
               })}
             >
               <IconPlus />

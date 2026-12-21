@@ -1,0 +1,19 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
+  "overrides": [
+    {
+      "files": ["**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
+      "rules": {
+        "@pandacss/extraction-diagnostics": "error",
+        "@pandacss/file-not-included": "error",
+        "@pandacss/no-debug": "error",
+        "@pandacss/no-deprecated": "error",
+        "@pandacss/no-dynamic-styling": "error",
+        "@pandacss/no-invalid-nesting": "error",
+        "@pandacss/no-invalid-token-paths": "error",
+        "@pandacss/no-unsafe-token-fn-usage": "error",
+        "@pandacss/prefer-token": ["error", {"categories": ["colors"]}],
+      },
+    },
+  ],
+}

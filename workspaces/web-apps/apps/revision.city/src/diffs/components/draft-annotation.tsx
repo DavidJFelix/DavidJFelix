@@ -88,7 +88,7 @@ export function DraftAnnotation({annotation, itemId, onCancel, onSave}: DraftAnn
             bg: 'transparent',
             py: '1.5',
             fontSize: {base: '[16px]', md: '[14px]'},
-            color: '[inherit]',
+            color: 'inherit',
             _placeholder: {
               color: 'var(--diffs-popover-muted-fg, var(--muted-foreground))',
             },

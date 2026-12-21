@@ -6,8 +6,8 @@ name: CI web-apps
 # packages/theme re-runs only its consumers and everything else restores from
 # cache. A new app or package needs no edit here: the filter below has one glob
 # for each workspace tree, and the dependency graph does the rest. The root
-# files in the filter are turbo.json, bun.lock, and the globalDependencies that
-# turbo.json lists.
+# files in the filter are turbo.json, bun.lock, the globalDependencies that
+# turbo.json lists, and the root files in its task inputs.
 on:
   push:
     branches: [main]
@@ -23,6 +23,7 @@ on:
       - 'turbo.json'
       - 'biome.jsonc'
       - '.oxlintrc.jsonc'
+      - '.config/oxlint-panda.jsonc'
       - '.oxfmtrc.json'
       - '.prettierrc.json'
       - '.depot/workflows/ci-web-apps.yml'
@@ -42,6 +43,7 @@ on:
       - 'turbo.json'
       - 'biome.jsonc'
       - '.oxlintrc.jsonc'
+      - '.config/oxlint-panda.jsonc'
       - '.oxfmtrc.json'
       - '.prettierrc.json'
       - '.depot/workflows/ci-web-apps.yml'

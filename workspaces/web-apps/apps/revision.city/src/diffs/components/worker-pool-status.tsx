@@ -204,7 +204,7 @@ function StatsDisplay({expanded, onToggle, stats, themeCycle, viewerRef}: StatsD
             // Same keyboard focus outline as CHROME_ICON_BUTTON_CLASS.
             _focusVisible: {
               outline: '[2px solid]',
-              outlineColor: 'currentColor !important',
+              outlineColor: 'current !important',
               outlineOffset: '[1px]',
             },
           })}
@@ -329,7 +329,7 @@ function AutoScrollToggleIcon({running}: AutoScrollToggleIconProps) {
       <svg
         aria-hidden="true"
         viewBox="0 0 16 16"
-        className={css({w: '3', h: '3', fill: '[currentcolor]'})}
+        className={css({w: '3', h: '3', fill: 'current'})}
       >
         <rect x="4" y="3" width="3" height="10" rx="1" />
         <rect x="9" y="3" width="3" height="10" rx="1" />
@@ -338,11 +338,7 @@ function AutoScrollToggleIcon({running}: AutoScrollToggleIconProps) {
   }
 
   return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 16 16"
-      className={css({w: '3', h: '3', fill: '[currentcolor]'})}
-    >
+    <svg aria-hidden="true" viewBox="0 0 16 16" className={css({w: '3', h: '3', fill: 'current'})}>
       <path d="M5 3.75v8.5a.75.75 0 0 0 1.14.64l6.5-4.25a.75.75 0 0 0 0-1.28l-6.5-4.25A.75.75 0 0 0 5 3.75Z" />
     </svg>
   )

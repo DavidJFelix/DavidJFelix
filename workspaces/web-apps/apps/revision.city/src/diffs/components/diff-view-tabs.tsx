@@ -41,7 +41,7 @@ const TAB_CLASS = css({
   _focusVisible: {
     rounded: 'diffs.sm',
     outline: '[2px solid]',
-    outlineColor: 'currentColor !important',
+    outlineColor: 'current !important',
     outlineOffset: '[-2px]',
   },
 })

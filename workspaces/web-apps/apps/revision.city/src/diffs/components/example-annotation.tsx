@@ -50,7 +50,7 @@ export const ExampleAnnotation = memo(function ExampleAnnotation({
           p: '0',
           textAlign: 'left',
           font: 'inherit',
-          color: '[inherit]',
+          color: 'inherit',
           cursor: 'pointer',
         })}
         onClick={() => {

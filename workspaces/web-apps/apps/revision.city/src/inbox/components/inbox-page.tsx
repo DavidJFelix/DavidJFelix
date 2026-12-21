@@ -99,7 +99,7 @@ const clearFiltersClass = css({
   // Same keyboard focus outline as the rows.
   _focusVisible: {
     outline: '[2px solid]',
-    outlineColor: 'currentColor !important',
+    outlineColor: 'current !important',
     outlineOffset: '[2px]',
   },
 })

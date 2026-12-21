@@ -249,7 +249,7 @@ export const DiffsSidebar = memo(function DiffsSidebar({
                     alignItems: 'center',
                     justifyContent: 'center',
                     rounded: 'full',
-                    bg: '[color-mix(in srgb, currentColor 18%, transparent)]',
+                    bg: 'current/18',
                     px: '1',
                     fontSize: '[10px]',
                     lineHeight: 'none',

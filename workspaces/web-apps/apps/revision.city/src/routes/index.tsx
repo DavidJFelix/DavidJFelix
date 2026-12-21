@@ -117,16 +117,16 @@ const roadmapName = css.raw({
 })
 
 const addedNameClass = css(roadmapName, {
-  borderColor: '[#07c480]',
+  borderColor: 'diffs.added',
   roundedRight: 'sm',
-  bg: '[rgb(7 196 128 / 0.15)]',
-  color: '[#18a46c]',
+  bg: 'diffs.added/15',
+  color: 'diffs.added.strong',
   transition: '[background-color 150ms ease]',
-  _hover: {bg: '[rgb(7 196 128 / 0.25)]'},
+  _hover: {bg: 'diffs.added/25'},
   _dark: {
-    bg: '[rgb(7 196 128 / 0.1)]',
-    color: '[#07c480]',
-    _hover: {bg: '[rgb(7 196 128 / 0.2)]'},
+    bg: 'diffs.added/10',
+    color: 'diffs.added',
+    _hover: {bg: 'diffs.added/20'},
   },
 })
 

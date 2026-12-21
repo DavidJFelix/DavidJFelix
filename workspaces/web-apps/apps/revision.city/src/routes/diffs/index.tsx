@@ -24,15 +24,15 @@ const diffLineBadge = css.raw({
 })
 
 const deletedBadgeClass = css(diffLineBadge, {
-  bg: '[rgb(255 103 98 / 0.15)]',
-  color: '[#ff2e3f]',
-  _dark: {bg: '[rgb(255 103 98 / 0.1)]', color: '[#ff6762]'},
+  bg: 'diffs.deleted/15',
+  color: 'diffs.deleted.strong',
+  _dark: {bg: 'diffs.deleted/10', color: 'diffs.deleted'},
 })
 
 const addedBadgeClass = css(diffLineBadge, {
-  bg: '[rgb(7 196 128 / 0.15)]',
-  color: '[#18a46c]',
-  _dark: {bg: '[rgb(7 196 128 / 0.1)]', color: '[#07c480]'},
+  bg: 'diffs.added/15',
+  color: 'diffs.added.strong',
+  _dark: {bg: 'diffs.added/10', color: 'diffs.added'},
 })
 
 const EXAMPLE_URLS = [
@@ -105,7 +105,7 @@ function DiffsHomePage() {
           <code
             className={cx(
               'diffs-border-deleted',
-              css({roundedLeft: 'sm', fontWeight: 'normal', color: '[inherit]'}),
+              css({roundedLeft: 'sm', fontWeight: 'normal', color: 'inherit'}),
             )}
           >
             <span className={css({minW: '0', truncate: true})}>
@@ -118,9 +118,9 @@ function DiffsHomePage() {
               truncate: true,
               roundedLeft: 'sm',
               borderLeftWidth: '4px',
-              borderColor: '[#07c480]',
+              borderColor: 'diffs.added',
               fontWeight: 'normal',
-              color: '[inherit]',
+              color: 'inherit',
             })}
           >
             <code className={addedBadgeClass}>+ revision.city/diffs</code>

@@ -65,7 +65,7 @@ export const GitHubAuthControl = memo(function GitHubAuthControl({
                 })
               : css({
                   color: 'diffs.muted.foreground',
-                  borderColor: '[color-mix(in oklab, currentcolor 20%, transparent)]',
+                  borderColor: 'current/20',
                 }),
           )}
         >

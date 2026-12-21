@@ -46,8 +46,8 @@ const DropdownMenuTrigger = Menu.Trigger
 // tw-animate-css utilities: fade+zoom plus a 0.5rem slide away from the
 // anchor side, driven by the menuIn/menuOut keyframes from panda.config.
 const menuMotionStyles = {
-  '&[data-state="open"]': {animation: '[menuIn 150ms ease-out]'},
-  '&[data-state="closed"]': {animation: '[menuOut 150ms ease-in]'},
+  _open: {animation: '[menuIn 150ms ease-out]'},
+  _closed: {animation: '[menuOut 150ms ease-in]'},
   '&[data-side="bottom"]': {'--menu-slide-y': '-0.5rem'},
   '&[data-side="top"]': {'--menu-slide-y': '0.5rem'},
   '&[data-side="left"]': {'--menu-slide-x': '0.5rem'},
@@ -71,13 +71,13 @@ const DropdownMenuContent = forwardRef<HTMLDivElement, ComponentProps<typeof Men
               overflow: 'hidden',
               rounded: 'diffs.lg',
               borderWidth: '1px',
-              borderColor: '[rgb(0 0 0 / 0.1)]',
+              borderColor: 'black/10',
               backgroundClip: 'padding-box',
               p: '1',
               boxShadow: 'lg',
               outline: 'none',
               _dark: {
-                borderColor: '[rgb(255 255 255 / 0.15)]',
+                borderColor: 'white/15',
                 boxShadow: '[0 10px 15px -3px rgb(0 0 0 / 0.25), 0 4px 6px -4px rgb(0 0 0 / 0.25)]',
               },
               ...menuMotionStyles,

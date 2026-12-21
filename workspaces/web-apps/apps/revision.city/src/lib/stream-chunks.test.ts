@@ -22,3 +22,22 @@ test('streamChunks reads by hand where streams are not async iterable', async ()
   expect(await Array.fromAsync(streamChunks(stream))).toEqual(['a', 'b'])
   expect(stream.locked).toBe(false)
 })
+
+test('streamChunks cancels the stream when the reader stops early where streams are not async iterable', async () => {
+  let cancelled = false
+  const stream = new ReadableStream<string>({
+    pull(controller) {
+      controller.enqueue('a')
+    },
+    cancel() {
+      cancelled = true
+    },
+  })
+  Object.defineProperty(stream, Symbol.asyncIterator, {value: undefined})
+  for await (const chunk of streamChunks(stream)) {
+    expect(chunk).toBe('a')
+    break
+  }
+  expect(cancelled).toBe(true)
+  expect(stream.locked).toBe(false)
+})

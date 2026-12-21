@@ -6,12 +6,18 @@ export async function* streamChunks<T>(stream: ReadableStream<T>): AsyncGenerato
     return
   }
   const reader = stream.getReader()
+  let finished = false
   try {
     // oxlint-disable-next-line eslint/no-await-in-loop -- a stream gives each chunk only after the last
     for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
       yield chunk.value
     }
+    finished = true
   } finally {
+    // Like the native iterator, a reader that stops early cancels the stream.
+    if (!finished) {
+      await reader.cancel().catch(() => {})
+    }
     reader.releaseLock()
   }
 }

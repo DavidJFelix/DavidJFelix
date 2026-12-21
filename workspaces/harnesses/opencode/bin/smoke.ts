@@ -303,8 +303,8 @@ function holdStream(call: ModelCall, signal: AbortSignal): Response {
   )
 }
 
-// The network can end a chunk in the middle of an event, so each stream comes
-// in small pieces.
+// The network can end a chunk in the middle of an event, so each stream from
+// `streamAnswer` comes in small pieces.
 const PIECE_LENGTH = 16
 const PIECE_DELAY_MS = 2
 

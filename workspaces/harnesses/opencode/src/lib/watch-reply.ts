@@ -45,6 +45,43 @@ export function watchReply({
   let isFinished = false
   let isClosed = false
   let timer: ReturnType<typeof setTimeout> | undefined
+  const pullEvents = async (
+    controller: ReadableStreamDefaultController<Uint8Array>,
+  ): Promise<void> => {
+    const read = await reader.read().catch((error: unknown) => ({error}))
+    if (isClosed) {
+      return
+    }
+    if ('error' in read) {
+      isClosed = true
+      clearTimeout(timer)
+      controller.error(read.error)
+      return
+    }
+    const {done, value} = read
+    if (done) {
+      isClosed = true
+      clearTimeout(timer)
+      const rest = pending + decoder.decode()
+      if (rest !== '') {
+        controller.enqueue(encoder.encode(checkEvents(rest)))
+      }
+      controller.close()
+      return
+    }
+    pending += decoder.decode(value, {stream: true})
+    const end = completeEventsLength(pending)
+    // The stream does not pull again after a pull that enqueues nothing. Then
+    // the read of OpenCode waits until the deadline or the time limit of the
+    // caller.
+    if (end === 0) {
+      return pullEvents(controller)
+    }
+    const events = checkEvents(pending.slice(0, end))
+    pending = pending.slice(end)
+    isFinished ||= FINISH_REASON.test(events)
+    controller.enqueue(encoder.encode(events))
+  }
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
       if (endsAt === undefined) {
@@ -64,37 +101,7 @@ export function watchReply({
         Math.max(0, endsAt - Date.now()),
       )
     },
-    async pull(controller) {
-      const read = await reader.read().catch((error: unknown) => ({error}))
-      if (isClosed) {
-        return
-      }
-      if ('error' in read) {
-        isClosed = true
-        clearTimeout(timer)
-        controller.error(read.error)
-        return
-      }
-      const {done, value} = read
-      if (done) {
-        isClosed = true
-        clearTimeout(timer)
-        const rest = pending + decoder.decode()
-        if (rest !== '') {
-          controller.enqueue(encoder.encode(checkEvents(rest)))
-        }
-        controller.close()
-        return
-      }
-      pending += decoder.decode(value, {stream: true})
-      const end = completeEventsLength(pending)
-      if (end > 0) {
-        const events = checkEvents(pending.slice(0, end))
-        pending = pending.slice(end)
-        isFinished ||= FINISH_REASON.test(events)
-        controller.enqueue(encoder.encode(events))
-      }
-    },
+    pull: pullEvents,
     cancel(reason) {
       isClosed = true
       clearTimeout(timer)

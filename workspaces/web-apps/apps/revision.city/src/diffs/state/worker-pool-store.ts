@@ -168,13 +168,12 @@ export function createWorkerPoolStore({
         if (context.recovery !== 'available') {
           return undefined
         }
-        enqueue.effect(({trigger, getSnapshot}) => {
-          void reloadWorkerScript().then((reload) => {
-            const canRestartPool = !isNullish(getSnapshot().context.restartPool)
-            const recovery = confirmRecovery(chooseWorkerRecovery(reload), canRestartPool)
-            reportFailure(describeWorkerLoadFailure({scriptUrl, reload, recovery}))
-            trigger.recoveryChosen({recovery})
-          })
+        enqueue.effect(async ({trigger, getSnapshot}) => {
+          const reload = await reloadWorkerScript()
+          const canRestartPool = !isNullish(getSnapshot().context.restartPool)
+          const recovery = confirmRecovery(chooseWorkerRecovery(reload), canRestartPool)
+          reportFailure(describeWorkerLoadFailure({scriptUrl, reload, recovery}))
+          trigger.recoveryChosen({recovery})
         })
         return {...context, status: 'recovering', recovery: 'reloading-script'}
       },

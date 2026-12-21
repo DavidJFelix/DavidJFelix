@@ -87,20 +87,22 @@ export function FlagsPage() {
   const [hasSaveFailed, setHasSaveFailed] = useState(false)
   const changeFlag = useCallback(
     ({name, isOn}: FlagChange) => {
-      saveFlagOverride({
-        definitions: FLAGS,
-        environment,
-        store: FLAG_OVERRIDE_STORE,
-        name,
-        isOn,
-      }).then(
-        () => {
-          window.location.reload()
-        },
-        () => {
+      const saveAndReload = async () => {
+        try {
+          await saveFlagOverride({
+            definitions: FLAGS,
+            environment,
+            store: FLAG_OVERRIDE_STORE,
+            name,
+            isOn,
+          })
+        } catch {
           setHasSaveFailed(true)
-        },
-      )
+          return
+        }
+        window.location.reload()
+      }
+      void saveAndReload()
     },
     [environment],
   )

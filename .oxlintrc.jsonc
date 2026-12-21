@@ -11,6 +11,8 @@
     "vitest",
     "vue",
     "oxc",
+    "node",
+    "promise",
   ],
   "jsPlugins": ["eslint-plugin-zod", "eslint-plugin-zod-mini"],
   "categories": {

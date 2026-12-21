@@ -33,11 +33,13 @@ uses only: a finding you can prove is wrong, or a case that the rule's own docum
 caveat (see below). A wrong finding is almost always a module the resolver cannot follow, where
 another checker already enforces the real contract. Name the rule, never a whole file or block, and
 say in the comment what makes the finding false and what does enforce it. Existing uses:
-`apps/*/astro.config.mjs` (adapter default exports behind conditional exports) and
+`apps/*/astro.config.mjs` (adapter default exports behind conditional exports),
 `apps/revision.city/src/diffs/components/worker-pool-context.tsx` (Vite's `?worker` suffix, enforced
-by `vite/client`'s ambient module declaration), and two effects in `apps/revision.city` whose
-dependency is a trigger the effect does not read (`hooks/use-patch-loader.ts` reruns on a retry,
-`diffs-header.tsx` scrolls again when the view changes).
+by `vite/client`'s ambient module declaration), `packages/theme/src/schema.ts` (zod/mini's
+`catch(schema, fallback)`, which `promise/valid-params` reads as `Promise.catch`; TypeScript checks
+its arguments), and two effects in `apps/revision.city` whose dependency is a trigger the effect
+does not read (`hooks/use-patch-loader.ts` reruns on a retry, `diffs-header.tsx` scrolls again when
+the view changes).
 
 Assume the rule is right and find out why before you call a finding wrong. For the caveat use,
 `eslint/no-await-in-loop` names loops whose iterations depend on each other. Most of those have a

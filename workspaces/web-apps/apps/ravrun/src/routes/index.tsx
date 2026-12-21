@@ -503,15 +503,18 @@ function PlanToolbar({plan}: {plan: TrainingPlan}) {
 function CopyLinkButton() {
   const [copied, setCopied] = useState(false)
   const copyLink = useCallback(() => {
-    navigator.clipboard.writeText(window.location.href).then(
-      () => {
-        setCopied(true)
-        setTimeout(() => setCopied(false), 2000)
-      },
-      // Clipboard can be denied (permissions, insecure context); the URL bar
-      // still has the link, so failing quietly is fine.
-      () => {},
-    )
+    const writeLink = async () => {
+      try {
+        await navigator.clipboard.writeText(window.location.href)
+      } catch {
+        // Clipboard can be denied (permissions, insecure context); the URL bar
+        // still has the link, so failing quietly is fine.
+        return
+      }
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    }
+    void writeLink()
   }, [])
   return (
     <button

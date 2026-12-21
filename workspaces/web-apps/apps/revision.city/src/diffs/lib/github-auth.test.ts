@@ -2,8 +2,8 @@ import {expect, onTestFinished, test, vi} from 'vitest'
 
 import {
   handleGitHubAuthConfigRequest,
-  handleGitHubDisconnectRequest,
   handleGitHubLoginRequest,
+  handleGitHubLogoutEverywhereRequest,
   handleGitHubLogoutRequest,
   handleGitHubManageAccessRequest,
   handleGitHubOAuthCallbackRequest,
@@ -682,12 +682,12 @@ test('logout without a session reads no accounts', async () => {
   expectClearedSessionCookie(response)
 })
 
-const disconnectRequest = (sessionCookie: string): Request =>
-  new Request(`${ORIGIN}/api/auth/github/disconnect?returnTo=/diffs/o/r/pull/1`, {
+const logoutEverywhereRequest = (sessionCookie: string): Request =>
+  new Request(`${ORIGIN}/api/auth/github/logout-everywhere?returnTo=/diffs/o/r/pull/1`, {
     headers: {cookie: sessionCookie},
   })
 
-// Disconnect ends every session of a user, so these tests sign in users of their own.
+// Sign-out everywhere ends every session of a user, so these tests sign in users of their own.
 const signInAs = async (githubUserId: number) =>
   (
     await signIn(
@@ -695,100 +695,40 @@ const signInAs = async (githubUserId: number) =>
     )
   ).sessionCookie
 
-test('disconnect revokes the token at GitHub and ends every session of the user, but not of others', async () => {
+test('logout everywhere ends every session of the user but not of others, with no GitHub call', async () => {
   const [firstSession, secondSession, otherUserSession] = [
     await signInAs(7),
     await signInAs(7),
     await signInAs(8),
   ]
-  const fetchImpl = vi.fn<FetchLike>(async () => new Response(null, {status: 204}))
+  const fetchImpl = vi.fn<FetchLike>()
 
-  const response = await handleGitHubDisconnectRequest(disconnectRequest(firstSession), {
-    ...AUTH,
-    fetch: fetchImpl,
-  })
+  const response = await handleGitHubLogoutEverywhereRequest(
+    logoutEverywhereRequest(firstSession),
+    {...AUTH, fetch: fetchImpl},
+  )
 
   expect(response.status).toBe(302)
-  expect(getSetCookies(response)).toEqual([
-    'revision-city-session=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax; Secure',
-    'diffs-github-auth=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax; Secure',
-  ])
+  expect(getSetCookies(response)).toEqual([CLEARED_SESSION_COOKIE, CLEARED_OLD_COOKIE])
   expect(response.headers.get('location')).toBe('/diffs/o/r/pull/1')
-  expect(fetchImpl).toHaveBeenCalledOnce()
-  const [url, init] = fetchImpl.mock.calls[0] ?? []
-  expect(url).toBe(`https://api.github.com/applications/${CREDENTIALS.clientId}/token`)
-  expect(init?.method).toBe('DELETE')
-  expect(new Headers(init?.headers).get('authorization')).toBe(
-    `Basic ${btoa(`${CREDENTIALS.clientId}:${CREDENTIALS.clientSecret}`)}`,
-  )
-  expect(init?.body).toBe(JSON.stringify({access_token: 'ghu_token'}))
-  expect(init?.signal).toBeInstanceOf(AbortSignal)
   expect(await resolveSession(firstSession)).toBeUndefined()
   expect(await resolveSession(secondSession)).toBeUndefined()
   expect(await resolveSession(otherUserSession)).toBeDefined()
-})
-
-test.each([
-  {
-    failure: 'GitHub refuses the revoke',
-    fetch: async () => jsonResponse({message: 'Validation Failed'}, 422),
-    logged: {status: 422, error: 'Validation Failed'},
-  },
-  {
-    failure: 'the revoke request throws',
-    fetch: async () => {
-      throw new TypeError('network down')
-    },
-    logged: {error: 'TypeError: network down'},
-  },
-])('disconnect logs the cause and still ends the sessions when $failure', async (row) => {
-  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-  const sessionCookie = await signInAs(9)
-
-  const response = await handleGitHubDisconnectRequest(disconnectRequest(sessionCookie), {
-    ...AUTH,
-    fetch: row.fetch,
-  })
-
-  expectClearedSessionCookie(response)
-  expect(await resolveSession(sessionCookie)).toBeUndefined()
-  expect(consoleError).toHaveBeenCalledExactlyOnceWith({
-    event: 'github auth failure',
-    step: 'token revoke',
-    ...row.logged,
-  })
-  consoleError.mockRestore()
-})
-
-test('disconnect without the app credentials ends the sessions with no GitHub call', async () => {
-  withoutAppCredentials()
-  const sessionCookie = await signInAs(10)
-  const fetchImpl = vi.fn<FetchLike>()
-
-  const response = await handleGitHubDisconnectRequest(disconnectRequest(sessionCookie), {
-    readAccounts,
-    fetch: fetchImpl,
-  })
-
-  expectClearedSessionCookie(response)
-  expect(await resolveSession(sessionCookie)).toBeUndefined()
   expect(fetchImpl).not.toHaveBeenCalled()
 })
 
-test('disconnect refuses a request from another site and keeps the session', async () => {
-  const sessionCookie = await signInAs(11)
-  const fetchImpl = vi.fn<FetchLike>()
-  const request = new Request(`${ORIGIN}/api/auth/github/disconnect`, {
+test('logout everywhere refuses a request from another site and keeps the session', async () => {
+  const sessionCookie = await signInAs(9)
+  const request = new Request(`${ORIGIN}/api/auth/github/logout-everywhere`, {
     method: 'POST',
     headers: {cookie: sessionCookie, origin: OTHER_ORIGIN},
   })
 
-  const response = await handleGitHubDisconnectRequest(request, {...AUTH, fetch: fetchImpl})
+  const response = await handleGitHubLogoutEverywhereRequest(request, AUTH)
 
   expect(response.status).toBe(403)
   expect(getSetCookies(response)).toEqual([])
   expect(await resolveSession(sessionCookie)).toBeDefined()
-  expect(fetchImpl).not.toHaveBeenCalled()
 })
 
 test.each([
@@ -798,17 +738,19 @@ test.each([
     cookie: `revision-city-session=${'a'.repeat(43)}`,
     options: AUTH,
   },
-  {visitor: 'without the account database or keys', cookie: '', options: NO_ACCOUNTS},
-])('disconnect $visitor clears the cookies and calls no GitHub', async (row) => {
-  const fetchImpl = vi.fn<FetchLike>()
+  {
+    visitor: 'without the account database or keys',
+    cookie: `revision-city-session=${'a'.repeat(43)}`,
+    options: NO_ACCOUNTS,
+  },
+])('logout everywhere $visitor clears the cookies', async (row) => {
+  const response = await handleGitHubLogoutEverywhereRequest(
+    logoutEverywhereRequest(row.cookie),
+    row.options,
+  )
 
-  const response = await handleGitHubDisconnectRequest(disconnectRequest(row.cookie), {
-    ...row.options,
-    fetch: fetchImpl,
-  })
-
+  expect(response.status).toBe(302)
   expectClearedSessionCookie(response)
-  expect(fetchImpl).not.toHaveBeenCalled()
 })
 
 test('resolveGitHubAuth returns the access token of a valid session and sets no cookie', async () => {

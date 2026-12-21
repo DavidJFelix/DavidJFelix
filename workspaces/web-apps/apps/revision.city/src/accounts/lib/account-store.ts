@@ -56,9 +56,9 @@ export interface RevokeSessionParams {
   revokedAt: Date
 }
 
-export interface DisconnectUserParams {
+export interface RevokeUserSessionsParams {
   userId: string
-  disconnectedAt: Date
+  revokedAt: Date
 }
 
 // A sign-in takes two calls, because the cipher needs the user id before it encrypts the tokens.
@@ -69,8 +69,7 @@ export interface AccountStore {
   saveSignIn: (params: SaveSignInParams) => Promise<void>
   readSession: (params: ReadSessionParams) => Promise<Account | undefined>
   revokeSession: (params: RevokeSessionParams) => Promise<void>
-  // Ends every session of the user and deletes the GitHub connection.
-  disconnectUser: (params: DisconnectUserParams) => Promise<void>
+  revokeUserSessions: (params: RevokeUserSessionsParams) => Promise<void>
 }
 
 export function createSqliteAccountStore(db: BaseSQLiteDatabase<'async', unknown>): AccountStore {
@@ -127,12 +126,11 @@ export function createSqliteAccountStore(db: BaseSQLiteDatabase<'async', unknown
         .set({revokedAt})
         .where(and(eq(sessions.idHash, sessionIdHash), isNull(sessions.revokedAt)))
     },
-    disconnectUser: async ({userId, disconnectedAt}) => {
+    revokeUserSessions: async ({userId, revokedAt}) => {
       await db
         .update(sessions)
-        .set({revokedAt: disconnectedAt})
+        .set({revokedAt})
         .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)))
-      await db.delete(githubConnections).where(eq(githubConnections.userId, userId))
     },
   }
 }
@@ -182,13 +180,12 @@ export function createMemoryAccountStore(): AccountStore {
         sessionsByIdHash.set(sessionIdHash, {...session, revokedAt: session.revokedAt ?? revokedAt})
       }
     },
-    disconnectUser: async ({userId, disconnectedAt}) => {
+    revokeUserSessions: async ({userId, revokedAt}) => {
       for (const [idHash, session] of sessionsByIdHash) {
         if (session.userId === userId) {
-          sessionsByIdHash.set(idHash, {...session, revokedAt: session.revokedAt ?? disconnectedAt})
+          sessionsByIdHash.set(idHash, {...session, revokedAt: session.revokedAt ?? revokedAt})
         }
       }
-      connectionsByUserId.delete(userId)
     },
   }
 }

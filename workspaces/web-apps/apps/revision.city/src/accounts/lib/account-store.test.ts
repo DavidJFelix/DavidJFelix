@@ -187,14 +187,15 @@ test.each(stores)(
 )
 
 test.each(stores)(
-  'the %s store disconnects a user: every session ends, also after a new sign-in, and other users stay',
+  'the %s store revokes every session of a user and keeps other users and later sign-ins',
   async (_name, create) => {
     const store = await create()
     const user = await signIn(store, {githubUser: author, sessionIdHash: 'hash-1'})
     await signIn(store, {githubUser: author, sessionIdHash: 'hash-2'})
     await signIn(store, {githubUser: reviewer, sessionIdHash: 'hash-3'})
+    await store.revokeSession({sessionIdHash: 'hash-1', revokedAt: days(1)})
 
-    await store.disconnectUser({userId: user.id, disconnectedAt: days(1)})
+    await store.revokeUserSessions({userId: user.id, revokedAt: days(1)})
     await signIn(store, {githubUser: author, sessionIdHash: 'hash-4'})
 
     expect(await readSession(store, 'hash-1')).toBeUndefined()
@@ -204,17 +205,15 @@ test.each(stores)(
   },
 )
 
-test('the sqlite store deletes the GitHub connection of a disconnected user', async () => {
+test('the sqlite store keeps the GitHub connection when it revokes every session of a user', async () => {
   const {db} = await createMigratedDatabase()
   const store = createSqliteAccountStore(db)
   const user = await signIn(store, {githubUser: author, sessionIdHash: 'hash-1'})
-  await signIn(store, {githubUser: reviewer, sessionIdHash: 'hash-2'})
 
-  await store.disconnectUser({userId: user.id, disconnectedAt: days(1)})
+  await store.revokeUserSessions({userId: user.id, revokedAt: days(1)})
 
   const connections = await db.select({userId: githubConnections.userId}).from(githubConnections)
-  expect(connections).toHaveLength(1)
-  expect(connections[0]?.userId).not.toBe(user.id)
+  expect(connections).toEqual([{userId: user.id}])
 })
 
 test('the sqlite store reads a session in one query', async () => {

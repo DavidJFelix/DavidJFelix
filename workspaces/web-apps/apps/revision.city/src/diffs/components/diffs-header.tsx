@@ -361,7 +361,9 @@ export const DiffsHeader = memo(function DiffsHeader({
                     className={css({ml: 'auto'})}
                     value={diffIndicators}
                     onValueChange={(value) => {
-                      setDiffIndicators(value as DiffIndicators)
+                      if (value === 'bars' || value === 'classic' || value === 'none') {
+                        setDiffIndicators(value)
+                      }
                     }}
                   >
                     <ButtonGroupItem value="bars" className={css({w: '7', h: '7', p: '0'})}>

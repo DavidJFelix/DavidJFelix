@@ -49,10 +49,12 @@ interface PlanSearch {
   today?: string
 }
 
+function isDistance(value: string): value is RaceDistance {
+  return Object.hasOwn(RACE_DISTANCE_MILES, value)
+}
+
 function asDistance(value: unknown): RaceDistance | undefined {
-  return typeof value === 'string' && value in RACE_DISTANCE_MILES
-    ? (value as RaceDistance)
-    : undefined
+  return typeof value === 'string' && isDistance(value) ? value : undefined
 }
 
 // Shape alone is not enough: "2026-02-30" matches the pattern but is not a
@@ -195,13 +197,11 @@ function PlanForm({config, search, onChange}: PlanFormProps) {
         <select
           className={FIELD_CLASS}
           value={config.distance}
-          onChange={(event) =>
-            onChange({dist: event.target.value as RaceDistance, weeks: undefined})
-          }
+          onChange={(event) => onChange({dist: asDistance(event.target.value), weeks: undefined})}
         >
-          {(Object.keys(RACE_DISTANCE_MILES) as RaceDistance[]).map((distance) => (
+          {Object.entries(DISTANCE_LABELS).map(([distance, label]) => (
             <option key={distance} value={distance}>
-              {DISTANCE_LABELS[distance]}
+              {label}
             </option>
           ))}
         </select>
@@ -236,9 +236,9 @@ function PlanForm({config, search, onChange}: PlanFormProps) {
           onChange={(event) => onChange({rd: asDistance(event.target.value)})}
         >
           <option value="">None</option>
-          {(Object.keys(RACE_DISTANCE_MILES) as RaceDistance[]).map((distance) => (
+          {Object.entries(DISTANCE_LABELS).map(([distance, label]) => (
             <option key={distance} value={distance}>
-              {DISTANCE_LABELS[distance]}
+              {label}
             </option>
           ))}
         </select>
@@ -487,8 +487,8 @@ function CopyLinkButton() {
 function WorkoutLegend() {
   return (
     <div className="flex flex-wrap gap-2 text-xs">
-      {(Object.keys(WORKOUT_STYLES) as WorkoutType[]).map((type) => (
-        <span key={type} className={`rounded px-2 py-0.5 capitalize ${WORKOUT_STYLES[type]}`}>
+      {Object.entries(WORKOUT_STYLES).map(([type, style]) => (
+        <span key={type} className={`rounded px-2 py-0.5 capitalize ${style}`}>
           {type}
         </span>
       ))}

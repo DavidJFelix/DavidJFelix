@@ -1,4 +1,4 @@
-import {expect, onTestFinished, test, vi} from 'vitest'
+import {assert, expect, onTestFinished, test, vi} from 'vitest'
 
 import {
   handleGitHubAuthConfigRequest,
@@ -202,7 +202,8 @@ test('callback exchanges the code, starts a session, and returns to the diff', a
   const exchangeCall = fetchImpl.mock.calls[0]
 
   expect(exchangeCall?.[0]).toBe('https://github.com/login/oauth/access_token')
-  const body = exchangeCall?.[1]?.body as URLSearchParams
+  const body = exchangeCall?.[1]?.body
+  assert(body instanceof URLSearchParams)
   expect(body.get('client_id')).toBe(CREDENTIALS.clientId)
   expect(body.get('client_secret')).toBe(CREDENTIALS.clientSecret)
   expect(body.get('code')).toBe('abc')

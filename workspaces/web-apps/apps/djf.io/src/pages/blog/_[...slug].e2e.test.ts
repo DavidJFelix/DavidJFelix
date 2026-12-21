@@ -17,7 +17,9 @@ test('a blog post with a hero image in frontmatter displays it', async ({page}) 
     name: /software engineer with short blond hair/,
   })
   await expect(hero).toBeVisible()
-  const naturalWidth = await hero.evaluate((img) => (img as HTMLImageElement).naturalWidth)
+  const naturalWidth = await hero.evaluate((img) =>
+    img instanceof HTMLImageElement ? img.naturalWidth : 0,
+  )
   expect(naturalWidth).toBeGreaterThan(0)
 })
 

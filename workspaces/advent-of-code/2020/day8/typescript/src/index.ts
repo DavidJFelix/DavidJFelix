@@ -44,7 +44,7 @@ const {accumulator} = runProgram(input)
 // Part 1
 console.log(accumulator)
 
-const {accumulator: accumulator2} = input
+const accumulator2 = input
   .map(([operation, value], index, program) =>
     operation === 'nop'
       ? program.with(index, ['jmp', value])
@@ -54,7 +54,7 @@ const {accumulator: accumulator2} = input
   )
   .filter((program) => !_.isEmpty(program))
   .map((program) => runProgram(program))
-  .find(({didTerminate}) => didTerminate) as ProgramResult
+  .find(({didTerminate}) => didTerminate)?.accumulator
 
 // Part 2
 console.log(accumulator2)

@@ -5,6 +5,8 @@
 const CONTACTS_CREATE_URL = 'https://app.loops.so/api/v1/contacts/create'
 const LOOPS_TIMEOUT_MS = 10_000
 
+export type FetchLike = (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>
+
 export interface CreateLoopsContactParams {
   email: string
   apiKey: string | undefined
@@ -16,7 +18,7 @@ export interface CreateLoopsContactParams {
 // error state.
 export async function createLoopsContact(
   {email, apiKey}: CreateLoopsContactParams,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: FetchLike = fetch,
 ): Promise<boolean> {
   if (!apiKey) {
     return false

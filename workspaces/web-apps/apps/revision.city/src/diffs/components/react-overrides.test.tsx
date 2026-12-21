@@ -24,7 +24,7 @@ Object.assign(globalThis, {ResizeObserver: MockResizeObserver})
 
 // React's act() only suppresses its "not wrapped in act" warning when this
 // flag is set; jsdom doesn't set it for us.
-;(globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true
+Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
 
 const lightTheme: ThemeLike = {
   name: 'light-theme',
@@ -86,19 +86,9 @@ test('React themed component overrides: ThemedCodeView preserves caller themeTyp
     await flushReact()
   })
 
-  const instance = codeViewRef.current?.getInstance() as
-    | {
-        options: {
-          theme: {light: string; dark: string}
-          themeType: string
-        }
-      }
-    | undefined
-  expect(instance?.options.theme).toEqual({
-    light: 'pierre-light',
-    dark: 'pierre-dark',
+  expect(codeViewRef.current?.getInstance()).toMatchObject({
+    options: {theme: {light: 'pierre-light', dark: 'pierre-dark'}, themeType: 'system'},
   })
-  expect(instance?.options.themeType).toBe('system')
 
   await act(async () => {
     root?.unmount()

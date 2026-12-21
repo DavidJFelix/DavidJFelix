@@ -117,6 +117,7 @@
     "oxlint-tsgolint": "catalog:",
     "prettier": "3.10.2",
     "turbo": "2.11.14",
-    "typescript": "catalog:typescript-7"
+    "typescript": "catalog:typescript-7",
+    "zod": "catalog:"
   }
 }

@@ -48,6 +48,7 @@
   "dependencies": {
     "@ark-ui/svelte": "^5.25.1",
     "@davidjfelix/og": "workspace:*",
-    "mode-watcher": "catalog:"
+    "mode-watcher": "catalog:",
+    "zod": "catalog:"
   }
 }

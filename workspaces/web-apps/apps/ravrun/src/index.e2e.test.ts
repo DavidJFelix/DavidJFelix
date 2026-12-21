@@ -67,7 +67,7 @@ test('home page carries OpenGraph meta and serves the card it points at', async 
   const image = await head.locator('meta[property="og:image"]').getAttribute('content')
   expect(image).toBe(`${origin}/og/default.png`)
   // The card renders on the worker at request time; fetch it from this boot.
-  const cardPath = new URL(image as string).pathname
+  const cardPath = new URL(image ?? '').pathname
   const response = await request.get(cardPath)
   expect(response.ok()).toBe(true)
   expect(response.headers()['content-type']).toContain('image/png')

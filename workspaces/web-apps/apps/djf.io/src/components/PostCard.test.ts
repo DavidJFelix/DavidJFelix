@@ -7,18 +7,19 @@ const container = await AstroContainer.create()
 
 // Construct dates in local time so toLocaleDateString assertions are stable
 // across developer machines and CI (see BlogPost.test.ts).
-const fixturePost = (overrides: Partial<CollectionEntry<'blog'>['data']> = {}) =>
-  ({
-    id: 'fixture',
-    body: '',
-    collection: 'blog' as const,
-    data: {
-      title: 'A Real Title',
-      description: 'A real description',
-      date: new Date(2025, 11, 7),
-      ...overrides,
-    },
-  }) as unknown as CollectionEntry<'blog'>
+const fixturePost = (
+  overrides: Partial<CollectionEntry<'blog'>['data']> = {},
+): CollectionEntry<'blog'> => ({
+  id: 'fixture',
+  body: '',
+  collection: 'blog',
+  data: {
+    title: 'A Real Title',
+    description: 'A real description',
+    date: new Date(2025, 11, 7),
+    ...overrides,
+  },
+})
 
 test('PostCard renders the title as an h2 link to the post by default', async () => {
   const html = await container.renderToString(PostCard, {

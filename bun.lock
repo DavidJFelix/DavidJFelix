@@ -18,6 +18,7 @@
         "prettier": "3.10.2",
         "turbo": "2.11.14",
         "typescript": "catalog:typescript-7",
+        "zod": "catalog:",
       },
     },
     "workspaces/advent-of-code/2020/day2/typescript": {
@@ -161,6 +162,7 @@
         "@ark-ui/svelte": "^5.25.1",
         "@davidjfelix/og": "workspace:*",
         "mode-watcher": "catalog:",
+        "zod": "catalog:",
       },
       "devDependencies": {
         "@cloudflare/workers-types": "catalog:",

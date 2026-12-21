@@ -53,8 +53,23 @@ export interface OgCardParams extends OgImageParams {
 
 // `caches.default` is Cloudflare's addition to CacheStorage, absent from the
 // standard type and from Node.
-const defaultCache = (): OgCache | undefined =>
-  (globalThis as {caches?: {default?: OgCache}}).caches?.default
+const isOgCache = (value: unknown): value is OgCache =>
+  typeof value === 'object' &&
+  value !== null &&
+  'match' in value &&
+  typeof value.match === 'function' &&
+  'put' in value &&
+  typeof value.put === 'function'
+
+const defaultCache = (): OgCache | undefined => {
+  const storage: unknown = Reflect.get(globalThis, 'caches')
+  return typeof storage === 'object' &&
+    storage !== null &&
+    'default' in storage &&
+    isOgCache(storage.default)
+    ? storage.default
+    : undefined
+}
 
 // The cache keys on a GET request for the URL alone, whatever the incoming
 // method: the Workers Cache API refuses any other method (`put` throws,

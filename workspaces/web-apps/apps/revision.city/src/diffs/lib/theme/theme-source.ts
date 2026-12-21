@@ -40,7 +40,8 @@ export function hasThemeNameSelection(
 ): source is ThemeSourceWithNameSelection {
   return (
     !isNullish(source) &&
-    typeof (source as Partial<ThemeNameSelectionSource>).getThemeNameSelection === 'function'
+    'getThemeNameSelection' in source &&
+    typeof source.getThemeNameSelection === 'function'
   )
 }
 

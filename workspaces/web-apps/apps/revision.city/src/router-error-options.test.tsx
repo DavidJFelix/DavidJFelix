@@ -15,7 +15,7 @@ vi.mock('@pierre/icons', () => ({IconCiWarningFill: () => null}))
 
 // React's act() only suppresses its "not wrapped in act" warning when this
 // flag is set; jsdom doesn't set it for us.
-;(globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true
+Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
 
 function ThrowingPage(): never {
   throw new Error('render failed')

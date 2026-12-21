@@ -31,9 +31,11 @@ type Props = InferGetStaticPropsType<typeof getStaticPaths>
 // runtime.
 const render = createOgRenderer(await nodeRuntime())
 
-export const GET: APIRoute<Props> = async ({props}) => {
+export const renderCard = async (props: Props): Promise<Response> => {
   const png = await render({...props, siteName: 'djf.io', author: 'David J Felix'})
   return new Response(png, {
     headers: {'Content-Type': 'image/png'},
   })
 }
+
+export const GET: APIRoute<Props> = ({props}) => renderCard(props)

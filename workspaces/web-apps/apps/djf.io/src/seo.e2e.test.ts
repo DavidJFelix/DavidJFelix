@@ -96,7 +96,7 @@ test('every sitemap page has Open Graph and Twitter card meta with a served og i
       'summary_large_image',
     )
     const ogImage = await head.locator('meta[property="og:image"]').getAttribute('content')
-    const ogImageUrl = new URL(ogImage as string)
+    const ogImageUrl = new URL(ogImage ?? '')
     expect(ogImageUrl.origin, `${loc} og:image origin`).toBe(origin)
     expect(ogImageUrl.pathname, `${loc} og:image path`).toMatch(/^\/og\/.+\.png$/)
     imagePaths.add(ogImageUrl.pathname)
@@ -143,7 +143,7 @@ test('blog posts embed BlogPosting and BreadcrumbList JSON-LD matching the page'
 }) => {
   await page.goto('/blog/2025-12-07-on-running/')
   const scripts = page.locator('script[type="application/ld+json"]')
-  const jsonLd = JSON.parse((await scripts.first().textContent()) as string)
+  const jsonLd = JSON.parse((await scripts.first().textContent()) ?? '')
   expect(jsonLd['@type']).toBe('BlogPosting')
   expect(jsonLd.headline).toBe((await page.locator('h1').textContent())?.trim())
   expect(jsonLd.url).toBe(`${origin}/blog/2025-12-07-on-running/`)
@@ -155,7 +155,7 @@ test('blog posts embed BlogPosting and BreadcrumbList JSON-LD matching the page'
     'Title card for On Running on djf.io',
   )
 
-  const breadcrumb = JSON.parse((await scripts.nth(1).textContent()) as string)
+  const breadcrumb = JSON.parse((await scripts.nth(1).textContent()) ?? '')
   expect(breadcrumb['@type']).toBe('BreadcrumbList')
   expect(breadcrumb.itemListElement.map((item: {item: string}) => item.item)).toEqual([
     `${origin}/`,

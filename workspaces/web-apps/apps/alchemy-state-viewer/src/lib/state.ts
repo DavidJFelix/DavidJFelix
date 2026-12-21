@@ -1,3 +1,4 @@
+import {z} from 'zod'
 // Read-only view types and display helpers for alchemy persisted state.
 //
 // Mirrors the wire shapes of alchemy-effect's State module
@@ -29,29 +30,32 @@ export const ACTION_STATUSES = ['running', 'ran'] as const
 export type ResourceStatus = (typeof RESOURCE_STATUSES)[number]
 export type ActionStatus = (typeof ACTION_STATUSES)[number]
 
+const record = z.record(z.string(), z.unknown())
+
 /** A resource or action row as persisted under an FQN in the state store. */
-export interface PersistedStateView {
-  kind?: 'resource' | 'action'
-  fqn?: string
-  logicalId?: string
-  status?: string
-  downstream?: string[]
+export const persistedStateViewSchema = z.looseObject({
+  kind: z.enum(['resource', 'action']).optional(),
+  fqn: z.string().optional(),
+  logicalId: z.string().optional(),
+  status: z.string().optional(),
+  downstream: z.array(z.string()).optional(),
   // resource fields
-  resourceType?: string
-  instanceId?: string
-  providerVersion?: number
-  bindings?: unknown[]
-  props?: Record<string, unknown>
-  attr?: Record<string, unknown>
-  old?: Record<string, unknown>
-  removalPolicy?: unknown
-  deleteFirst?: boolean
+  resourceType: z.string().optional(),
+  instanceId: z.string().optional(),
+  providerVersion: z.number().optional(),
+  bindings: z.array(z.unknown()).optional(),
+  props: record.optional(),
+  attr: record.optional(),
+  old: record.optional(),
+  removalPolicy: z.unknown().optional(),
+  deleteFirst: z.boolean().optional(),
   // action fields
-  actionType?: string
-  input?: unknown
-  output?: unknown
-  inputHash?: string
-}
+  actionType: z.string().optional(),
+  input: z.unknown().optional(),
+  output: z.unknown().optional(),
+  inputHash: z.string().optional(),
+})
+export type PersistedStateView = z.infer<typeof persistedStateViewSchema>
 
 /** Actions share the FQN namespace; legacy rows without `kind` are resources. */
 export const isAction = (state: PersistedStateView): boolean => state.kind === 'action'

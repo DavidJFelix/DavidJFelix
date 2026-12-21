@@ -1,6 +1,14 @@
 import type {DiffLineAnnotation} from '@pierre/diffs'
 import {IconArrowRight} from '@pierre/icons'
-import {useEffect, useRef, useState} from 'react'
+import {
+  type ChangeEvent,
+  type FormEvent,
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 
 import {css, cx} from 'styled-system/css'
 import {Button} from '@/diffs/components/ui/button'
@@ -22,19 +30,51 @@ export function DraftAnnotation({annotation, itemId, onCancel, onSave}: DraftAnn
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const trimmedMessage = message.trim()
 
-  function handleSave() {
+  const {key} = annotation.metadata
+
+  const handleSave = useCallback(() => {
     if (trimmedMessage.length === 0) {
       return
     }
-    onSave({itemId, key: annotation.metadata.key, message: trimmedMessage, author: persona.name})
-  }
+    onSave({itemId, key, message: trimmedMessage, author: persona.name})
+  }, [trimmedMessage, onSave, itemId, key, persona.name])
 
-  function tryCancel() {
+  const tryCancel = useCallback(() => {
     if (trimmedMessage.length > 0 && !window.confirm('Discard this comment?')) {
       return
     }
-    onCancel(itemId, annotation.metadata.key)
-  }
+    onCancel(itemId, key)
+  }, [trimmedMessage, onCancel, itemId, key])
+
+  const handleSubmit = useCallback(
+    (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault()
+      handleSave()
+    },
+    [handleSave],
+  )
+
+  const handleChange = useCallback(({currentTarget}: ChangeEvent<HTMLTextAreaElement>) => {
+    setMessage(currentTarget.value)
+  }, [])
+
+  const handleKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLTextAreaElement>) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        tryCancel()
+        return
+      }
+
+      if ((!event.shiftKey && !event.metaKey) || event.key !== 'Enter') {
+        return
+      }
+
+      event.preventDefault()
+      handleSave()
+    },
+    [tryCancel, handleSave],
+  )
 
   useEffect(() => {
     const textarea = textareaRef.current
@@ -50,10 +90,7 @@ export function DraftAnnotation({annotation, itemId, onCancel, onSave}: DraftAnn
   return (
     <form
       className={cx(annotationCardBase, css({flexDirection: {base: 'column', md: 'row'}}))}
-      onSubmit={(event) => {
-        event.preventDefault()
-        handleSave()
-      }}
+      onSubmit={handleSubmit}
     >
       <div className={css({display: 'flex', w: 'full', gap: '2.5'})}>
         <CommentAuthorAvatar seed={persona.name} />
@@ -61,23 +98,8 @@ export function DraftAnnotation({annotation, itemId, onCancel, onSave}: DraftAnn
           ref={textareaRef}
           aria-label="Comment"
           value={message}
-          onChange={({currentTarget}) => {
-            setMessage(currentTarget.value)
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              tryCancel()
-              return
-            }
-
-            if ((!event.shiftKey && !event.metaKey) || event.key !== 'Enter') {
-              return
-            }
-
-            event.preventDefault()
-            handleSave()
-          }}
+          onChange={handleChange}
+          onKeyDown={handleKeyDown}
           placeholder="Add a comment…"
           rows={2}
           className={css({

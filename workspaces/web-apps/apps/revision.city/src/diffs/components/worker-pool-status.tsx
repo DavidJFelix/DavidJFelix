@@ -8,7 +8,7 @@ import {
   IconSquircleLgFill,
   IconTriangleFill,
 } from '@pierre/icons'
-import {type MouseEvent, memo, type RefObject, useEffect, useState} from 'react'
+import {type MouseEvent, memo, type RefObject, useCallback, useEffect, useState} from 'react'
 import {css, cx} from 'styled-system/css'
 import {isNullish} from '@/diffs/lib/nullish'
 import type {DiffsViewerHandle} from '@/diffs/lib/types'
@@ -277,13 +277,16 @@ interface ThemeCycleToggleProps {
 // every shift-click visibly steps through the presets.
 function ThemeCycleToggle({controls}: ThemeCycleToggleProps) {
   const {cycling, stepSeconds, bumpDuration, toggleCycle} = controls
-  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
-    if (event.shiftKey) {
-      bumpDuration()
-    } else {
-      toggleCycle()
-    }
-  }
+  const handleClick = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      if (event.shiftKey) {
+        bumpDuration()
+      } else {
+        toggleCycle()
+      }
+    },
+    [bumpDuration, toggleCycle],
+  )
   const title = cycling
     ? `Stop cycling themes (every ${stepSeconds}s) — shift+click to change speed`
     : `Cycle themes every ${stepSeconds}s — shift+click to change speed`

@@ -19,6 +19,16 @@ function ToastPlayground() {
     popToast(message, variant)
   }, [popToast, variant, message, setVariant, setMessage])
 
+  const handleSubmit = React.useCallback(
+    (event) => {
+      event.preventDefault()
+      onSubmit()
+    },
+    [onSubmit],
+  )
+  const handleMessageChange = React.useCallback((event) => setMessage(event.target.value), [])
+  const handleVariantChange = React.useCallback((event) => setVariant(event.target.value), [])
+
   return (
     <div className={styles.wrapper}>
       <header>
@@ -28,13 +38,7 @@ function ToastPlayground() {
 
       <ToastShelf />
 
-      <form
-        className={styles.controlsWrapper}
-        onSubmit={(e) => {
-          e.preventDefault()
-          onSubmit()
-        }}
-      >
+      <form className={styles.controlsWrapper} onSubmit={handleSubmit}>
         <div className={styles.row}>
           <label htmlFor="message" className={styles.label} style={{alignSelf: 'baseline'}}>
             Message
@@ -44,7 +48,7 @@ function ToastPlayground() {
               id="message"
               className={styles.messageInput}
               value={message}
-              onChange={(event) => setMessage(event.target.value)}
+              onChange={handleMessageChange}
             />
           </div>
         </div>
@@ -60,7 +64,7 @@ function ToastPlayground() {
                   name="variant"
                   value={option}
                   checked={variant === option}
-                  onChange={() => setVariant(option)}
+                  onChange={handleVariantChange}
                 />
                 {option}
               </label>

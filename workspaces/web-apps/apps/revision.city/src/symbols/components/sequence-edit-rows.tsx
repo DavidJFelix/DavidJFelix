@@ -1,3 +1,4 @@
+import {useCallback} from 'react'
 import {css} from 'styled-system/css'
 import {isNullish} from '@/diffs/lib/nullish'
 import {CHANGE_STYLES} from '@/symbols/lib/change-presentation'
@@ -58,6 +59,11 @@ interface SequenceEditRowProps {
 function SequenceEditRow({edit, itemId, onSelectSymbol}: SequenceEditRowProps) {
   const style = edit.type === 'inserted' ? CHANGE_STYLES.added : CHANGE_STYLES.deleted
   const side = edit.type === 'inserted' ? 'additions' : 'deletions'
+  const lineNumber = edit.range.startLine
+  const handleClick = useCallback(
+    () => onSelectSymbol?.({itemId, lineNumber, side}),
+    [onSelectSymbol, itemId, lineNumber, side],
+  )
 
   return (
     <button
@@ -79,7 +85,7 @@ function SequenceEditRow({edit, itemId, onSelectSymbol}: SequenceEditRowProps) {
         _disabled: {cursor: 'default', _hover: {bg: 'transparent'}},
         _focusVisible: {boxShadow: '[inset 0 0 0 2px var(--ring)]'},
       })}
-      onClick={() => onSelectSymbol?.({itemId, lineNumber: edit.range.startLine, side})}
+      onClick={handleClick}
     >
       <span
         aria-hidden="true"

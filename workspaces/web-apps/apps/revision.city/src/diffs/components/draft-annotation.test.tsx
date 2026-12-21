@@ -6,6 +6,8 @@ import {expect, test} from 'vitest'
 import type {DraftCommentMetadata} from '@/diffs/lib/types'
 import {DraftAnnotation} from './draft-annotation'
 
+function noop() {}
+
 const annotation: DiffLineAnnotation<DraftCommentMetadata> = {
   side: 'additions',
   lineNumber: 1,
@@ -13,14 +15,7 @@ const annotation: DiffLineAnnotation<DraftCommentMetadata> = {
 }
 
 test('the comment box and both submit buttons have names', () => {
-  render(
-    <DraftAnnotation
-      annotation={annotation}
-      itemId="file-1"
-      onCancel={() => {}}
-      onSave={() => {}}
-    />,
-  )
+  render(<DraftAnnotation annotation={annotation} itemId="file-1" onCancel={noop} onSave={noop} />)
 
   expect(screen.getByRole('textbox', {name: 'Comment'})).toBeInTheDocument()
   expect(screen.getAllByRole('button', {name: 'Submit'})).toHaveLength(2)

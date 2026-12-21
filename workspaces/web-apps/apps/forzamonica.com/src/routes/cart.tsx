@@ -26,6 +26,31 @@ type RegisterFlush = (key: string, flush: CommitFlusher | null) => void
 
 const title = 'Cart — forzamonica art'
 
+interface SettleMutationParams {
+  action: () => Promise<unknown>
+  invalidate: () => Promise<void>
+  onError: (message: string) => void
+  fallbackMessage: string
+}
+
+// Resolves false on failure instead of rejecting, and re-runs the loader on every outcome.
+async function settleMutation({
+  action,
+  invalidate,
+  onError,
+  fallbackMessage,
+}: SettleMutationParams): Promise<boolean> {
+  try {
+    await action()
+    return true
+  } catch (cause) {
+    onError(cause instanceof Error ? cause.message : fallbackMessage)
+    return false
+  } finally {
+    await invalidate()
+  }
+}
+
 export const Route = createFileRoute('/cart')({
   loader: () => fetchCart(),
   head: () => ({meta: [{title}, ...ogTags({title})]}),
@@ -46,21 +71,24 @@ function CartPage() {
     }
   }, [])
 
-  async function handleCheckout(event: React.MouseEvent<HTMLAnchorElement>) {
-    event.preventDefault()
-    if (!cart || checkingOut) {
-      return
-    }
-    setCheckingOut(true)
-    try {
-      await Promise.all(Array.from(flushers.current.values(), (flush) => flush()))
-      window.location.assign(cart.checkoutUrl)
-    } catch {
-      // A pending commit failed; its row is already showing the error --
-      // stay on the cart instead of checking out a stale one.
-      setCheckingOut(false)
-    }
-  }
+  const handleCheckout = useCallback(
+    async (event: React.MouseEvent<HTMLAnchorElement>) => {
+      event.preventDefault()
+      if (!cart || checkingOut) {
+        return
+      }
+      setCheckingOut(true)
+      try {
+        await Promise.all(Array.from(flushers.current.values(), (flush) => flush()))
+        window.location.assign(cart.checkoutUrl)
+      } catch {
+        // A pending commit failed; its row is already showing the error --
+        // stay on the cart instead of checking out a stale one.
+        setCheckingOut(false)
+      }
+    },
+    [cart, checkingOut],
+  )
 
   if (!cart || lines.length === 0) {
     return (
@@ -195,7 +223,7 @@ function CartPage() {
 
 // Committed on blur; the note rides with the cart into Shopify checkout.
 function GiftNoteField({note, registerFlush}: {note: string; registerFlush: RegisterFlush}) {
-  const router = useRouter()
+  const {invalidate} = useRouter()
   const [draft, setDraft] = useState(note)
   const [syncedNote, setSyncedNote] = useState(note)
   const [error, setError] = useState<string | null>(null)
@@ -211,7 +239,7 @@ function GiftNoteField({note, registerFlush}: {note: string; registerFlush: Regi
 
   // Resolves false on failure instead of rejecting so blur can fire-and-forget
   // while checkout's flush still learns whether the note actually saved.
-  function commit(): Promise<boolean> {
+  const commit = useCallback((): Promise<boolean> => {
     if (inFlight.current) {
       return inFlight.current
     }
@@ -219,21 +247,17 @@ function GiftNoteField({note, registerFlush}: {note: string; registerFlush: Regi
       return Promise.resolve(true)
     }
     setError(null)
-    const run = (async () => {
-      try {
-        await updateCartNote({data: {note: draft}})
-        return true
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : 'Could not save the note')
-        return false
-      } finally {
-        await router.invalidate()
-        inFlight.current = null
-      }
-    })()
+    const run = settleMutation({
+      action: () => updateCartNote({data: {note: draft}}),
+      invalidate,
+      onError: setError,
+      fallbackMessage: 'Could not save the note',
+    }).finally(() => {
+      inFlight.current = null
+    })
     inFlight.current = run
     return run
-  }
+  }, [draft, note, invalidate])
 
   // Checkout's flush must see the latest draft, not the one from the render that registered it.
   const latestCommit = useRef(commit)
@@ -250,6 +274,13 @@ function GiftNoteField({note, registerFlush}: {note: string; registerFlush: Regi
     return () => registerFlush('gift-note', null)
   }, [registerFlush])
 
+  const handleDraftChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    setDraft(event.target.value)
+  }, [])
+  const handleBlur = useCallback(() => {
+    void commit()
+  }, [commit])
+
   return (
     <label className={fieldClasses.root}>
       <span className={fieldClasses.label}>Gift note (optional)</span>
@@ -259,8 +290,8 @@ function GiftNoteField({note, registerFlush}: {note: string; registerFlush: Regi
         placeholder="Happy birthday, Sam!"
         maxLength={MAX_NOTE_CODE_POINTS}
         aria-describedby={describedById}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={() => void commit()}
+        onChange={handleDraftChange}
+        onBlur={handleBlur}
         className={fieldClasses.control}
       />
       {error ? (
@@ -277,7 +308,7 @@ function GiftNoteField({note, registerFlush}: {note: string; registerFlush: Regi
 }
 
 function CartLineRow({line, registerFlush}: {line: CartLine; registerFlush: RegisterFlush}) {
-  const router = useRouter()
+  const {invalidate} = useRouter()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Local draft of the quantity so typing is responsive; only the settled
@@ -287,13 +318,13 @@ function CartLineRow({line, registerFlush}: {line: CartLine; registerFlush: Regi
   const pendingCommit = useRef<(() => Promise<boolean>) | null>(null)
   const inFlight = useRef<Promise<boolean> | null>(null)
 
-  function cancelScheduledCommit() {
+  const cancelScheduledCommit = useCallback(() => {
     if (commitTimer.current) {
       clearTimeout(commitTimer.current)
       commitTimer.current = null
     }
     pendingCommit.current = null
-  }
+  }, [])
 
   // Re-sync the draft (and drop any stale scheduled commit) whenever the
   // loader refreshes server truth.
@@ -318,54 +349,56 @@ function CartLineRow({line, registerFlush}: {line: CartLine; registerFlush: Regi
   // quantity update for the same line). Resolves false on failure instead of
   // rejecting so click handlers can fire-and-forget while checkout's flush
   // still learns whether the cart is really settled.
-  function mutate(action: () => Promise<unknown>): Promise<boolean> {
-    if (inFlight.current) {
-      return inFlight.current
-    }
-    cancelScheduledCommit()
-    setPending(true)
-    setError(null)
-    const run = (async () => {
-      try {
-        await action()
-        return true
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : 'Could not update cart')
-        return false
-      } finally {
-        await router.invalidate()
+  const mutate = useCallback(
+    (action: () => Promise<unknown>): Promise<boolean> => {
+      if (inFlight.current) {
+        return inFlight.current
+      }
+      cancelScheduledCommit()
+      setPending(true)
+      setError(null)
+      const run = settleMutation({
+        action,
+        invalidate,
+        onError: setError,
+        fallbackMessage: 'Could not update cart',
+      }).finally(() => {
         inFlight.current = null
         setPending(false)
-      }
-    })()
-    inFlight.current = run
-    return run
-  }
+      })
+      inFlight.current = run
+      return run
+    },
+    [cancelScheduledCommit, invalidate],
+  )
 
   // Debounce quantity edits so intermediate values while typing (5 -> 1 -> 15)
   // never reach Shopify. The armed commit is kept in pendingCommit so checkout
   // can flush it early instead of racing the timer.
-  function scheduleQuantityCommit(next: number) {
-    setQuantity(next)
-    if (commitTimer.current) {
-      clearTimeout(commitTimer.current)
-    }
-    const action = (): Promise<boolean> => {
-      cancelScheduledCommit()
-      if (next === line.quantity) {
-        return Promise.resolve(true)
+  const scheduleQuantityCommit = useCallback(
+    (next: number) => {
+      setQuantity(next)
+      if (commitTimer.current) {
+        clearTimeout(commitTimer.current)
       }
-      return mutate(() =>
-        next === 0
-          ? removeCartLine({data: {lineId: line.id}})
-          : updateCartLine({data: {lineId: line.id, quantity: next}}),
-      )
-    }
-    pendingCommit.current = action
-    commitTimer.current = setTimeout(() => {
-      void action()
-    }, 500)
-  }
+      const action = (): Promise<boolean> => {
+        cancelScheduledCommit()
+        if (next === line.quantity) {
+          return Promise.resolve(true)
+        }
+        return mutate(() =>
+          next === 0
+            ? removeCartLine({data: {lineId: line.id}})
+            : updateCartLine({data: {lineId: line.id, quantity: next}}),
+        )
+      }
+      pendingCommit.current = action
+      commitTimer.current = setTimeout(() => {
+        void action()
+      }, 500)
+    },
+    [cancelScheduledCommit, line.id, line.quantity, mutate],
+  )
 
   const flush = useCallback(async () => {
     const settled = pendingCommit.current ? await pendingCommit.current() : await inFlight.current
@@ -378,6 +411,10 @@ function CartLineRow({line, registerFlush}: {line: CartLine; registerFlush: Regi
     registerFlush(line.id, flush)
     return () => registerFlush(line.id, null)
   }, [flush, line.id, registerFlush])
+
+  const handleRemove = useCallback(() => {
+    void mutate(() => removeCartLine({data: {lineId: line.id}}))
+  }, [mutate, line.id])
 
   const product = line.merchandise.product
   const image = product.featuredImage
@@ -434,7 +471,7 @@ function CartLineRow({line, registerFlush}: {line: CartLine; registerFlush: Regi
         <button
           type="button"
           disabled={pending}
-          onClick={() => mutate(() => removeCartLine({data: {lineId: line.id}}))}
+          onClick={handleRemove}
           className={css({
             alignSelf: 'flex-start',
             fontSize: '[12px]',

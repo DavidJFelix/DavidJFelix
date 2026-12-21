@@ -69,10 +69,14 @@ function ButtonGroupItem({className, value, children, onClick, ...props}: Button
   const context = React.useContext(ButtonGroupContext)
   const isSelected = context.selectedValue === value
 
-  const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
-    context.onValueChange?.(value)
-    onClick?.(event)
-  }
+  const {onValueChange} = context
+  const handleClick = React.useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      onValueChange?.(value)
+      onClick?.(event)
+    },
+    [onValueChange, value, onClick],
+  )
 
   return (
     <Button

@@ -12,7 +12,7 @@ function ToastShelf() {
       <ol className={styles.wrapper}>
         {toasts.map(({id, variant, message}) => (
           <li key={`toast-${id}`} className={styles.toastWrapper}>
-            <Toast variant={variant} onClose={() => onCloseToast(id)}>
+            <Toast id={id} variant={variant} onClose={onCloseToast}>
               {message}
             </Toast>
           </li>

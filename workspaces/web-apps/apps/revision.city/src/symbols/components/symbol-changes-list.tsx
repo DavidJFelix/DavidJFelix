@@ -1,5 +1,5 @@
 import {IconBraces} from '@pierre/icons'
-import {memo, type ReactNode, useMemo} from 'react'
+import {memo, type ReactNode, useCallback, useMemo} from 'react'
 
 import {css, cx} from 'styled-system/css'
 import {isNullish} from '@/diffs/lib/nullish'
@@ -262,6 +262,8 @@ const FileSection = memo(function FileSection({
   onSelectSymbol,
 }: FileSectionProps) {
   const changes = entry.diff?.changes ?? []
+  const {itemId} = entry
+  const handleClick = useCallback(() => onSelectItem?.(itemId), [onSelectItem, itemId])
   return (
     <section>
       <button
@@ -284,7 +286,7 @@ const FileSection = memo(function FileSection({
           outline: 'none',
           _focusVisible: {boxShadow: '[0 0 0 2px var(--ring)]'},
         })}
-        onClick={() => onSelectItem?.(entry.itemId)}
+        onClick={handleClick}
       >
         {entry.name}
       </button>
@@ -323,6 +325,11 @@ function SymbolRow({change, itemId, onSelectSymbol}: SymbolRowProps) {
   const side = change.type === 'deleted' ? 'deletions' : 'additions'
   const lineNumber =
     change.type === 'deleted' ? change.oldRange?.startLine : change.newRange?.startLine
+  const handleClick = useCallback(() => {
+    if (lineNumber !== undefined) {
+      onSelectSymbol?.({itemId, lineNumber, side})
+    }
+  }, [onSelectSymbol, itemId, lineNumber, side])
 
   return (
     // The border and background live on the wrapper so element-edit rows can be
@@ -356,11 +363,7 @@ function SymbolRow({change, itemId, onSelectSymbol}: SymbolRowProps) {
           _disabled: {cursor: 'default', _hover: {bg: 'transparent'}},
           _focusVisible: {boxShadow: '[inset 0 0 0 2px var(--ring)]'},
         })}
-        onClick={() => {
-          if (lineNumber !== undefined) {
-            onSelectSymbol?.({itemId, lineNumber, side})
-          }
-        }}
+        onClick={handleClick}
       >
         <span
           aria-hidden="true"

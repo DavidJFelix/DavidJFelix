@@ -1,6 +1,6 @@
 import {ogTags} from '@davidjfelix/og'
 import {createFileRoute, Link, useNavigate} from '@tanstack/react-router'
-import {useState} from 'react'
+import {type ChangeEvent, useCallback, useMemo, useState} from 'react'
 
 import {css} from 'styled-system/css'
 
@@ -12,6 +12,7 @@ import {formatPrice} from '@/lib/format-price.ts'
 import {kindTone, productKind} from '@/lib/product-kind.ts'
 import {addToCart} from '@/lib/shopify/cart.ts'
 import {fetchProduct} from '@/lib/shopify/catalog.ts'
+import type {ProductDetail} from '@/lib/shopify/queries.ts'
 
 export const Route = createFileRoute('/products/$handle')({
   loader: ({params}) => fetchProduct({data: params.handle}),
@@ -45,11 +46,6 @@ export const Route = createFileRoute('/products/$handle')({
 
 function ProductPage() {
   const product = Route.useLoaderData()
-  const navigate = useNavigate()
-  const [variantId, setVariantId] = useState<string | undefined>()
-  const [quantity, setQuantity] = useState(1)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   if (!product) {
     return (
@@ -78,28 +74,43 @@ function ProductPage() {
     )
   }
 
+  return <ProductView product={product} />
+}
+
+function ProductView({product}: {product: ProductDetail}) {
+  const navigate = useNavigate()
+  const [variantId, setVariantId] = useState<string | undefined>()
+  const [quantity, setQuantity] = useState(1)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
   const kind = productKind(product.productType)
   const sold = !product.availableForSale
   // One-of-one originals never need a quantity picker.
   const oneOfOne = kind === 'Original'
-  const variants = product.variants.edges.map((edge) => edge.node)
+  const variants = useMemo(() => product.variants.edges.map((edge) => edge.node), [product])
   const selectedVariant = variants.find((v) => v.id === variantId) ?? variants[0]
+  const selectedVariantId = selectedVariant?.id
 
-  async function handleAddToCart() {
-    if (!selectedVariant) {
+  const handleAddToCart = useCallback(async () => {
+    if (selectedVariantId === undefined) {
       return
     }
     setPending(true)
     setError(null)
     try {
-      await addToCart({data: {variantId: selectedVariant.id, quantity: oneOfOne ? 1 : quantity}})
+      await addToCart({data: {variantId: selectedVariantId, quantity: oneOfOne ? 1 : quantity}})
       await navigate({to: '/cart'})
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not add to cart')
     } finally {
       setPending(false)
     }
-  }
+  }, [selectedVariantId, oneOfOne, quantity, navigate])
+
+  const handleVariantChange = useCallback((event: ChangeEvent<HTMLSelectElement>) => {
+    setVariantId(event.target.value)
+  }, [])
 
   return (
     <section className={css({maxWidth: 'page', mx: 'auto', px: '6', pt: '10', pb: '6'})}>
@@ -163,11 +174,7 @@ function ProductPage() {
             </p>
           ) : null}
           {variants.length > 1 ? (
-            <SelectField
-              label="Size"
-              value={selectedVariant?.id}
-              onChange={(event) => setVariantId(event.target.value)}
-            >
+            <SelectField label="Size" value={selectedVariant?.id} onChange={handleVariantChange}>
               {variants.map((variant) => (
                 <option key={variant.id} value={variant.id} disabled={!variant.availableForSale}>
                   {variant.title}

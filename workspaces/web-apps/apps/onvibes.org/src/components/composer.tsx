@@ -1,5 +1,13 @@
 import {ArrowUp, Square} from 'lucide-react'
-import {type ChangeEvent, type FormEvent, type KeyboardEvent, useId, useRef, useState} from 'react'
+import {
+  type ChangeEvent,
+  type FormEvent,
+  type KeyboardEvent,
+  useCallback,
+  useId,
+  useRef,
+  useState,
+} from 'react'
 import {css} from 'styled-system/css'
 import {IconButton} from '@/components/icon-button'
 
@@ -55,12 +63,12 @@ export function Composer({onSend, busy = false, onStop}: ComposerProps) {
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
-  const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
+  const handleChange = useCallback((event: ChangeEvent<HTMLTextAreaElement>) => {
     setDraft(event.target.value)
     fitToContent(event.target)
-  }
+  }, [])
 
-  const submit = () => {
+  const submit = useCallback(() => {
     if (busy || text.length === 0) {
       return
     }
@@ -69,20 +77,26 @@ export function Composer({onSend, busy = false, onStop}: ComposerProps) {
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto'
     }
-  }
+  }, [busy, text, onSend])
 
-  const handleSubmit = (event: FormEvent) => {
-    event.preventDefault()
-    submit()
-  }
-
-  // Enter sends, Shift+Enter breaks the line -- the chat convention.
-  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+  const handleSubmit = useCallback(
+    (event: FormEvent) => {
       event.preventDefault()
       submit()
-    }
-  }
+    },
+    [submit],
+  )
+
+  // Enter sends, Shift+Enter breaks the line -- the chat convention.
+  const handleKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLTextAreaElement>) => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+        event.preventDefault()
+        submit()
+      }
+    },
+    [submit],
+  )
 
   return (
     <form onSubmit={handleSubmit} className={frameClass}>

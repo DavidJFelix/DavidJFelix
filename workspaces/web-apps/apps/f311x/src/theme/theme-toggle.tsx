@@ -10,7 +10,7 @@ const ICON_DARK = 'hidden [[data-theme-mode=dark]_&]:block'
 const ICON_SYSTEM = 'hidden [[data-theme-mode=system]_&]:block'
 
 export function ThemeToggle() {
-  const {mode, setMode} = useTheme()
+  const {mode, cycleMode} = useTheme()
   // Until mounted the mode is unknown to React (the SSR markup must be
   // deterministic), so the label falls back to the generic action. Screen
   // readers query the label at interaction time, post-hydration, where it
@@ -24,9 +24,7 @@ export function ThemeToggle() {
       size="icon"
       aria-label={label}
       title={label}
-      onClick={() => {
-        setMode(NEXT_THEME_MODE[mode ?? 'system'])
-      }}
+      onClick={cycleMode}
     >
       <Sun aria-hidden className={ICON_LIGHT} />
       <Moon aria-hidden className={ICON_DARK} />

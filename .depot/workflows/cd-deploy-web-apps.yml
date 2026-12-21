@@ -158,16 +158,15 @@ jobs:
 
       # Ships the Build Output of the build above, in the mode it recorded, so a
       # dev-worker entry deploys the dev worker without a flag here. cf keeps
-      # the worker's existing secrets. --force is for one deploy only: cf aborts
-      # a CI deploy after a change made outside a deploy, and a secret update
-      # counts. The next PR removes it again.
+      # the worker's existing secrets. A change made outside a deploy, such as a
+      # secret update, makes cf stop here; push one deploy with `--force`.
       - name: cf deploy
         if: matrix.app.cli == 'cf'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CF_SEND_TELEMETRY: 'false'
-        run: bun x cf deploy --prebuilt --force
+        run: bun x cf deploy --prebuilt
 
       # pkg.dog builds through Nitro, not the Cloudflare vite plugin, so it
       # deploys from its own wrangler.toml.

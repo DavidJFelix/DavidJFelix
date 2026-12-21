@@ -1,4 +1,4 @@
-import {act, cleanup, renderHook, waitFor} from '@testing-library/react'
+import {act, renderHook, waitFor} from '@testing-library/react'
 import {HttpResponse, http} from 'msw'
 import {setupServer} from 'msw/node'
 import {expect, type Mock, onTestFinished, test, vi} from 'vitest'
@@ -51,7 +51,6 @@ function titled(...itemTitles: string[]): Response {
 
 async function loadInbox(): Promise<InboxItemsState> {
   const {result} = renderHook(() => useInboxItems(true))
-  onTestFinished(cleanup)
   await waitFor(() => {
     expect(['loaded', 'sign-in-again', 'error']).toContain(result.current.status)
   })
@@ -59,12 +58,11 @@ async function loadInbox(): Promise<InboxItemsState> {
 }
 
 async function mountLoaded() {
-  const hook = renderHook(() => useInboxItems(true))
-  onTestFinished(cleanup)
+  const view = renderHook(() => useInboxItems(true))
   await waitFor(() => {
-    expect(hook.result.current.status).toBe('loaded')
+    expect(view.result.current.status).toBe('loaded')
   })
-  return hook
+  return view
 }
 
 // Puts the clock under test control, so that a test can move it past the focus reload gap without
@@ -318,7 +316,6 @@ test('a disabled inbox stays idle and sends no request', async () => {
   const respond = serveInbox()
 
   const {result} = renderHook(() => useInboxItems(false))
-  onTestFinished(cleanup)
 
   await settle()
   expect(result.current).toEqual({status: 'idle', items: [], isTruncated: false})
@@ -329,7 +326,6 @@ test('the first load shows the loading status', async () => {
   serveInbox(() => new Promise(() => {}))
 
   const {result} = renderHook(() => useInboxItems(true))
-  onTestFinished(cleanup)
 
   await waitFor(() => {
     expect(result.current).toEqual({status: 'loading', items: [], isTruncated: false})

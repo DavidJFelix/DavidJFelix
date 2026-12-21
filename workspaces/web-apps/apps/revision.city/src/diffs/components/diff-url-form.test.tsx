@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import {act, fireEvent, render, within} from '@testing-library/react'
+import {act, fireEvent, render, screen, within} from '@testing-library/react'
 import {Profiler, type ProfilerOnRenderCallback} from 'react'
 import {expect, test, vi} from 'vitest'
 
@@ -40,7 +40,7 @@ test('scroll events do not render the form again while the input stays in place'
   const input = within(view.container).getByRole('textbox', {name: 'Diff URL'})
   fireEvent.change(input, {target: {value: 'not a url'}})
   fireEvent.submit(input)
-  expect(view.getByText('Please enter a valid URL')).toBeInTheDocument()
+  expect(screen.getByText('Please enter a valid URL')).toBeInTheDocument()
   onRender.mockClear()
 
   for (let index = 0; index < 50; index++) {

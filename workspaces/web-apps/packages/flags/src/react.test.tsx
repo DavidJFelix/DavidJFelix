@@ -1,5 +1,5 @@
-import {cleanup, render} from '@testing-library/react'
-import {expect, onTestFinished, test} from 'vitest'
+import {render, screen} from '@testing-library/react'
+import {expect, test} from 'vitest'
 import {createFlagHooks} from './react'
 
 type Name = 'first' | 'second'
@@ -18,24 +18,22 @@ function FlagStates() {
 const ONLY_SECOND: readonly Name[] = ['second']
 
 test('useIsFlagOn gives off for every flag outside a provider', () => {
-  onTestFinished(cleanup)
-  const view = render(<FlagStates />)
+  render(<FlagStates />)
 
-  expect(view.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+  expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
     'first off',
     'second off',
   ])
 })
 
 test('useIsFlagOn gives on only for the flags that the provider turns on', () => {
-  onTestFinished(cleanup)
-  const view = render(
+  render(
     <FlagsProvider on={ONLY_SECOND}>
       <FlagStates />
     </FlagsProvider>,
   )
 
-  expect(view.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+  expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
     'first off',
     'second on',
   ])

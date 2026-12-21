@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import type {CodeViewHandle} from '@pierre/diffs/react'
 import type {ThemeLike} from '@pierre/theming'
-import {render} from '@testing-library/react'
+import {render, screen} from '@testing-library/react'
 import {act, createRef} from 'react'
 import {createRoot, type Root} from 'react-dom/client'
 import {expect, test} from 'vitest'
@@ -54,7 +54,7 @@ const themeNameMapping: ChromeMapping = (_chrome, theme) => ({
 
 function ChromeThemedDiv({theme}: {theme: ThemeInput}) {
   const themeProps = useChromeThemeProps(themeNameMapping, theme)
-  return <div style={themeProps.style} />
+  return <div data-testid="surface" style={themeProps.style} />
 }
 
 // Flushes the microtasks React schedules for effects/state updates so
@@ -99,14 +99,14 @@ test('React themed component overrides: ThemedCodeView preserves caller themeTyp
 
 test('React themed component overrides: per-component theme pairs use the provider color scheme', async () => {
   // given
-  const {container} = render(
+  render(
     <OverridableThemeSourceProvider theme={darkTheme}>
       <ChromeThemedDiv theme={{light: lightTheme, dark: darkTheme}} />
     </OverridableThemeSourceProvider>,
   )
 
   // when
-  const surface = container.firstElementChild
+  const surface = screen.getByTestId('surface')
 
   // then
   expect(surface).toHaveStyle('--test-theme-name: dark-theme')

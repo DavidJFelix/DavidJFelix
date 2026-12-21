@@ -54,7 +54,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "catalog:",
-    "@atproto/api": "0.34.0",
+    "@atproto/api": "0.34.2",
     "@davidjfelix/smoke": "workspace:*",
     "@pandacss/dev": "catalog:",
     "@pandacss/preset-base": "catalog:",

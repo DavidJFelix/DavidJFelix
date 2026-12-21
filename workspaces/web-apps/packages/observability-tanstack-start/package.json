@@ -28,6 +28,7 @@
   "devDependencies": {
     "@davidjfelix/tsconfig": "workspace:*",
     "@sentry/react": "catalog:",
+    "@tanstack/eslint-plugin-router": "catalog:",
     "@tanstack/react-router": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "oxlint-tsgolint": "catalog:",

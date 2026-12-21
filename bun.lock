@@ -354,6 +354,7 @@
         "@playwright/test": "catalog:",
         "@tailwindcss/typography": "0.5.20",
         "@tanstack/devtools-vite": "catalog:",
+        "@tanstack/eslint-plugin-router": "catalog:",
         "@testing-library/dom": "catalog:",
         "@testing-library/react": "catalog:",
         "@types/bun": "catalog:",
@@ -402,6 +403,7 @@
         "@pandacss/preset-panda": "catalog:",
         "@playwright/test": "catalog:",
         "@tanstack/devtools-vite": "catalog:",
+        "@tanstack/eslint-plugin-router": "catalog:",
         "@types/bun": "catalog:",
         "@types/node": "catalog:",
         "@types/react": "catalog:",
@@ -485,6 +487,7 @@
         "@pandacss/preset-panda": "catalog:",
         "@playwright/test": "catalog:",
         "@tanstack/devtools-vite": "catalog:",
+        "@tanstack/eslint-plugin-router": "catalog:",
         "@types/bun": "catalog:",
         "@types/node": "catalog:",
         "@types/react": "catalog:",
@@ -555,6 +558,7 @@
         "@davidjfelix/tsconfig": "workspace:*",
         "@playwright/test": "catalog:",
         "@tailwindcss/vite": "catalog:",
+        "@tanstack/eslint-plugin-router": "catalog:",
         "@types/bun": "catalog:",
         "@types/node": "catalog:",
         "@types/react": "catalog:",
@@ -639,6 +643,7 @@
         "@sentry/vite-plugin": "11.27.0",
         "@tanstack/devtools-vite": "catalog:",
         "@tanstack/eslint-plugin-query": "5.108.9",
+        "@tanstack/eslint-plugin-router": "catalog:",
         "@testing-library/dom": "catalog:",
         "@testing-library/jest-dom": "8.0.0",
         "@testing-library/react": "catalog:",
@@ -688,6 +693,7 @@
         "@pandacss/preset-panda": "catalog:",
         "@playwright/test": "catalog:",
         "@tanstack/devtools-vite": "catalog:",
+        "@tanstack/eslint-plugin-router": "catalog:",
         "@types/bun": "catalog:",
         "@types/node": "catalog:",
         "@types/react": "catalog:",
@@ -809,6 +815,7 @@
       "devDependencies": {
         "@davidjfelix/tsconfig": "workspace:*",
         "@sentry/react": "catalog:",
+        "@tanstack/eslint-plugin-router": "catalog:",
         "@tanstack/react-router": "catalog:",
         "@vitest/coverage-v8": "catalog:",
         "oxlint-tsgolint": "catalog:",
@@ -918,6 +925,7 @@
     "@tanstack/ai": "1.15.0",
     "@tanstack/ai-react": "1.5.0",
     "@tanstack/devtools-vite": "0.8.8",
+    "@tanstack/eslint-plugin-router": "1.163.0",
     "@tanstack/react-devtools": "0.10.17",
     "@tanstack/react-router": "1.171.0",
     "@tanstack/react-router-devtools": "1.167.5",
@@ -2647,6 +2655,8 @@
     "@tanstack/devtools-vite": ["@tanstack/devtools-vite@0.8.8", "", { "dependencies": { "@tanstack/devtools-bundler-core": "0.1.5", "@tanstack/devtools-client": "0.0.8", "@tanstack/devtools-event-bus": "0.4.3", "chalk": "^5.6.2" }, "peerDependencies": { "vite": "^6.0.0 || ^7.0.0 || ^8.0.0" } }, "sha512-6awOQOq8jogBG23dL6W2QFKONkPrTPGlrHatXKp3kQF7ZPxHDskxaKmKVvhKDicFAfLHYI63SWXQtCTcZhaAQA=="],
 
     "@tanstack/eslint-plugin-query": ["@tanstack/eslint-plugin-query@5.108.9", "", { "dependencies": { "@typescript-eslint/utils": "^8.71.0" }, "peerDependencies": { "eslint": "^8.57.0 || ^9.0.0 || ^10.0.0", "typescript": "^5.6.0 || ^6.0.0 || ^7.0.0" }, "optionalPeers": ["typescript"] }, "sha512-rrujhkb+jY5GO1ugGNXBvLokbSQLu9nswvz9bJFmNsseu2ii7fTSDL/tHwPuHZKP4B3567vqomLRo1WjVSYb+Q=="],
+
+    "@tanstack/eslint-plugin-router": ["@tanstack/eslint-plugin-router@1.163.0", "", { "dependencies": { "@typescript-eslint/utils": "^8.23.0" }, "peerDependencies": { "eslint": "^8.57.0 || ^9.0.0 || ^10.0.0" } }, "sha512-KcPWK5MrNLHPZX73rlCfRAwveISKgQxcEkI9WojUyOIxgpYjdB27W4IY/13CGC/0xIsnCrgvWEYD2FSasdHyQQ=="],
 
     "@tanstack/form-core": ["@tanstack/form-core@1.33.6", "", { "dependencies": { "@tanstack/devtools-event-client": "^0.5.1", "@tanstack/pacer-lite": "^0.1.1", "@tanstack/store": "^0.11.0" } }, "sha512-kyJN+qYVIxv4dXatQzKkay++NwEDkwS2hmZe80lRGxs4i+AbWKAucbKPndYgwSczbEoZms2VRqNeR+WnM4jucg=="],
 

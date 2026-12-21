@@ -26,6 +26,7 @@
     "@davidjfelix/tsconfig": "workspace:*",
     "@playwright/test": "catalog:",
     "@tailwindcss/vite": "catalog:",
+    "@tanstack/eslint-plugin-router": "catalog:",
     "@types/bun": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

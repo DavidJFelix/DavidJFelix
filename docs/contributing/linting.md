@@ -69,6 +69,19 @@ parsers yet.
 To add a Panda app, add `@pandacss/eslint-plugin` (`catalog:`) to its dev dependencies and copy the
 `.oxlintrc.jsonc` of another Panda app.
 
+## TanStack Router
+
+Each member that uses TanStack Router also runs `@tanstack/eslint-plugin-router` as an oxlint JS
+plugin. The setup is the same as for Panda. The rules are in `.config/oxlint-tanstack-router.jsonc`,
+all at `error`. Each member's `.oxlintrc.jsonc` extends that file and names the plugin in
+`jsPlugins`. The rules report three problems: route options in an order that breaks type inference,
+route params that are not valid identifiers, and router state hooks without `select`. The plugin's
+`prefer-structural-sharing` rule is off, because it reads type information, which oxlint JS plugins
+do not get.
+
+To add a TanStack Router member, add `@tanstack/eslint-plugin-router` (`catalog:`) to its dev
+dependencies. Then add the shared file and the plugin to its `.oxlintrc.jsonc`.
+
 ## Rust
 
 Rust code follows the same rule, but without an escape hatch. The root `Cargo.toml` denies every

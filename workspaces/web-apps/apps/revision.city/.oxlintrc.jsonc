@@ -1,7 +1,15 @@
 {
   "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
-  "extends": ["../../../../.oxlintrc.jsonc", "../../../../.config/oxlint-panda.jsonc"],
-  "jsPlugins": ["@pandacss/eslint-plugin/oxlint", "@tanstack/eslint-plugin-query"],
+  "extends": [
+    "../../../../.oxlintrc.jsonc",
+    "../../../../.config/oxlint-panda.jsonc",
+    "../../../../.config/oxlint-tanstack-router.jsonc",
+  ],
+  "jsPlugins": [
+    "@pandacss/eslint-plugin/oxlint",
+    "@tanstack/eslint-plugin-query",
+    "@tanstack/eslint-plugin-router",
+  ],
   "rules": {
     "@tanstack/query/exhaustive-deps": "error",
     "@tanstack/query/infinite-query-property-order": "error",

@@ -52,6 +52,7 @@
     "@pandacss/preset-panda": "catalog:",
     "@playwright/test": "catalog:",
     "@tanstack/devtools-vite": "catalog:",
+    "@tanstack/eslint-plugin-router": "catalog:",
     "@types/bun": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

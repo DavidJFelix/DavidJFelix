@@ -38,8 +38,12 @@
     },
     "lint": {
       "dependsOn": ["topological"],
-      // Each Panda app's .oxlintrc.jsonc extends this file, so a change to it must rerun lint.
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.config/oxlint-panda.jsonc"]
+      // Member .oxlintrc.jsonc files extend these files, so a change to one must rerun lint.
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.config/oxlint-panda.jsonc",
+        "$TURBO_ROOT$/.config/oxlint-tanstack-router.jsonc"
+      ]
     },
     "format": {},
     // Every directory any app builds into. This list has to be COMPLETE: on a

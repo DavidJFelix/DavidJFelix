@@ -19,6 +19,9 @@ export const Route = createFileRoute('/diffs/$')({
       typeof search.domain === 'string' && search.domain !== '' ? search.domain : undefined
     return isNullish(domain) ? {} : {domain}
   },
+  // The same path under another domain is another diff, so the loader's
+  // cache key carries the domain along with the path.
+  loaderDeps: ({search}) => ({domain: search.domain}),
   beforeLoad: ({params, search}) => {
     const route = resolveDiffsViewerRoute(splatSegments(params._splat), search.domain)
     if (route.kind === 'redirect') {
@@ -32,9 +35,6 @@ export const Route = createFileRoute('/diffs/$')({
       diffSource: isNullish(route.domain) ? parseGitHubDiffSource(route.upstreamPath) : undefined,
     }
   },
-  // The same path under another domain is another diff, so the loader's
-  // cache key carries the domain along with the path.
-  loaderDeps: ({search}) => ({domain: search.domain}),
   loader: async ({context: {diffUrl, diffSource}}) => {
     if (isNullish(diffSource)) {
       return {diffUrl, share: undefined}

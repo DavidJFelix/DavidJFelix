@@ -35,6 +35,9 @@ const THEME_OPTIONS: ThemeBootstrapOptions = {storageKey: 'theme', themeColors: 
 const themeBootstrapScript = createThemeBootstrapScript(THEME_OPTIONS)
 
 export const Route = createRootRoute({
+  // Re-runs on every navigation, keeping the header badge in sync with cart
+  // mutations (which all end in router.invalidate()).
+  loader: () => fetchCartQuantity(),
   // The leaf match carries the requested path, so og:url and the canonical
   // link name the page being shared rather than the site root.
   head: ({matches}) => {
@@ -58,9 +61,6 @@ export const Route = createRootRoute({
       ],
     }
   },
-  // Re-runs on every navigation, keeping the header badge in sync with cart
-  // mutations (which all end in router.invalidate()).
-  loader: () => fetchCartQuantity(),
   component: RootLayout,
   notFoundComponent: NotFound,
   shellComponent: RootDocument,

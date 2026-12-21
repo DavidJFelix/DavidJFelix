@@ -18,7 +18,7 @@ export const CHROME_ICON_BUTTON_CLASS = css({
       borderColor: 'transparent',
       boxShadow: '[none]',
       outline: '[2px solid]',
-      outlineColor: 'currentColor !important',
+      outlineColor: 'current !important',
       outlineOffset: '[1px]',
     },
   },

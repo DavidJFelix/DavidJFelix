@@ -25,9 +25,9 @@ export function CommentAuthorAvatar({seed, className}: CommentAuthorAvatarProps)
           display: 'block',
           rounded: 'full',
           borderWidth: '1px',
-          borderColor: '[rgb(0 0 0 / 0.1)]',
+          borderColor: 'black/10',
           content: '""',
-          _dark: {borderColor: '[rgb(255 255 255 / 0.1)]'},
+          _dark: {borderColor: 'white/10'},
         },
       })}
     >

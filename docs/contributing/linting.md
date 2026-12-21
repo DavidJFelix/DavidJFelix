@@ -50,6 +50,25 @@ sync).
 Prefer pinning the tool back if a linter bump makes a rule newly wrong across many files -- the
 escape hatch is for one-offs.
 
+## Panda CSS
+
+Each app with a `panda.config.ts` also runs `@pandacss/eslint-plugin` as an oxlint JS plugin. The
+plugin reads the app's Panda config. It reports unknown and deprecated tokens, raw colors, nested
+selectors without `&`, values that Panda cannot read at build time, and files outside `include`. The
+rules are in `.config/oxlint-panda.jsonc`, all at `error`. Each Panda app's `.oxlintrc.jsonc`
+extends that file and names the plugin in `jsPlugins` itself, because oxlint resolves a JS plugin
+from the config that names it. The plugin finds the Panda config in the directory where oxlint runs,
+so each app gets its own tokens.
+
+The rules check JS and TS files only, which is also the scope of the plugin's `recommended` config.
+For an `.astro` or `.svelte` file, an oxlint JS plugin gets only the script block, and Panda then
+reports parse errors that are not in the file. The plugin documentation says that framework files
+(`.astro`, `.svelte`, `.vue`) need a framework parser, and oxlint JS plugins do not support custom
+parsers yet.
+
+To add a Panda app, add `@pandacss/eslint-plugin` (`catalog:`) to its dev dependencies and copy the
+`.oxlintrc.jsonc` of another Panda app.
+
 ## Rust
 
 Rust code follows the same rule, but without an escape hatch. The root `Cargo.toml` denies every

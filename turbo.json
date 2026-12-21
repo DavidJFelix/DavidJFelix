@@ -37,7 +37,9 @@
       "dependsOn": ["topological", "build"]
     },
     "lint": {
-      "dependsOn": ["topological"]
+      "dependsOn": ["topological"],
+      // Each Panda app's .oxlintrc.jsonc extends this file, so a change to it must rerun lint.
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.config/oxlint-panda.jsonc"]
     },
     "format": {},
     // Every directory any app builds into. This list has to be COMPLETE: on a

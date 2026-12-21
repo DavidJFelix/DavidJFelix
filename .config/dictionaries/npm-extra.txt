@@ -2,6 +2,9 @@
 assetsignore
 harfbuzzjs
 libdom
+# The @mischnic npm scope; Parcel reads JSON through @mischnic/json-sourcemap,
+# which the root package.json patches.
+mischnic
 nitropack
 # Bun shell's method that returns a failed command's result instead of throwing
 nothrow

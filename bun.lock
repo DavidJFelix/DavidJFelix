@@ -897,6 +897,9 @@
     "msgpackr-extract",
     "workerd",
   ],
+  "patchedDependencies": {
+    "@mischnic/json-sourcemap@0.1.1": "patches/mischnic-json-sourcemap.patch",
+  },
   "overrides": {
     "@effect/platform-node-shared": "4.2.1",
     "@effect/sql-d1": "4.2.1",

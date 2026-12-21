@@ -124,5 +124,8 @@
     "turbo": "2.11.17",
     "typescript": "catalog:typescript-7",
     "zod": "catalog:"
+  },
+  "patchedDependencies": {
+    "@mischnic/json-sourcemap@0.1.1": "patches/mischnic-json-sourcemap.patch"
   }
 }

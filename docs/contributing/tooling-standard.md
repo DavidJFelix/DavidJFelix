@@ -131,6 +131,13 @@ The ownership map above covers quality tooling; this covers the rest of what age
   the OpenCode harness (`workspaces/harnesses/opencode`) keeps its own install root: the root
   overrides pin `effect` to 4.2.0 for every member, `@opencode/sdk` depends on `effect` 4.1.0
   exactly, and a bun override cannot be scoped to one member.
+- **Patched packages**: if an update breaks a transitive dependency that has no maintainer, patch
+  that dependency with `bun patch`. Do not hold the update back. Patches live in the root `patches/`
+  directory, each under a kebab-case name. The root package.json `patchedDependencies` field maps
+  each patch to one exact package version. When the package releases its own fix, delete the patch.
+  The one patch today is `mischnic-json-sourcemap.patch`. Parcel's JSON parser asks `@lezer/lr` for
+  a `json` dialect that its grammar does not define, and `@lezer/lr` 1.4.14 throws on an unknown
+  dialect. The patch removes that request.
 - **Lockfiles**: one per package-manager root. That is one `bun.lock` at the repo root for the whole
   workspace, plus one for each harness under `workspaces/harnesses/`. If a root has both
   `pnpm-lock.yaml` and `bun.lock`, keep `bun.lock` and delete `pnpm-lock.yaml`.

@@ -7,6 +7,7 @@
     ".config/mise.toml",
     ".config/mise.lock",
     "package.json",
+    "patches/**",
     "bunfig.toml",
     "biome.jsonc",
     ".oxlintrc.jsonc",

@@ -20,7 +20,9 @@ client code that imports it gets no relay code.
 
 `relayToSentry(request, {dsn})` forwards an envelope only to the Sentry project of `dsn`, the app's
 own public DSN. The envelope must name the same project in its first line. With no `dsn`, the relay
-forwards nothing and answers 404, so a preview or a local build with no DSN has no relay.
+forwards nothing and answers 404, so a preview or a local build with no DSN has no relay. The relay
+sends the client IP from `cf-connecting-ip` as `x-forwarded-for`, so that Sentry records the
+visitor's IP and location and not those of the Worker. It sends no other header of the request.
 
 The relay forwards at most `SENTRY_ENVELOPE_BYTE_LIMIT` bytes: one event or transaction at Sentry's
 [1 MiB item limit](https://develop.sentry.dev/sdk/foundations/envelopes/#size-limits), plus its

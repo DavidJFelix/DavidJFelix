@@ -2,6 +2,11 @@ import {type Accounts, readAccounts, startAccountSession} from '@/accounts/lib/a
 import {createMemoryAccountStore} from '@/accounts/lib/account-store'
 import {SESSION_COOKIE_NAME} from './github-auth'
 
+// The cookie that held the GitHub token before the account database.
+export const OLD_SESSION_COOKIE = `diffs-github-auth=${encodeURIComponent(
+  JSON.stringify({accessToken: 'ghu_old', login: 'reviewer'}),
+)}`
+
 const TEST_TOKEN_KEYS = `1:${btoa(String.fromCodePoint(...new Uint8Array(32).fill(7)))}`
 
 export async function createTestAccounts(): Promise<Accounts> {

@@ -1,4 +1,4 @@
-import {expect, test, vi} from 'vitest'
+import {expect, onTestFinished, test, vi} from 'vitest'
 
 import {
   handleGitHubAuthConfigRequest,
@@ -493,18 +493,76 @@ test('callback answers 502 and logs the cause when the code exchange request thr
   consoleError.mockRestore()
 })
 
-test('callback refuses a state cookie that is not JSON', async () => {
+test('the state cookie shows neither the state nor the return path', async () => {
+  const login = await handleGitHubLoginRequest(
+    new Request(`${ORIGIN}/api/auth/github/login?returnTo=/diffs/o/r/pull/1`),
+    AUTH,
+  )
+  const state = new URL(login.headers.get('location') ?? '').searchParams.get('state') ?? ''
+
+  const stateCookie = cookiePair(getSetCookies(login)[0] ?? '')
+
+  expect(state).not.toBe('')
+  expect(stateCookie).not.toContain(state)
+  expect(stateCookie).not.toContain('pull')
+})
+
+test('callback refuses a plain state cookie, even when it names the state of the request', async () => {
   const fetchImpl = stubGitHubFetch()
+  const plainState = encodeURIComponent(JSON.stringify({state: 'forged', returnPath: '/diffs'}))
 
   const response = await handleGitHubOAuthCallbackRequest(
     new Request(`${ORIGIN}/api/auth/github/callback?code=abc&state=forged`, {
-      headers: {cookie: 'diffs-github-oauth-state=%7Bnot-json'},
+      headers: {cookie: `diffs-github-oauth-state=${plainState}`},
     }),
     {...AUTH, fetch: fetchImpl},
   )
 
   expect(response.status).toBe(400)
   expect(fetchImpl).not.toHaveBeenCalled()
+})
+
+test('callback refuses a state cookie that another host sealed', async () => {
+  const login = await handleGitHubLoginRequest(
+    new Request('https://pr-7.revision.city/api/auth/github/login'),
+    AUTH,
+  )
+  const stateCookie = cookiePair(getSetCookies(login)[0] ?? '')
+  const state = new URL(login.headers.get('location') ?? '').searchParams.get('state')
+  const fetchImpl = stubGitHubFetch()
+
+  const response = await handleGitHubOAuthCallbackRequest(
+    new Request(`${ORIGIN}/api/auth/github/callback?code=abc&state=${state}`, {
+      headers: {cookie: stateCookie},
+    }),
+    {...AUTH, fetch: fetchImpl},
+  )
+
+  expect(response.status).toBe(400)
+  expect(fetchImpl).not.toHaveBeenCalled()
+})
+
+test.each([
+  {elapsed: 'one millisecond under ten minutes', elapsedMs: 10 * 60 * 1000 - 1, status: 302},
+  {elapsed: 'ten minutes', elapsedMs: 10 * 60 * 1000, status: 400},
+])('callback after $elapsed answers $status', async ({elapsedMs, status}) => {
+  vi.useFakeTimers({toFake: ['Date']})
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const login = await handleGitHubLoginRequest(new Request(`${ORIGIN}/api/auth/github/login`), AUTH)
+  const stateCookie = cookiePair(getSetCookies(login)[0] ?? '')
+  const state = new URL(login.headers.get('location') ?? '').searchParams.get('state')
+  vi.setSystemTime(Date.now() + elapsedMs)
+
+  const response = await handleGitHubOAuthCallbackRequest(
+    new Request(`${ORIGIN}/api/auth/github/callback?code=abc&state=${state}`, {
+      headers: {cookie: stateCookie},
+    }),
+    {...AUTH, fetch: stubGitHubFetch()},
+  )
+
+  expect(response.status).toBe(status)
 })
 
 test('session reports the signed-in login without exposing the token', async () => {

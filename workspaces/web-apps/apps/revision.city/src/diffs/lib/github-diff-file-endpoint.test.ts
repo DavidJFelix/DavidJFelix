@@ -1,10 +1,9 @@
 import {expect, test, vi} from 'vitest'
 
 import {MAX_EXPANDED_FILE_BYTES} from './diff-file-expansion'
-import {encodeCookiePayload} from './github-auth'
 import {handleGitHubDiffFileRequest} from './github-diff-file-endpoint'
 import {clearGitHubDiffFileServerCache} from './github-diff-file-server'
-import {signInForTest} from './test-sign-in'
+import {OLD_SESSION_COOKIE, signInForTest} from './test-sign-in'
 
 // fetch by call signature only: lib.dom types `typeof fetch` with a required
 // static `preconnect`, which a stub cannot (and need not) satisfy.
@@ -14,7 +13,6 @@ const ORIGIN = 'https://revision.city'
 const CREDENTIALS = {clientId: 'Iv1.test-client', clientSecret: 'test-secret'}
 const FILE_QUERY = 'path=/owner/repo/pull/7&name=src/a.ts&type=change'
 const {cookie: SESSION_COOKIE, readAccounts} = await signInForTest()
-const OLD_SESSION_COOKIE = `diffs-github-auth=${encodeCookiePayload({accessToken: 'ghu_old', login: 'reviewer'})}`
 const TOO_LARGE_ERROR = 'src/a.ts is larger than 5 MB, so the viewer cannot expand it.'
 const NOT_TEXT_ERROR = 'src/a.ts is not a text file, so the viewer cannot expand it.'
 const CHUNK_BYTES = 64 * 1024

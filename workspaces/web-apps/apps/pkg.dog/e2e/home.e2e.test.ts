@@ -31,10 +31,12 @@ test('home page carries OpenGraph meta and serves the card it points at', async 
     'content',
     'summary_large_image',
   )
-  const image = await head.locator('meta[property="og:image"]').getAttribute('content')
-  expect(image).toBe(`${origin}/og/default.png`)
+  const cardPath = '/og/default.png'
+  await expect(head.locator('meta[property="og:image"]')).toHaveAttribute(
+    'content',
+    `${origin}${cardPath}`,
+  )
   // The card renders on the worker at request time; fetch it from this boot.
-  const cardPath = new URL(image ?? '').pathname
   const response = await request.get(cardPath)
   expect(response.ok()).toBe(true)
   expect(response.headers()['content-type']).toContain('image/png')

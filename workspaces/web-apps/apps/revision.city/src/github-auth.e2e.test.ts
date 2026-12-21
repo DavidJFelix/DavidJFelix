@@ -34,6 +34,24 @@ async function isGitHubAuthConfigured(
   return response.status() !== 503
 }
 
+interface SignInStart {
+  urlWithoutQuery: string
+  proxyAuthTo: string | null
+}
+
+// GitHub registers no wildcard callbacks, so a per-PR preview cannot be an OAuth
+// redirect target. Its sign-in starts on the dev worker and names the preview's
+// callback.
+function expectedSignInStart(baseURL: string | undefined): SignInStart {
+  const hostname = new URL(baseURL ?? 'http://localhost').hostname
+  return isPreviewHost({hostname, proxyURL: DEV_WORKER_URL})
+    ? {
+        urlWithoutQuery: `${DEV_WORKER_URL}/api/auth/github/login`,
+        proxyAuthTo: new URL('/api/auth/github/callback', baseURL).href,
+      }
+    : {urlWithoutQuery: 'https://github.com/login/oauth/authorize', proxyAuthTo: null}
+}
+
 function getSetupCallbackResponse(
   request: APIRequestContext,
   cookie?: string,
@@ -80,26 +98,13 @@ test('post-install callback starts a state-bound sign-in for a signed-out visito
     'GitHub App credentials are not configured (auth routes answer 503)',
   )
 
+  const expected = expectedSignInStart(baseURL)
+
   const response = await getSetupCallbackResponse(request)
 
   expect(response.status()).toBe(302)
-  const location = response.headers().location
-  // A per-PR preview cannot be an OAuth redirect target (GitHub registers no
-  // wildcard callbacks), so its sign-in delegates to the dev worker, naming
-  // this host's own callback as the code's destination. Everywhere else goes
-  // straight to GitHub's authorize page.
-  if (
-    isPreviewHost({
-      hostname: new URL(baseURL ?? 'http://localhost').hostname,
-      proxyURL: DEV_WORKER_URL,
-    })
-  ) {
-    expect(location).toContain('/api/auth/github/login?')
-    expect(location).toContain(
-      `proxyAuthTo=${encodeURIComponent(new URL('/api/auth/github/callback', baseURL).href)}`,
-    )
-  } else {
-    expect(location).toMatch(/^https:\/\/github\.com\/login\/oauth\/authorize\?/u)
-  }
-  expect(location).toContain('state=')
+  const location = new URL(response.headers().location ?? '', baseURL)
+  expect(`${location.origin}${location.pathname}`).toBe(expected.urlWithoutQuery)
+  expect(location.searchParams.get('proxyAuthTo')).toBe(expected.proxyAuthTo)
+  expect(location.searchParams.has('state')).toBe(true)
 })

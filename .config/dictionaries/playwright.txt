@@ -1,0 +1,3 @@
+# Playwright API tokens. `networkidle` is a load state of page.waitForLoadState
+# and page.goto. The root .oxlintrc.jsonc names the no-networkidle rule.
+networkidle

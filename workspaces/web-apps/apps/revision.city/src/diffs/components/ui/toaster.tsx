@@ -28,23 +28,20 @@ const cancelButtonClass = css({
   '.toast &': {bg: 'diffs.muted', color: 'diffs.muted.foreground'},
 })
 
+const TOAST_OPTIONS: ToasterProps['toastOptions'] = {
+  classNames: {
+    toast: `group toast ${toastClass}`,
+    description: descriptionClass,
+    actionButton: actionButtonClass,
+    cancelButton: cancelButtonClass,
+  },
+}
+
 const Toaster = ({...props}: ToasterProps) => {
   const {colorMode = 'system'} = useTheme()
 
   return (
-    <Sonner
-      theme={colorMode}
-      className="toaster group"
-      toastOptions={{
-        classNames: {
-          toast: `group toast ${toastClass}`,
-          description: descriptionClass,
-          actionButton: actionButtonClass,
-          cancelButton: cancelButtonClass,
-        },
-      }}
-      {...props}
-    />
+    <Sonner theme={colorMode} className="toaster group" toastOptions={TOAST_OPTIONS} {...props} />
   )
 }
 

@@ -12,7 +12,11 @@
 // the real gate.
 
 import {appendFileSync} from 'node:fs'
-import {z} from 'zod'
+import * as z from 'zod'
+
+const workerScriptsSchema = z.array(z.object({id: z.string()}))
+
+const workersSubdomainSchema = z.object({subdomain: z.string()})
 
 const prNumber = process.env.PR_NUMBER
 if (!prNumber || !/^\d+$/.test(prNumber)) {
@@ -100,7 +104,7 @@ async function resolvePreviewUrl(
     account,
     token,
     path: '/workers/scripts',
-    schema: z.array(z.object({id: z.string()})),
+    schema: workerScriptsSchema,
   })
   const match = scripts.find((s) => s.id.toLowerCase().startsWith(prefix))
   if (!match) {
@@ -110,7 +114,7 @@ async function resolvePreviewUrl(
     account,
     token,
     path: '/workers/subdomain',
-    schema: z.object({subdomain: z.string()}),
+    schema: workersSubdomainSchema,
   })
   return `https://${match.id}.${subdomain}.workers.dev/`
 }

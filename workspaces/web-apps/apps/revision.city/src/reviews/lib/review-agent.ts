@@ -1,4 +1,4 @@
-import {z} from 'zod'
+import * as z from 'zod'
 import type {AskModel, AskModelResult} from './ask-model'
 import {type CompletionUsage, hasJsonObjectStart, NO_USAGE, type ToolDefinition} from './openrouter'
 import type {FileRead} from './repository-snapshot'

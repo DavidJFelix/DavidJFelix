@@ -28,7 +28,7 @@ export type CodeBlockCodeProps = {
 } & React.HTMLProps<HTMLDivElement>
 
 function CodeBlockCode({code, language = 'plaintext', className, ...props}: CodeBlockCodeProps) {
-  const classNames = cn('w-full overflow-x-auto text-[13px] [&>pre]:px-4 [&>pre]:py-4', className)
+  const classNames = cn('w-full overflow-x-auto text-code [&>pre]:px-4 [&>pre]:py-4', className)
 
   return (
     <div className={classNames} {...props}>

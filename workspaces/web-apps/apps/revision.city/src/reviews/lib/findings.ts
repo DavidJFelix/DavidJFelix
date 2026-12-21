@@ -1,4 +1,4 @@
-import {z} from 'zod'
+import * as z from 'zod'
 import {findQuoteLines} from './quote-lines'
 import type {RenderedChunk, ReviewChunk} from './review-chunks'
 
@@ -57,9 +57,9 @@ export type ModelFinding = z.infer<typeof modelFindingSchema>
 
 export const reviewerFindingSchema = modelFindingSchema.omit({proof: true})
 
-// The items stay unknown here, so that the caller can check each finding on its
-// own. Then one malformed finding does not hide the valid ones.
-const findingItemsSchema = z.preprocess(parseJsonArrayText, z.array(z.unknown()))
+// The items stay plain JSON here, so that the caller can check each finding on
+// its own. Then one malformed finding does not hide the valid ones.
+const findingItemsSchema = z.preprocess(parseJsonArrayText, z.array(z.json()))
 
 // A review model can send the list as JSON text, under the key `finding`, or
 // under the key `answer`. These answers also count as a findings list.

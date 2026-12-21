@@ -3,6 +3,7 @@ import {glob} from 'astro/loaders'
 import {z} from 'astro/zod'
 
 export const blogSchema = ({image}: SchemaContext) =>
+  // oxlint-disable-next-line zod/no-function-scoped-schema -- Astro gives image() only to a schema function. The rule's docs tie it to zod/compile, which no app uses.
   z.object({
     title: z.string(),
     description: z.string(),

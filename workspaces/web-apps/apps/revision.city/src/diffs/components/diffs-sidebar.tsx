@@ -601,6 +601,10 @@ function StatusFilterItem({
   const handlePointerDown = useCallback((event: PointerEvent) => {
     altKeyRef.current = event.altKey
   }, [])
+  const badgeStyle = useMemo(
+    () => ({color, backgroundColor: `color-mix(in srgb, ${color} 15%, transparent)`}),
+    [color],
+  )
   const handleCheckedChange = useCallback(() => {
     if (altKeyRef.current) {
       onIsolate(status)
@@ -629,10 +633,7 @@ function StatusFilterItem({
           lineHeight: '[1rem]',
           fontWeight: 'semibold',
         })}
-        style={{
-          color,
-          backgroundColor: `color-mix(in srgb, ${color} 15%, transparent)`,
-        }}
+        style={badgeStyle}
       >
         {short}
       </span>

@@ -503,15 +503,18 @@ function PlanToolbar({plan}: {plan: TrainingPlan}) {
 function CopyLinkButton() {
   const [copied, setCopied] = useState(false)
   const copyLink = useCallback(() => {
-    navigator.clipboard.writeText(window.location.href).then(
-      () => {
-        setCopied(true)
-        setTimeout(() => setCopied(false), 2000)
-      },
-      // Clipboard can be denied (permissions, insecure context); the URL bar
-      // still has the link, so failing quietly is fine.
-      () => {},
-    )
+    const writeLink = async () => {
+      try {
+        await navigator.clipboard.writeText(window.location.href)
+      } catch {
+        // Clipboard can be denied (permissions, insecure context); the URL bar
+        // still has the link, so failing quietly is fine.
+        return
+      }
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    }
+    void writeLink()
   }, [])
   return (
     <button
@@ -603,7 +606,7 @@ function PlanGrid({plan, today}: {plan: TrainingPlan; today: string}) {
   const headerDates = plan.weeks[0]?.days ?? []
   return (
     <div className="hidden md:block overflow-x-auto">
-      <div className="grid grid-cols-[auto_repeat(7,minmax(0,1fr))] gap-1 text-xs min-w-[56rem]">
+      <div className="grid grid-cols-week gap-1 text-xs min-w-4xl">
         <div />
         {headerDates.map((day) => (
           <div key={day.date} className="p-1 text-center font-semibold">

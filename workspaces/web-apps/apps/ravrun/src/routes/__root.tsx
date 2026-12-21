@@ -68,26 +68,18 @@ function RootDocument({children}: {children: React.ReactNode}) {
   )
 }
 
+const ACTIVE_LINK_PROPS = {className: 'font-bold'}
+const EXACT_MATCH = {exact: true}
+
 function RootComponent() {
   return (
     <>
       <div className="p-2 flex gap-4 text-lg items-baseline">
         <span className="font-bold tracking-tight">ravrun</span>
-        <Link
-          to="/"
-          activeProps={{
-            className: 'font-bold',
-          }}
-          activeOptions={{exact: true}}
-        >
+        <Link to="/" activeProps={ACTIVE_LINK_PROPS} activeOptions={EXACT_MATCH}>
           Home
         </Link>{' '}
-        <Link
-          to="/about"
-          activeProps={{
-            className: 'font-bold',
-          }}
-        >
+        <Link to="/about" activeProps={ACTIVE_LINK_PROPS}>
           About
         </Link>
         <ThemeToggle />

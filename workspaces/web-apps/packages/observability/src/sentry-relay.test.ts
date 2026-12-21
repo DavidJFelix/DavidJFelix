@@ -53,6 +53,40 @@ test('forwards an envelope to the ingest endpoint of its project with the same b
   expect(init?.body).toEqual(envelope)
 })
 
+test('sends only the client IP from Cloudflare as X-Forwarded-For', async () => {
+  const fetch = answeringFetch()
+  const request = new Request(TUNNEL_URL, {
+    method: 'POST',
+    body: envelopeFor(DSN),
+    headers: {
+      'cf-connecting-ip': '203.0.113.7',
+      'x-forwarded-for': '198.51.100.9',
+      cookie: 'session=secret',
+    },
+  })
+
+  await relayToSentry(request, {dsn: DSN, fetch})
+
+  const headers = new Headers(fetch.mock.calls[0]?.[1]?.headers)
+  expect([...headers]).toEqual([
+    ['content-type', 'application/x-sentry-envelope'],
+    ['x-forwarded-for', '203.0.113.7'],
+  ])
+})
+
+test('sends no X-Forwarded-For when Cloudflare gives no client IP', async () => {
+  const fetch = answeringFetch()
+  const request = new Request(TUNNEL_URL, {
+    method: 'POST',
+    body: envelopeFor(DSN),
+    headers: {'x-forwarded-for': '198.51.100.9'},
+  })
+
+  await relayToSentry(request, {dsn: DSN, fetch})
+
+  expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).has('x-forwarded-for')).toBe(false)
+})
+
 test('forwards any bytes after the header line unchanged', async () => {
   await assert(
     asyncProperty(uint8Array(), async (items) => {

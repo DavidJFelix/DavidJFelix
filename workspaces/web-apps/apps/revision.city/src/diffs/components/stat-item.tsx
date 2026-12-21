@@ -1,3 +1,5 @@
+import type {CSSProperties} from 'react'
+
 import {css, cx} from 'styled-system/css'
 
 const NUMBER_FORMATTER = new Intl.NumberFormat('en-US')
@@ -7,6 +9,9 @@ interface StatItemProps {
   value: string | number
   valueClassName?: string
 }
+
+const VALUE_STYLE: CSSProperties = {fontFamily: 'var(--font-jetbrains-mono)', opacity: 1}
+const ZERO_VALUE_STYLE: CSSProperties = {...VALUE_STYLE, opacity: 0.5}
 
 export function StatItem({label, value, valueClassName}: StatItemProps) {
   const isZero = value === 0 || value === '0'
@@ -34,10 +39,7 @@ export function StatItem({label, value, valueClassName}: StatItemProps) {
           }),
           valueClassName,
         )}
-        style={{
-          fontFamily: 'var(--font-jetbrains-mono)',
-          opacity: isZero ? 0.5 : 1,
-        }}
+        style={isZero ? ZERO_VALUE_STYLE : VALUE_STYLE}
       >
         {formatted}
       </span>

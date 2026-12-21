@@ -199,3 +199,34 @@ test('an empty stop in the part of an event at the end of the stream is checked'
   expect(await response.text()).toBe(REASONING + EMPTY_STOP.trim())
   expect(onEmptyStop).toHaveBeenCalledOnce()
 })
+
+// The network can end a chunk in the middle of an event.
+function splitProviderStream(chunks: string[]): ReadableStream<Uint8Array> {
+  const rest = [...chunks]
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const chunk = rest.shift()
+      if (chunk === undefined) {
+        controller.close()
+        return
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      controller.enqueue(new TextEncoder().encode(chunk))
+    },
+  })
+}
+
+test('an event in two chunks of the provider stream passes on without a wait for the deadline', async () => {
+  const text = `${REASONING}${FINISH}${USAGE}`
+  const onCut = vi.fn<() => void>()
+
+  const response = watchReply({
+    ...NO_EMPTY_STOP,
+    response: new Response(splitProviderStream([text.slice(0, 20), text.slice(20)])),
+    endsAt: Date.now() + 60_000,
+    onCut,
+  })
+
+  expect(await response.text()).toBe(text)
+  expect(onCut).not.toHaveBeenCalled()
+})

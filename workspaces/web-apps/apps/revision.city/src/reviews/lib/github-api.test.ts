@@ -1,5 +1,5 @@
 import {expect, test, vi} from 'vitest'
-import {z} from 'zod'
+import * as z from 'zod'
 import {
   createGitHubRequest,
   GitHubApiError,
@@ -13,6 +13,12 @@ import type {Fetch} from './openrouter'
 
 const repository = {owner: 'acme', name: 'repo'}
 
+const checkRunIdSchema = z.object({id: z.number()})
+
+const emptyObjectSchema = z.object({})
+
+const numberPageSchema = z.array(z.number())
+
 test('createGitHubRequest sends the API headers, the token, and a JSON body', async () => {
   const fetchStub = vi.fn<Fetch>(async () => Response.json({id: 7}))
   const request = createGitHubRequest({token: async () => 'ghs_token', fetch: fetchStub})
@@ -21,7 +27,7 @@ test('createGitHubRequest sends the API headers, the token, and a JSON body', as
     method: 'POST',
     path: '/repos/acme/repo/check-runs',
     body: {name: 'check'},
-    schema: z.object({id: z.number()}),
+    schema: checkRunIdSchema,
   })
 
   expect(result).toEqual({id: 7})
@@ -42,7 +48,7 @@ test('createGitHubRequest sends no token or body when it has none', async () => 
   const fetchStub = vi.fn<Fetch>(async () => Response.json({}))
   const request = createGitHubRequest({fetch: fetchStub})
 
-  await request({path: '/zen', schema: z.object({})})
+  await request({path: '/zen', schema: emptyObjectSchema})
 
   const [, init] = fetchStub.mock.calls[0]
   expect(init.method).toBe('GET')
@@ -57,7 +63,9 @@ test('createGitHubRequest throws an error with the status for a failed request',
     fetch: async () => new Response('{"message":"Validation Failed"}', {status: 422}),
   })
 
-  const error = await request({path: '/x', schema: z.object({})}).catch((caught: unknown) => caught)
+  const error = await request({path: '/x', schema: emptyObjectSchema}).catch(
+    (caught: unknown) => caught,
+  )
 
   expect(error).toBeInstanceOf(GitHubApiError)
   expect(error).toMatchObject({
@@ -79,7 +87,7 @@ test('listAllPages follows pages until a short page', async () => {
   const items = await listAllPages({
     request: createGitHubRequest({fetch: fetchStub}),
     path: '/items?state=all',
-    schema: z.number(),
+    pageSchema: numberPageSchema,
     maxPages: 5,
   })
 
@@ -96,7 +104,7 @@ test('listAllPages stops at the page limit', async () => {
   const items = await listAllPages({
     request: createGitHubRequest({fetch: fetchStub}),
     path: '/items',
-    schema: z.number(),
+    pageSchema: numberPageSchema,
     maxPages: 2,
   })
 

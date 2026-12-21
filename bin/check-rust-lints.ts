@@ -16,7 +16,7 @@
 import {$} from 'bun'
 import {readFileSync} from 'node:fs'
 import {join, relative, resolve} from 'node:path'
-import {z} from 'zod'
+import * as z from 'zod'
 
 // An attribute that lowers a lint level: #[allow(, #![expect(, #[warn(, and
 // the same inside #[cfg_attr(<predicate>, ...)], also across lines.
@@ -50,6 +50,11 @@ export interface CheckManifestParams {
   text: string
 }
 
+const crateManifestSchema = z.object({
+  lints: z.object({workspace: z.json().optional()}).optional(),
+  workspace: z.json().optional(),
+})
+
 export function checkManifest({file, text}: CheckManifestParams): string[] {
   let data: unknown
   try {
@@ -57,12 +62,7 @@ export function checkManifest({file, text}: CheckManifestParams): string[] {
   } catch (error) {
     return [`${file}: not valid TOML -- ${String(error)}`]
   }
-  const manifest = z
-    .object({
-      lints: z.object({workspace: z.unknown().optional()}).optional(),
-      workspace: z.unknown().optional(),
-    })
-    .parse(data)
+  const manifest = crateManifestSchema.parse(data)
   const findings: string[] = []
   if (manifest.workspace !== undefined) {
     findings.push(`${file}: declares its own [workspace] -- join the root workspace instead`)

@@ -1,12 +1,12 @@
 import {EventType, type StreamChunk} from '@tanstack/ai/client'
-import {z} from 'zod'
+import * as z from 'zod'
 
-const optionalString = z.string().optional().catch(undefined)
+const optionalStringSchema = z.string().optional().catch(undefined)
 
 const contentSegmentSchema = z.object({
-  type: optionalString,
-  text: optionalString,
-  content: optionalString,
+  type: optionalStringSchema,
+  text: optionalStringSchema,
+  content: optionalStringSchema,
 })
 
 /**
@@ -18,7 +18,7 @@ const contentSegmentSchema = z.object({
  * parses as absent.
  */
 const incomingMessageSchema = z.object({
-  role: optionalString,
+  role: optionalStringSchema,
   content: z
     .union([z.string(), z.array(contentSegmentSchema)])
     .nullish()
@@ -33,8 +33,8 @@ const incomingMessageSchema = z.object({
  * and the conversation so far.
  */
 export const runAgentInputSchema = z.object({
-  threadId: optionalString,
-  runId: optionalString,
+  threadId: optionalStringSchema,
+  runId: optionalStringSchema,
   messages: z.array(incomingMessageSchema).optional().catch(undefined),
 })
 

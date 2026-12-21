@@ -1,7 +1,7 @@
 import {createServerFn} from '@tanstack/react-start'
 
 import {storefrontQuery} from '@/lib/shopify/client.ts'
-import {fetchProductInput, isProductHandle} from '@/lib/shopify/inputs.ts'
+import {fetchProductInputSchema, isProductHandle} from '@/lib/shopify/inputs.ts'
 import {
   PRODUCT_QUERY,
   PRODUCTS_QUERY,
@@ -17,7 +17,7 @@ export const fetchProducts = createServerFn().handler(async () => {
 })
 
 export const fetchProduct = createServerFn()
-  .validator(fetchProductInput)
+  .validator(fetchProductInputSchema)
   .handler(async ({data: handle}) => {
     if (!isProductHandle(handle)) {
       return null

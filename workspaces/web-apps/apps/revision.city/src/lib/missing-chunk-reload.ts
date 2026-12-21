@@ -53,13 +53,13 @@ export function installMissingChunkReload({
   page = location,
   fetch: fetcher,
 }: InstallMissingChunkReloadParams = {}): void {
+  const reloadForMissingChunk = async (error: unknown) => {
+    const chunkUrl = await findChunkToReload({error, pageUrl: page.href, fetch: fetcher})
+    if (chunkUrl !== undefined && claimPageReload({assetUrl: chunkUrl})) {
+      page.reload()
+    }
+  }
   target.addEventListener('vite:preloadError', (event) => {
-    void findChunkToReload({error: event.payload, pageUrl: page.href, fetch: fetcher}).then(
-      (chunkUrl) => {
-        if (chunkUrl !== undefined && claimPageReload({assetUrl: chunkUrl})) {
-          page.reload()
-        }
-      },
-    )
+    void reloadForMissingChunk(event.payload)
   })
 }

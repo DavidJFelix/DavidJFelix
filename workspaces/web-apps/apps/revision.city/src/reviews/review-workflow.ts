@@ -5,7 +5,7 @@ import {
   type WorkflowStepConfig,
 } from 'cloudflare:workers'
 import {drizzle} from 'drizzle-orm/d1'
-import {z} from 'zod'
+import * as z from 'zod'
 import {REVIEW_ENGINE_SETTINGS} from './lib/ask-model'
 import {createSqliteChunkReviewStore} from './lib/chunk-review-store'
 import {createGitHubRequest} from './lib/github-api'
@@ -32,9 +32,17 @@ const isObject = (value: unknown) => typeof value === 'object' && value !== null
 const PROBE_AGENT_NAME = 'probe'
 
 const reviewWorkflowEnvSchema = z.object({
-  DB: z.custom<D1Database>(isObject),
-  CHECK_RUN_WORKFLOW: z.custom<WorkflowBinding<CheckRunWorkParams>>(isObject),
-  REVIEW_AGENT: z.custom<ReviewAgentNamespace>(isObject).optional(),
+  DB: z.custom<D1Database>(isObject, 'DB must be a D1 binding'),
+  CHECK_RUN_WORKFLOW: z.custom<WorkflowBinding<CheckRunWorkParams>>(
+    isObject,
+    'CHECK_RUN_WORKFLOW must be a Workflow binding',
+  ),
+  REVIEW_AGENT: z
+    .custom<ReviewAgentNamespace>(
+      isObject,
+      'REVIEW_AGENT must be a Durable Object namespace binding',
+    )
+    .optional(),
   GITHUB_APP_CLIENT_ID: z.string().min(1),
   GITHUB_APP_PRIVATE_KEY: z.string().min(1),
   OPENROUTER_API_KEY: z.string().min(1),

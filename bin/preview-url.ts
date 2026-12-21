@@ -15,7 +15,7 @@
 // origin, which is what previews did before this script existed.
 
 import {appendFileSync} from 'node:fs'
-import {z} from 'zod'
+import * as z from 'zod'
 
 export interface PreviewUrlParams {
   prNumber: string
@@ -26,6 +26,12 @@ export interface PreviewUrlParams {
 export function previewUrl({prNumber, workerName, subdomain}: PreviewUrlParams): string {
   return `https://pr-${prNumber}-${workerName}.${subdomain}.workers.dev/`
 }
+
+const subdomainResponseSchema = z.object({
+  success: z.boolean().optional(),
+  result: z.object({subdomain: z.string().optional()}).nullish(),
+  errors: z.array(z.looseObject({code: z.number(), message: z.string()})).optional(),
+})
 
 export interface ResolveSubdomainParams {
   accountId: string
@@ -45,13 +51,7 @@ export async function resolveSubdomain({
     `https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/subdomain`,
     {headers: {authorization: `Bearer ${apiToken}`}},
   )
-  const body = z
-    .object({
-      success: z.boolean().optional(),
-      result: z.object({subdomain: z.string().optional()}).nullish(),
-      errors: z.unknown().optional(),
-    })
-    .parse(await response.json())
+  const body = subdomainResponseSchema.parse(await response.json())
   if (!response.ok || !body.success || !body.result?.subdomain) {
     throw new Error(
       `Cloudflare API workers/subdomain -> HTTP ${response.status} ${JSON.stringify(body.errors ?? null)}`,

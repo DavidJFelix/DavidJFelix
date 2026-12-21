@@ -1,7 +1,7 @@
 import {EventType, type StreamChunk} from '@tanstack/ai/client'
 import {expect, test, vi} from 'vitest'
 import {render} from 'vitest-browser-react'
-import {z} from 'zod'
+import * as z from 'zod'
 
 import {type Conversation, createConversation} from '@/lib/conversations'
 import {ActiveConversation, CHAT_ENDPOINT, type MessagesChange} from './active-conversation'
@@ -9,6 +9,8 @@ import {ActiveConversation, CHAT_ENDPOINT, type MessagesChange} from './active-c
 const NOW = 1_700_000_000_000
 
 function noop() {}
+
+const FRAME_STYLE = {height: 480}
 
 // A hanging reply parks here forever, until the client cancels the stream.
 const forever = new Promise<never>(() => {})
@@ -57,7 +59,7 @@ function encode(chunk: StreamChunk): string {
 
 const wireRequestSchema = z.object({
   threadId: z.string().optional(),
-  messages: z.array(z.object({role: z.string(), content: z.unknown().optional()})),
+  messages: z.array(z.object({role: z.string(), content: z.json().optional()})),
 })
 
 type WireRequest = z.infer<typeof wireRequestSchema>
@@ -89,7 +91,7 @@ function stubChat(...responses: Array<() => Response>) {
 async function renderActive(conversation = createConversation({id: 'thread', now: NOW})) {
   const onMessagesChange = vi.fn<(change: MessagesChange) => void>()
   const screen = await render(
-    <div style={{height: 480}}>
+    <div style={FRAME_STYLE}>
       <ActiveConversation
         conversation={conversation}
         onMessagesChange={onMessagesChange}

@@ -1,6 +1,6 @@
 // cSpell:ignore rerequested -- the GitHub action of a Re-run click
 
-import {z} from 'zod'
+import * as z from 'zod'
 import {APP_BOT_LOGIN, APP_SLUG, DISMISS_ACTION} from './publish-review'
 import {sha256Hex} from './sha256'
 import {type LogWideEvent, logWideEvent} from './wide-event'
@@ -496,8 +496,10 @@ export async function createInstance<Params>({
   }
 }
 
+const actionPayloadSchema = z.object({action: z.string()})
+
 function readAction(payload: unknown): string | undefined {
-  const parsed = z.object({action: z.string()}).safeParse(payload)
+  const parsed = actionPayloadSchema.safeParse(payload)
   return parsed.success ? parsed.data.action : undefined
 }
 

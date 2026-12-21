@@ -1,4 +1,4 @@
-import {z} from 'zod'
+import * as z from 'zod'
 import {isRetryable, type ReviewEngine, withSubmitCallTextUnwrapped} from './ask-model'
 import {type ChunkReviewStore, chunkReviewKey} from './chunk-review-store'
 import {
@@ -236,7 +236,9 @@ const TOOL_CALL_KEYS = new Set(['name', 'arguments', 'path', 'query', 'role', 't
 
 const toolCallTextSchema = z
   .looseObject({})
-  .refine((object) => Object.keys(object).some((key) => TOOL_CALL_KEYS.has(key)))
+  .refine((object) => Object.keys(object).some((key) => TOOL_CALL_KEYS.has(key)), {
+    error: 'The object has no key of a tool call or a chat message',
+  })
 
 const emptyObjectSchema = z.strictObject({})
 

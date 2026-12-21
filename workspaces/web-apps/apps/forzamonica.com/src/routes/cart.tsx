@@ -1,6 +1,6 @@
 import {ogTags} from '@davidjfelix/og'
 import {createFileRoute, Link, useRouter} from '@tanstack/react-router'
-import {useCallback, useEffect, useId, useRef, useState} from 'react'
+import {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react'
 
 import {css, cx} from 'styled-system/css'
 import {button, card, field} from 'styled-system/recipes'
@@ -417,6 +417,7 @@ function CartLineRow({line, registerFlush}: {line: CartLine; registerFlush: Regi
   }, [mutate, line.id])
 
   const product = line.merchandise.product
+  const productParams = useMemo(() => ({handle: product.handle}), [product.handle])
   const image = product.featuredImage
   const kind = productKind(product.productType)
   const oneOfOne = kind === 'Original'
@@ -454,7 +455,7 @@ function CartLineRow({line, registerFlush}: {line: CartLine; registerFlush: Regi
       <div className={css({display: 'flex', flexDirection: 'column', gap: '1.5', minWidth: '0'})}>
         <Link
           to="/products/$handle"
-          params={{handle: product.handle}}
+          params={productParams}
           className={css({textStyle: 'title', fontSize: '[18px]', color: 'ink'})}
         >
           {product.title}

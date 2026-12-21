@@ -19,7 +19,7 @@ export const annotationCardBase = css({
 
 // All available reviewer personas. Purely local identities used to give draft
 // and saved comments a stable name/color; no avatar images are shipped.
-const PERSONA_NAMES = [
+export const PERSONA_NAMES = [
   'ada',
   'bay',
   'cam',

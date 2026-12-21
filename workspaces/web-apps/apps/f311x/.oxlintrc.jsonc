@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
-  "extends": ["../../../../.oxlintrc.jsonc"],
-  "jsPlugins": ["oxlint-tailwindcss"],
+  "extends": ["../../../../.oxlintrc.jsonc", "../../../../.config/oxlint-tanstack-router.jsonc"],
+  "jsPlugins": ["@tanstack/eslint-plugin-router", "oxlint-tailwindcss"],
   "settings": {
     "tailwindcss": {
       "entryPoint": "src/styles.css",
@@ -11,7 +11,8 @@
     "testing-library/utils-module": "off",
   },
   "rules": {
-    "tailwindcss/no-arbitrary-value": "warn",
+    // Radix sets its positioning variables at runtime, such as --radix-tooltip-content-transform-origin.
+    "tailwindcss/no-arbitrary-value": ["error", {"allowVariables": "runtime"}],
   },
   "overrides": [
     {

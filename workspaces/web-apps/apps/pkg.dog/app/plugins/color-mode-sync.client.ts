@@ -1,4 +1,4 @@
-import {themeModeSchema} from '@davidjfelix/theme/schema'
+import {readStoredThemeMode} from '@davidjfelix/theme/storage'
 import {defineNuxtPlugin} from '#imports'
 
 // @nuxtjs/color-mode persists the preference to localStorage but has no
@@ -14,12 +14,6 @@ export default defineNuxtPlugin(() => {
     if (event.key !== null && event.key !== 'theme') {
       return
     }
-    let stored: string | null = null
-    try {
-      stored = window.localStorage?.getItem('theme') ?? null
-    } catch {
-      // Storage may be unavailable (private mode / denied) -- non-fatal.
-    }
-    colorMode.preference = themeModeSchema.parse(stored)
+    colorMode.preference = readStoredThemeMode('theme') ?? 'system'
   })
 })

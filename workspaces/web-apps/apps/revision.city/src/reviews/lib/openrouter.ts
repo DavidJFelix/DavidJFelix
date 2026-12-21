@@ -1,4 +1,4 @@
-import {z} from 'zod'
+import * as z from 'zod'
 
 export interface CompletionUsage {
   promptTokens: number
@@ -106,7 +106,7 @@ const chatResponseSchema = z.object({
         message: z.object({
           content: z.string().nullish(),
           reasoning: z.string().nullish(),
-          reasoning_details: z.array(z.unknown()).nullish(),
+          reasoning_details: z.array(z.json()).nullish(),
           tool_calls: z
             .array(
               z.object({
@@ -136,7 +136,7 @@ const providerErrorSchema = z.object({message: z.string()})
 // next to a partial answer.
 const topLevelErrorSchema = z.object({error: providerErrorSchema})
 const firstChoiceErrorSchema = z.object({
-  choices: z.tuple([z.object({error: providerErrorSchema})], z.unknown()),
+  choices: z.tuple([z.object({error: providerErrorSchema})], z.json()),
 })
 
 export function createOpenRouterChat({

@@ -38,7 +38,9 @@ export interface RelayToSentryParams {
 
 /**
  * Forwards one envelope from the browser Sentry SDK, with the same bytes, to the Sentry project of
- * `dsn` and to no other project. If Sentry does not answer in 10 seconds, the relay answers 504.
+ * `dsn` and to no other project. It sends the client IP from `cf-connecting-ip` as
+ * `x-forwarded-for`, and no other header of the request. If Sentry does not answer in 10 seconds,
+ * the relay answers 504.
  */
 export async function relayToSentry(
   request: Request,
@@ -67,12 +69,18 @@ export async function relayToSentry(
   return fetchWithinTimeLimit({
     fetch,
     url: `https://${project.host}/api/${project.projectId}/envelope/`,
-    init: {
-      method: 'POST',
-      body: envelope,
-      headers: {'content-type': 'application/x-sentry-envelope'},
-    },
+    init: {method: 'POST', body: envelope, headers: sentryHeaders(request)},
   })
+}
+
+// Without the client IP, Sentry gives each browser event the IP of the Worker.
+function sentryHeaders(request: Request): Headers {
+  const headers = new Headers({'content-type': 'application/x-sentry-envelope'})
+  const clientIp = request.headers.get('cf-connecting-ip')
+  if (clientIp) {
+    headers.set('x-forwarded-for', clientIp)
+  }
+  return headers
 }
 
 function parseSentryDsn(dsn: unknown): SentryProject | undefined {

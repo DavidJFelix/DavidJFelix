@@ -2,7 +2,7 @@ import {Link, useRouterState} from '@tanstack/react-router'
 
 import {css, cx} from 'styled-system/css'
 
-import type {ProductKind} from '@/lib/product-kind.ts'
+import {ORIGINALS_SEARCH, type ProductKind} from '@/lib/product-kind.ts'
 import {ThemeToggle} from '@/theme/theme-toggle.tsx'
 
 const navLink = css({
@@ -79,7 +79,7 @@ export function SiteHeader({cartQuantity}: SiteHeaderProps) {
           <Link to="/monica" {...navProps('Shop')}>
             Shop
           </Link>
-          <Link to="/monica" search={{kind: 'Original'}} {...navProps('Originals')}>
+          <Link to="/monica" search={ORIGINALS_SEARCH} {...navProps('Originals')}>
             Originals
           </Link>
           <Link to="/commissions" {...navProps('Commissions')}>

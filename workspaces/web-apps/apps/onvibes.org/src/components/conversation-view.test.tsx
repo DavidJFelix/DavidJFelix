@@ -26,6 +26,7 @@ const longThread: Conversation = {
 }
 
 const FRAME_HEIGHT = 320
+const FRAME_STYLE = {height: FRAME_HEIGHT}
 
 interface RenderViewOptions {
   busy?: boolean
@@ -39,7 +40,7 @@ async function renderView(conversation: Conversation, {busy, error}: RenderViewO
   const onOpenSidebar = vi.fn<() => void>()
   // The view fills its parent, so the frame gives it a real height to scroll in.
   const view = (shown: Conversation) => (
-    <div style={{height: FRAME_HEIGHT}}>
+    <div style={FRAME_STYLE}>
       <ConversationView
         conversation={shown}
         busy={busy}

@@ -6,6 +6,8 @@ export type ProductKind = 'Print' | 'Original'
 
 export const PRODUCT_KINDS: ProductKind[] = ['Print', 'Original']
 
+export const ORIGINALS_SEARCH: {kind: ProductKind} = {kind: 'Original'}
+
 export function productKind(productType: string): ProductKind | null {
   return productType === 'Print' || productType === 'Original' ? productType : null
 }

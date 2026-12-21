@@ -1,4 +1,5 @@
 import {Link} from '@tanstack/react-router'
+import {useMemo} from 'react'
 
 import {css, cx} from 'styled-system/css'
 import {card} from 'styled-system/recipes'
@@ -11,10 +12,11 @@ import type {ProductSummary} from '@/lib/shopify/queries.ts'
 export function ProductCard({product}: {product: ProductSummary}) {
   const kind = productKind(product.productType)
   const sold = !product.availableForSale
+  const params = useMemo(() => ({handle: product.handle}), [product.handle])
   return (
     <Link
       to="/products/$handle"
-      params={{handle: product.handle}}
+      params={params}
       className={cx(
         card(),
         css({

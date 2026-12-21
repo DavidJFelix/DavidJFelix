@@ -8,6 +8,7 @@ import {
   type SubmitEvent,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useTransition,
@@ -162,6 +163,11 @@ export function DiffUrlForm({
     }
   }, [invalid])
 
+  const errorStyle = useMemo(
+    () => (errorAnchor === null ? undefined : {top: errorAnchor.top + 8, left: errorAnchor.left}),
+    [errorAnchor],
+  )
+
   // Show the clear button when the input has content. When an initialUrl is
   // set (viewer header), hide it while the user is actively editing so it
   // doesn't distract — restore it once committed or on error.
@@ -242,7 +248,7 @@ export function DiffUrlForm({
         createPortal(
           <div
             aria-live="polite"
-            style={{top: errorAnchor.top + 8, left: errorAnchor.left}}
+            style={errorStyle}
             className={cx(
               css({
                 bg: 'diffs.foreground',

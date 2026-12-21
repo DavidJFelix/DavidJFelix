@@ -1,9 +1,16 @@
+import type {CSSProperties} from 'react'
 import type {SymbolChangeType, SymbolKind} from './code-symbol'
 
 export interface ChangeStyle {
   readonly color: string
   readonly label: string
   readonly sigil: string
+  // The inline style that sets `color`, made once so each render passes the same object.
+  readonly textStyle: CSSProperties
+}
+
+function withTextStyle(style: Omit<ChangeStyle, 'textStyle'>): ChangeStyle {
+  return {...style, textStyle: {color: style.color}}
 }
 
 // Sigil, label and color per change bucket. Both the letters and the colors are
@@ -11,11 +18,11 @@ export interface ChangeStyle {
 // same thing by the same mark -- `M` is modified in both. Moved has no Git-status
 // counterpart, so it takes an arrow rather than stealing a letter.
 export const CHANGE_STYLES: Record<SymbolChangeType, ChangeStyle> = {
-  added: {color: 'light-dark(#16a994, #00cab1)', label: 'added', sigil: 'A'},
-  modified: {color: 'light-dark(#1ca1c7, #08c0ef)', label: 'modified', sigil: 'M'},
-  renamed: {color: 'light-dark(#d5a910, #ffd452)', label: 'renamed', sigil: 'R'},
-  moved: {color: 'light-dark(#d5a910, #ffd452)', label: 'moved', sigil: '→'},
-  deleted: {color: 'light-dark(#ff2e3f, #ff6762)', label: 'deleted', sigil: 'D'},
+  added: withTextStyle({color: 'light-dark(#16a994, #00cab1)', label: 'added', sigil: 'A'}),
+  modified: withTextStyle({color: 'light-dark(#1ca1c7, #08c0ef)', label: 'modified', sigil: 'M'}),
+  renamed: withTextStyle({color: 'light-dark(#d5a910, #ffd452)', label: 'renamed', sigil: 'R'}),
+  moved: withTextStyle({color: 'light-dark(#d5a910, #ffd452)', label: 'moved', sigil: '→'}),
+  deleted: withTextStyle({color: 'light-dark(#ff2e3f, #ff6762)', label: 'deleted', sigil: 'D'}),
 }
 
 // Bucket order for the summary line, matching how the rows themselves sort.

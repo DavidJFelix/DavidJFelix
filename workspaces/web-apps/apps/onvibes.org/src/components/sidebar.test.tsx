@@ -6,6 +6,8 @@ import {Sidebar} from './sidebar'
 
 function noop() {}
 
+const SIDEBAR_FRAME_STYLE = {width: 288}
+
 const MINUTE = 60_000
 const minutesAgo = (minutes: number) => Date.now() - minutes * MINUTE
 
@@ -116,7 +118,7 @@ const LONG_TITLE: ReadonlyArray<Conversation> = [
 test('a long title truncates inside the row instead of overflowing it', async () => {
   // given
   const screen = await render(
-    <div style={{width: 288}}>
+    <div style={SIDEBAR_FRAME_STYLE}>
       <Sidebar
         conversations={LONG_TITLE}
         activeId={null}

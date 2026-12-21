@@ -41,6 +41,9 @@ const EXAMPLE_URLS = [
   'ghostty-org/ghostty/pull/12291',
 ] as const
 
+const EXAMPLE_LINKS = EXAMPLE_URLS.map((url) => ({url, params: {_splat: url}}))
+const LINUX_COMPARE_PARAMS = {_splat: 'torvalds/linux/compare/v6.0...v7.0'}
+
 function DiffsHomePage() {
   return (
     <div
@@ -161,7 +164,7 @@ function DiffsHomePage() {
               lineHeight: '[1.25rem]',
             })}
           >
-            {EXAMPLE_URLS.map((url) => (
+            {EXAMPLE_LINKS.map(({url, params}) => (
               <li
                 key={url}
                 className={css({
@@ -175,7 +178,7 @@ function DiffsHomePage() {
                   className={css({mt: '0.5', flexShrink: '0', opacity: '0.5'})}
                 />
                 <div>
-                  <Link to="/diffs/$" params={{_splat: url}} className="inline-link">
+                  <Link to="/diffs/$" params={params} className="inline-link">
                     <span className={css({display: {base: 'none', md: 'inline'}})}>
                       https://github.com/
                     </span>
@@ -194,11 +197,7 @@ function DiffsHomePage() {
             })}
           >
             You can also compare millions of lines with ease, like{' '}
-            <Link
-              to="/diffs/$"
-              params={{_splat: 'torvalds/linux/compare/v6.0...v7.0'}}
-              className="inline-link"
-            >
+            <Link to="/diffs/$" params={LINUX_COMPARE_PARAMS} className="inline-link">
               v6...v7 of Linux
             </Link>
             . This sometimes crashes mobile browsers, and GitHub unreliably serves diffs over 100k

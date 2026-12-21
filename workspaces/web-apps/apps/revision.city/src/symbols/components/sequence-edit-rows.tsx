@@ -98,7 +98,7 @@ function SequenceEditRow({edit, itemId, onSelectSymbol}: SequenceEditRowProps) {
           lineHeight: '[1rem]',
           fontWeight: 'semibold',
         })}
-        style={{color: style.color}}
+        style={style.textStyle}
       >
         {edit.type === 'inserted' ? '+' : '−'}
       </span>

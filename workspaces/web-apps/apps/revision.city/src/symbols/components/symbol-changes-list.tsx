@@ -239,7 +239,7 @@ function ChangeSummary({sections}: {sections: readonly SymbolDiffEntry[]}) {
       })}
     >
       {buckets.map(({type, count}) => (
-        <span key={type} style={{color: CHANGE_STYLES[type].color}}>
+        <span key={type} style={CHANGE_STYLES[type].textStyle}>
           {count} {CHANGE_STYLES[type].label}
         </span>
       ))}
@@ -376,7 +376,7 @@ function SymbolRow({change, itemId, onSelectSymbol}: SymbolRowProps) {
             lineHeight: '[1rem]',
             fontWeight: 'semibold',
           })}
-          style={{color: style.color}}
+          style={style.textStyle}
         >
           {style.sigil}
         </span>
@@ -402,7 +402,7 @@ function SymbolRow({change, itemId, onSelectSymbol}: SymbolRowProps) {
               lineHeight: '[1rem]',
             })}
           >
-            <span style={{color: style.color}}>{style.label}</span> {KIND_LABELS[change.kind]}
+            <span style={style.textStyle}>{style.label}</span> {KIND_LABELS[change.kind]}
             {!isNullish(change.previousQualifiedName) && ` · was ${change.previousQualifiedName}`}
             {change.bodyChanged === true && ' · body edited'}
             {!isNullish(change.detail) &&

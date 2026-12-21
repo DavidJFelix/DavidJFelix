@@ -9,6 +9,9 @@ reported 11 findings:
   as the `@xstate/store` README shows. The other callers start an `async` function with `void`.
 - `promise/no-callback-in-promise` (1): the djf.io dev server middleware for Pagefind awaits the
   file read and calls `next()` only when the read fails.
-- `promise/valid-params` (1): the finding is zod/mini's `catch(schema, fallback)` in the theme
-  package, not `Promise.catch`. It has a disable line, and TypeScript checks its arguments. The
-  rule's docs say that TypeScript makes the rule unnecessary (see `linting.md`).
+- `promise/valid-params` (1): the theme package's `z.catch(schema, 'system')`. The schema no longer
+  hides a bad stored mode. `themeModeSchema` is now the plain enum, and the new
+  `@davidjfelix/theme/storage` export `readStoredThemeMode` handles the parse error: it logs the
+  value with `console.warn`, removes it from `localStorage`, and returns `null`, as it does when no
+  mode is saved. The theme controller, revision.city, and pkg.dog read the mode through it and use
+  `system` for `null`.

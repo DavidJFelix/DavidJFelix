@@ -8,7 +8,8 @@
 // client it tracks live OS preference changes (matchMedia change) and other
 // tabs' choices (the storage event), so every open tab agrees.
 
-import {type ResolvedColorScheme, type ThemeMode, themeModeSchema} from './schema'
+import type {ResolvedColorScheme, ThemeMode} from './schema'
+import {readStoredThemeMode} from './storage'
 
 // Consumers import the mode vocabulary from here (or from ./react, which
 // re-exports it) so app code never has to reach into ./schema directly.
@@ -31,13 +32,7 @@ export interface ThemeControllerOptions {
 }
 
 function readStoredMode(storageKey: string): ThemeMode {
-  // The schema's catch absorbs invalid values; the try/catch is only for
-  // storage access itself throwing (private mode / denied).
-  try {
-    return themeModeSchema.parse(globalThis.localStorage?.getItem(storageKey))
-  } catch {
-    return 'system'
-  }
+  return readStoredThemeMode(storageKey) ?? 'system'
 }
 
 function writeStoredMode(storageKey: string, mode: ThemeMode): void {

@@ -76,12 +76,16 @@ test('reads a persisted explicit mode', () => {
   controller.destroy()
 })
 
-test('treats an invalid persisted value as system', () => {
+test('an invalid persisted value reads as system and is removed', () => {
   setup()
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   localStorage.setItem('theme', 'blue')
   const controller = createThemeController()
   expect(controller.getState().mode).toBe('system')
+  expect(localStorage.getItem('theme')).toBeNull()
+  expect(warn).toHaveBeenCalledOnce()
   controller.destroy()
+  warn.mockRestore()
 })
 
 test('denied storage access reads as system', () => {

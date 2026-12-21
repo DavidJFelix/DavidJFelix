@@ -130,7 +130,7 @@ what the task makes or checks, and `passThroughEnv` for a secret. The rule's doc
 name in its `allowList` only if the value has no effect on a build output. The root config lists
 three kinds of names:
 
-- Names whose values Vite, Vitest, or Parcel set themselves.
+- Names whose values Vite or Vitest set themselves.
 - Secrets that only the deployed revision.city worker reads.
 - Variables of scripts that mise or a workflow runs outside turbo.
 

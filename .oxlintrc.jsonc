@@ -72,11 +72,10 @@
       "error",
       {
         "allowList": [
-          // Vite, Vitest, and Parcel set the values of these names themselves.
+          // Vite and Vitest set the values of these names themselves.
           "^BASE_URL$",
           "^DEV$",
           "^MODE$",
-          "^NODE_ENV$",
           "^PROD$",
           "^SSR$",
           "^VITEST$",

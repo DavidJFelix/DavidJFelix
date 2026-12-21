@@ -8,13 +8,14 @@ environment variable that the code reads and that `turbo.json` does not list. Th
 The rule found a bug. Strict env mode removed `PREVIEW_URL`, `PLAYWRIGHT_PORT`, and the Cloudflare
 Access and session secrets from `turbo run test:e2e`. That command then tested a local build, even
 when `PREVIEW_URL` was set. The `test:e2e` task now lists each variable that the Playwright configs
-and suites read, with the secrets in `passThroughEnv`.
+and suites read, with the secrets in `passThroughEnv`. The `build` and `test` tasks list `NODE_ENV`,
+because Vite, Parcel, and Vitest keep its value when it is set.
 
 The other findings are names whose values have no effect on a build output. The rule's documentation
 allows such names in its `allowList`, and the root config lists them:
 
-- Vite's built-in names (such as `MODE`, `DEV`, and `SSR`), `NODE_ENV`, and `VITEST`, which Vite,
-  Parcel, and Vitest set themselves.
+- Vite's built-in names (such as `MODE`, `DEV`, and `SSR`) and `VITEST`, which Vite and Vitest set
+  themselves.
 - The secrets that only the revision.city worker reads.
 - The variables of scripts that mise or a workflow runs outside turbo.
 

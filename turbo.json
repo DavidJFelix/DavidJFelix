@@ -70,8 +70,10 @@
       // into the build output (Astro PUBLIC_, Vite VITE_PUBLIC_, Nuxt
       // NUXT_PUBLIC_). In strict env mode, turbo hashes and passes an unlisted
       // name only if it detects the app's framework. List each new public name
-      // here.
+      // here. Vite and Parcel keep a NODE_ENV that is set, and pick one from
+      // the command only when it is not.
       "env": [
+        "NODE_ENV",
         "SENTRY_ORG",
         "SENTRY_PROJECT",
         "STANDARD_SITE_RESOLVE",
@@ -108,7 +110,9 @@
       ]
     },
     "test": {
-      "dependsOn": ["topological"]
+      "dependsOn": ["topological"],
+      // Vitest keeps a NODE_ENV that is set, and uses `test` only when it is not.
+      "env": ["NODE_ENV"]
     },
     // Gates that must actually execute, never replay a hash hit: the smoke
     // boot and the e2e suites are what prove a deployable app still works.

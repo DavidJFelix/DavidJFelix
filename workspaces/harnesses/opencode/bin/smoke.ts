@@ -57,6 +57,10 @@
 // 12. Each model call of all requests must have the caps of a model call of the
 //    tool loop in revision.city. An answer call has them without reasoning.
 //
+// The model server sends each reply in small pieces, so each request with an
+// answer tool also proves that the harness passes on events that the network
+// splits.
+//
 // The Worker serves these paths only when SMOKE_TEST is `true`, which only this
 // script sets.
 //
@@ -299,18 +303,36 @@ function holdStream(call: ModelCall, signal: AbortSignal): Response {
   )
 }
 
+// The network can end a chunk in the middle of an event, so each stream from
+// `streamAnswer` comes in small pieces.
+const PIECE_LENGTH = 16
+const PIECE_DELAY_MS = 2
+
 // One streamed chat completion in the format of OpenRouter: the message, the
 // finish reason, and then the usage.
 function streamAnswer(call: ModelCall): Response {
   const delta = reply(call)
   const chunk = (fields: object) => chunkOf(call, fields)
+  const text = [
+    chunk({choices: [{index: 0, delta, finish_reason: null}]}),
+    chunk({choices: [{index: 0, delta: {}, finish_reason: finishReason(call, delta)}]}),
+    chunk({choices: [], usage: USAGE}),
+    'data: [DONE]\n\n',
+  ].join('')
+  const encoder = new TextEncoder()
+  let sent = 0
   return new Response(
-    [
-      chunk({choices: [{index: 0, delta, finish_reason: null}]}),
-      chunk({choices: [{index: 0, delta: {}, finish_reason: finishReason(call, delta)}]}),
-      chunk({choices: [], usage: USAGE}),
-      'data: [DONE]\n\n',
-    ].join(''),
+    new ReadableStream({
+      async pull(controller) {
+        if (sent >= text.length) {
+          controller.close()
+          return
+        }
+        await Bun.sleep(PIECE_DELAY_MS)
+        controller.enqueue(encoder.encode(text.slice(sent, sent + PIECE_LENGTH)))
+        sent += PIECE_LENGTH
+      },
+    }),
     {headers: {'content-type': 'text/event-stream'}},
   )
 }

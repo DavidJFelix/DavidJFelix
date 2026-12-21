@@ -44,16 +44,16 @@ type Frontmatter = z.infer<typeof frontmatterSchema>
 
 async function loadPosts(): Promise<Array<{slug: string; data: Frontmatter}>> {
   const entries = await readdir(BLOG_DIR, {recursive: true})
-  const posts: Array<{slug: string; data: Frontmatter}> = []
-  for (const entry of entries) {
+  const posts = entries.flatMap((entry) => {
     const slug = POST_FILE.exec(entry)?.[1]
-    if (slug === undefined) {
-      continue
-    }
-    const raw = await readFile(`${BLOG_DIR}/${entry}`, 'utf8')
-    posts.push({slug, data: frontmatterSchema.parse(matter(raw).data)})
-  }
-  return posts
+    return slug === undefined ? [] : [{entry, slug}]
+  })
+  return Promise.all(
+    posts.map(async ({entry, slug}) => {
+      const raw = await readFile(`${BLOG_DIR}/${entry}`, 'utf8')
+      return {slug, data: frontmatterSchema.parse(matter(raw).data)}
+    }),
+  )
 }
 
 async function connect(): Promise<AtpAgent> {
@@ -72,27 +72,29 @@ async function connect(): Promise<AtpAgent> {
   return agent
 }
 
-async function listExisting(agent: AtpAgent, collection: string): Promise<Array<ExistingRecord>> {
-  const records: Array<ExistingRecord> = []
-  let cursor: string | undefined
-  do {
-    const {data} = await agent.com.atproto.repo.listRecords({
-      repo: ATPROTO_DID,
-      collection,
-      limit: 100,
-      cursor,
-    })
-    for (const record of data.records) {
-      const {path, site} = record.value
-      records.push({
-        rkey: rkeyFromUri(record.uri),
-        path: typeof path === 'string' ? path : undefined,
-        site: typeof site === 'string' ? site : undefined,
-      })
+// Each page asks for the next one with the cursor it returned.
+async function listExisting(
+  agent: AtpAgent,
+  collection: string,
+  cursor?: string,
+): Promise<Array<ExistingRecord>> {
+  const {data} = await agent.com.atproto.repo.listRecords({
+    repo: ATPROTO_DID,
+    collection,
+    limit: 100,
+    cursor,
+  })
+  const records = data.records.map((record) => {
+    const {path, site} = record.value
+    return {
+      rkey: rkeyFromUri(record.uri),
+      path: typeof path === 'string' ? path : undefined,
+      site: typeof site === 'string' ? site : undefined,
     }
-    cursor = data.cursor
-  } while (cursor)
-  return records
+  })
+  return data.cursor
+    ? [...records, ...(await listExisting(agent, collection, data.cursor))]
+    : records
 }
 
 function documentRecord(slug: string, data: Frontmatter): Record<string, unknown> {
@@ -140,6 +142,7 @@ async function syncDocuments(agent: AtpAgent): Promise<number> {
   for (const action of planDocumentActions(existing, desired, publicationUri())) {
     if (action.kind === 'create') {
       // No rkey -> the PDS assigns a TID.
+      // oxlint-disable-next-line eslint/no-await-in-loop -- one write at a time keeps the PDS from rate limiting the sync
       await agent.com.atproto.repo.createRecord({
         repo: ATPROTO_DID,
         collection: DOCUMENT_COLLECTION,
@@ -147,6 +150,7 @@ async function syncDocuments(agent: AtpAgent): Promise<number> {
       })
       console.log(`created document '${action.slug}'`)
     } else {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- one write at a time keeps the PDS from rate limiting the sync
       await agent.com.atproto.repo.putRecord({
         repo: ATPROTO_DID,
         collection: DOCUMENT_COLLECTION,

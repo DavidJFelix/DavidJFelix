@@ -65,11 +65,11 @@ function splitAt(bytes: Uint8Array, cuts: readonly number[]): Uint8Array[] {
 async function collectFiles(
   body: ReadableStream<Uint8Array>,
 ): Promise<{fallback: string | undefined; files: string[]}> {
-  const files: string[] = []
-  const fallback = await streamGitPatchFiles(body, async (fileText) => {
-    files.push(fileText)
-  })
-  return {fallback, files}
+  const items = await Array.fromAsync(streamGitPatchFiles(body))
+  return {
+    fallback: items.find((item) => item.kind === 'fallback')?.patchContent,
+    files: items.flatMap((item) => (item.kind === 'file' ? [item.fileText] : [])),
+  }
 }
 
 test.each([
@@ -211,14 +211,12 @@ test('the files of a patch are its text cut at each file start, with nothing los
   )
 })
 
-test('the reader lock is released when the file callback throws', async () => {
+test('the reader lock is released when the reader stops early', async () => {
   const body = streamOf([SINGLE_COMMIT_PATCH])
-  const failure = new Error('viewer rejected the file')
 
-  await expect(
-    streamGitPatchFiles(body, async () => {
-      throw failure
-    }),
-  ).rejects.toBe(failure)
+  for await (const item of streamGitPatchFiles(body)) {
+    expect(item.kind).toBe('file')
+    break
+  }
   expect(body.locked).toBe(false)
 })

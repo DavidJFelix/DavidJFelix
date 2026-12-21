@@ -30,14 +30,16 @@ async function openDiff(page: Page): Promise<void> {
   await expect(page.getByText('export class Widget').first()).toBeVisible()
 }
 
-async function tabTo(page: Page, target: Locator): Promise<void> {
-  for (let press = 0; press < MAX_TAB_PRESSES; press += 1) {
-    if (await target.evaluate((element) => element === document.activeElement)) {
-      return
-    }
-    await page.keyboard.press('Tab')
+// Each press moves focus on from where the last one left it.
+async function tabTo(page: Page, target: Locator, pressesLeft = MAX_TAB_PRESSES): Promise<void> {
+  if (await target.evaluate((element) => element === document.activeElement)) {
+    return
   }
-  throw new Error(`Tab did not reach the target in ${MAX_TAB_PRESSES} presses`)
+  if (pressesLeft === 0) {
+    throw new Error(`Tab did not reach the target in ${MAX_TAB_PRESSES} presses`)
+  }
+  await page.keyboard.press('Tab')
+  return tabTo(page, target, pressesLeft - 1)
 }
 
 async function readOutline(target: Locator): Promise<{style: string; color: string; text: string}> {
@@ -47,20 +49,23 @@ async function readOutline(target: Locator): Promise<{style: string; color: stri
   })
 }
 
+async function expectTextColorOutline(page: Page, name: string): Promise<void> {
+  const target = page.getByRole('button', {name})
+  await tabTo(page, target)
+  // The Button recipe transitions colors, so wait for the outline color to settle.
+  await expect
+    .poll(async () => {
+      const outline = await readOutline(target)
+      return outline.style === 'solid' && outline.color === outline.text
+    })
+    .toBe(true)
+}
+
 test('keyboard focus shows a text color outline on a chrome button and a sidebar toggle', async ({
   page,
 }) => {
   await openDiff(page)
 
-  for (const name of ['Display settings', 'Diff Stats']) {
-    const target = page.getByRole('button', {name})
-    await tabTo(page, target)
-    // The Button recipe transitions colors, so wait for the outline color to settle.
-    await expect
-      .poll(async () => {
-        const outline = await readOutline(target)
-        return outline.style === 'solid' && outline.color === outline.text
-      })
-      .toBe(true)
-  }
+  await expectTextColorOutline(page, 'Display settings')
+  await expectTextColorOutline(page, 'Diff Stats')
 })

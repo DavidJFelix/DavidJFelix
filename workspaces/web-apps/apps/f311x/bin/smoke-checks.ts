@@ -46,29 +46,43 @@ export async function runSmoke(
   urls: string[],
   {attempts, retryDelayMs}: {attempts: number; retryDelayMs: number},
 ): Promise<Array<string>> {
-  const failures: Array<string> = []
-  for (const url of urls) {
-    let lastProblem = 'unreachable'
-    let passed = false
-    for (let attempt = 1; attempt <= attempts; attempt++) {
-      try {
-        const problem = await checkUrl(url)
-        if (problem === null) {
-          console.log(`OK: ${url} serves a production bundle`)
-          passed = true
-          break
-        }
-        lastProblem = problem
-      } catch (err) {
-        lastProblem = err instanceof Error ? err.message : String(err)
+  const problems = await Promise.all(
+    urls.map(async (url) => {
+      const problem = await checkWithRetries({url, attemptsLeft: attempts, retryDelayMs})
+      if (problem === null) {
+        console.log(`OK: ${url} serves a production bundle`)
+        return []
       }
-      if (attempt < attempts) {
-        await Bun.sleep(retryDelayMs)
-      }
-    }
-    if (!passed) {
-      failures.push(`${url}: ${lastProblem}`)
-    }
+      return [`${url}: ${problem}`]
+    }),
+  )
+  return problems.flat()
+}
+
+interface CheckWithRetriesParams {
+  url: string
+  attemptsLeft: number
+  retryDelayMs: number
+}
+
+// Each attempt runs only after the last one failed and the delay passed.
+async function checkWithRetries({
+  url,
+  attemptsLeft,
+  retryDelayMs,
+}: CheckWithRetriesParams): Promise<string | null> {
+  if (attemptsLeft < 1) {
+    return 'unreachable'
   }
-  return failures
+  let problem: string | null
+  try {
+    problem = await checkUrl(url)
+  } catch (err) {
+    problem = err instanceof Error ? err.message : String(err)
+  }
+  if (problem === null || attemptsLeft === 1) {
+    return problem
+  }
+  await Bun.sleep(retryDelayMs)
+  return checkWithRetries({url, attemptsLeft: attemptsLeft - 1, retryDelayMs})
 }

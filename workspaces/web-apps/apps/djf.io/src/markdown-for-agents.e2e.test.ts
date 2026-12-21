@@ -36,13 +36,15 @@ test('html stays the default for browsers', async ({request}) => {
   const browserAccept =
     'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8'
   // no explicit header sends Playwright's default */*; both must get HTML
-  for (const headers of [undefined, {accept: browserAccept}]) {
-    const response = await request.get('/', {headers})
-    expect(response.status()).toBe(200)
-    expect(response.headers()['content-type']).toContain('text/html')
-    expect(response.headers().vary).toBe('accept')
-    expect(await response.text()).toContain('<!DOCTYPE html>')
-  }
+  await Promise.all(
+    [undefined, {accept: browserAccept}].map(async (headers) => {
+      const response = await request.get('/', {headers})
+      expect(response.status()).toBe(200)
+      expect(response.headers()['content-type']).toContain('text/html')
+      expect(response.headers().vary).toBe('accept')
+      expect(await response.text()).toContain('<!DOCTYPE html>')
+    }),
+  )
 })
 
 test('non-html responses ignore the markdown accept header', async ({request}) => {

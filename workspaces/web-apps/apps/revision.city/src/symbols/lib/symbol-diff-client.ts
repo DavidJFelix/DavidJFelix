@@ -1,4 +1,5 @@
 import {isRecord} from '@/lib/json-read'
+import {streamChunks} from '@/lib/stream-chunks'
 import type {SymbolChange, SymbolDiff, SymbolDiffSummary} from './code-symbol'
 
 export interface SymbolDiffRequest {
@@ -79,15 +80,10 @@ export async function streamSymbolDiffs({
     throw new Error('Symbol lookup returned no results.')
   }
 
-  const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
 
-  for (;;) {
-    const {done, value} = await reader.read()
-    if (done) {
-      break
-    }
+  for await (const value of streamChunks(response.body)) {
     buffer += decoder.decode(value, {stream: true})
 
     // A chunk can split a line, so only whole lines are parsed; the remainder

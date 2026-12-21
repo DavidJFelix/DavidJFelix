@@ -1,3 +1,5 @@
+import {useMemo} from 'react'
+
 import {css, cx} from 'styled-system/css'
 
 import {getCommentPersona} from '@/diffs/lib/annotation'
@@ -12,6 +14,7 @@ interface CommentAuthorAvatarProps {
 // 32px; pass className to override for other sizes.
 export function CommentAuthorAvatar({seed, className}: CommentAuthorAvatarProps) {
   const {name, color, initial} = getCommentPersona(seed)
+  const swatchStyle = useMemo(() => ({backgroundColor: color}), [color])
   return (
     <div
       className={css({
@@ -33,7 +36,7 @@ export function CommentAuthorAvatar({seed, className}: CommentAuthorAvatarProps)
     >
       <span
         aria-hidden="true"
-        style={{backgroundColor: color}}
+        style={swatchStyle}
         className={cx(
           css({
             display: 'flex',

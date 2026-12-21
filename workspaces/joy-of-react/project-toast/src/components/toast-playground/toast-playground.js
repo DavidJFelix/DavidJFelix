@@ -7,6 +7,7 @@ import ToastShelf from '../toast-shelf'
 import styles from './toast-playground.module.css'
 
 const VARIANT_OPTIONS = ['notice', 'warning', 'success', 'error']
+const MESSAGE_LABEL_STYLE = {alignSelf: 'baseline'}
 
 function ToastPlayground() {
   const [message, setMessage] = React.useState('')
@@ -40,7 +41,7 @@ function ToastPlayground() {
 
       <form className={styles.controlsWrapper} onSubmit={handleSubmit}>
         <div className={styles.row}>
-          <label htmlFor="message" className={styles.label} style={{alignSelf: 'baseline'}}>
+          <label htmlFor="message" className={styles.label} style={MESSAGE_LABEL_STYLE}>
             Message
           </label>
           <div className={styles.inputWrapper}>

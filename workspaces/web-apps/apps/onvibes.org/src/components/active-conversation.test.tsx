@@ -10,6 +10,8 @@ const NOW = 1_700_000_000_000
 
 function noop() {}
 
+const FRAME_STYLE = {height: 480}
+
 // A hanging reply parks here forever, until the client cancels the stream.
 const forever = new Promise<never>(() => {})
 
@@ -89,7 +91,7 @@ function stubChat(...responses: Array<() => Response>) {
 async function renderActive(conversation = createConversation({id: 'thread', now: NOW})) {
   const onMessagesChange = vi.fn<(change: MessagesChange) => void>()
   const screen = await render(
-    <div style={{height: 480}}>
+    <div style={FRAME_STYLE}>
       <ActiveConversation
         conversation={conversation}
         onMessagesChange={onMessagesChange}

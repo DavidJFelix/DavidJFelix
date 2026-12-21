@@ -1,18 +1,76 @@
 'use client'
 
+import type {CSSProperties} from 'react'
 import {cn} from '@/lib/utils'
 
-// The decorative loaders below render fixed-length lists that never reorder.
-// Precompute stable keys so each item has a constant identity instead of being
-// keyed on its map index.
-const stableKeys = (prefix: string, count: number): string[] =>
-  Array.from({length: count}, (_, i) => `${prefix}-${i}`)
+type LoaderSize = 'sm' | 'md' | 'lg'
 
-const CLASSIC_BAR_KEYS = stableKeys('classic-bar', 12)
-const DOTS_DOT_KEYS = stableKeys('dots-dot', 3)
-const TYPING_DOT_KEYS = stableKeys('typing-dot', 3)
-const WAVE_BAR_KEYS = stableKeys('wave-bar', 5)
-const BARS_BAR_KEYS = stableKeys('bars-bar', 3)
+interface StaggeredItem {
+  key: string
+  style: CSSProperties
+}
+
+// The decorative loaders below render fixed-length lists that never reorder.
+// Each item's key and style depend only on its position, so they are built once here.
+const staggeredItems = (
+  prefix: string,
+  count: number,
+  styleAt: (i: number) => CSSProperties,
+): StaggeredItem[] =>
+  Array.from({length: count}, (_, i) => ({key: `${prefix}-${i}`, style: styleAt(i)}))
+
+const CLASSIC_BAR_SIZES: Record<
+  LoaderSize,
+  {height: string; width: string; half: string; radius: string}
+> = {
+  sm: {height: '6px', width: '1.5px', half: '0.75px', radius: '10px'},
+  md: {height: '8px', width: '2px', half: '1px', radius: '12px'},
+  lg: {height: '10px', width: '2.5px', half: '1.25px', radius: '14px'},
+}
+
+const classicBars = (size: LoaderSize): StaggeredItem[] => {
+  const {height, width, half, radius} = CLASSIC_BAR_SIZES[size]
+  return staggeredItems('classic-bar', 12, (i) => ({
+    top: '0',
+    left: '50%',
+    marginLeft: `-${half}`,
+    transformOrigin: `${half} ${radius}`,
+    transform: `rotate(${i * 30}deg)`,
+    opacity: 0,
+    animationDelay: `${i * 0.1}s`,
+    height,
+    width,
+  }))
+}
+
+const CLASSIC_BARS: Record<LoaderSize, StaggeredItem[]> = {
+  sm: classicBars('sm'),
+  md: classicBars('md'),
+  lg: classicBars('lg'),
+}
+
+const DOTS_DOTS = staggeredItems('dots-dot', 3, (i) => ({animationDelay: `${i * 160}ms`}))
+const TYPING_DOTS = staggeredItems('typing-dot', 3, (i) => ({animationDelay: `${i * 250}ms`}))
+
+const WAVE_BAR_HEIGHTS: Record<LoaderSize, string[]> = {
+  sm: ['6px', '9px', '12px', '9px', '6px'],
+  md: ['8px', '12px', '16px', '12px', '8px'],
+  lg: ['10px', '15px', '20px', '15px', '10px'],
+}
+
+const waveBars = (size: LoaderSize): StaggeredItem[] =>
+  staggeredItems('wave-bar', 5, (i) => ({
+    animationDelay: `${i * 100}ms`,
+    height: WAVE_BAR_HEIGHTS[size][i],
+  }))
+
+const WAVE_BARS: Record<LoaderSize, StaggeredItem[]> = {
+  sm: waveBars('sm'),
+  md: waveBars('md'),
+  lg: waveBars('lg'),
+}
+
+const BARS_BARS = staggeredItems('bars-bar', 3, (i) => ({animationDelay: `${i * 0.2}s`}))
 
 export interface LoaderProps {
   variant?:
@@ -72,30 +130,14 @@ export function ClassicLoader({
     lg: 'size-6',
   }
 
-  const barSizes = {
-    sm: {height: '6px', width: '1.5px'},
-    md: {height: '8px', width: '2px'},
-    lg: {height: '10px', width: '2.5px'},
-  }
-
   return (
     <div className={cn('relative', sizeClasses[size], className)}>
       <div className="absolute h-full w-full">
-        {CLASSIC_BAR_KEYS.map((key, i) => (
+        {CLASSIC_BARS[size].map(({key, style}) => (
           <div
             key={key}
             className="bg-primary absolute animate-[spinner-fade_1.2s_linear_infinite] rounded-full"
-            style={{
-              top: '0',
-              left: '50%',
-              marginLeft: size === 'sm' ? '-0.75px' : size === 'lg' ? '-1.25px' : '-1px',
-              transformOrigin: `${size === 'sm' ? '0.75px' : size === 'lg' ? '1.25px' : '1px'} ${size === 'sm' ? '10px' : size === 'lg' ? '14px' : '12px'}`,
-              transform: `rotate(${i * 30}deg)`,
-              opacity: 0,
-              animationDelay: `${i * 0.1}s`,
-              height: barSizes[size].height,
-              width: barSizes[size].width,
-            }}
+            style={style}
           />
         ))}
       </div>
@@ -172,16 +214,14 @@ export function DotsLoader({
 
   return (
     <div className={cn('flex items-center space-x-1', containerSizes[size], className)}>
-      {DOTS_DOT_KEYS.map((key, i) => (
+      {DOTS_DOTS.map(({key, style}) => (
         <div
           key={key}
           className={cn(
             'bg-primary animate-[bounce-dots_1.4s_ease-in-out_infinite] rounded-full',
             dotSizes[size],
           )}
-          style={{
-            animationDelay: `${i * 160}ms`,
-          }}
+          style={style}
         />
       ))}
       <span className="sr-only">Loading</span>
@@ -210,13 +250,11 @@ export function TypingLoader({
 
   return (
     <div className={cn('flex items-center space-x-1', containerSizes[size], className)}>
-      {TYPING_DOT_KEYS.map((key, i) => (
+      {TYPING_DOTS.map(({key, style}) => (
         <div
           key={key}
           className={cn('bg-primary animate-[typing_1s_infinite] rounded-full', dotSizes[size])}
-          style={{
-            animationDelay: `${i * 250}ms`,
-          }}
+          style={style}
         />
       ))}
       <span className="sr-only">Loading</span>
@@ -243,25 +281,16 @@ export function WaveLoader({
     lg: 'h-6',
   }
 
-  const heights = {
-    sm: ['6px', '9px', '12px', '9px', '6px'],
-    md: ['8px', '12px', '16px', '12px', '8px'],
-    lg: ['10px', '15px', '20px', '15px', '10px'],
-  }
-
   return (
     <div className={cn('flex items-center gap-0.5', containerSizes[size], className)}>
-      {WAVE_BAR_KEYS.map((key, i) => (
+      {WAVE_BARS[size].map(({key, style}) => (
         <div
           key={key}
           className={cn(
             'bg-primary animate-[wave_1s_ease-in-out_infinite] rounded-full',
             barWidths[size],
           )}
-          style={{
-            animationDelay: `${i * 100}ms`,
-            height: heights[size][i],
-          }}
+          style={style}
         />
       ))}
       <span className="sr-only">Loading</span>
@@ -290,16 +319,14 @@ export function BarsLoader({
 
   return (
     <div className={cn('flex', containerSizes[size], className)}>
-      {BARS_BAR_KEYS.map((key, i) => (
+      {BARS_BARS.map(({key, style}) => (
         <div
           key={key}
           className={cn(
             'bg-primary h-full animate-[wave-bars_1.2s_ease-in-out_infinite]',
             barWidths[size],
           )}
-          style={{
-            animationDelay: `${i * 0.2}s`,
-          }}
+          style={style}
         />
       ))}
       <span className="sr-only">Loading</span>

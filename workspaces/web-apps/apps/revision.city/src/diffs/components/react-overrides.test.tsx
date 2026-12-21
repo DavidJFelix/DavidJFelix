@@ -1,11 +1,12 @@
 import '@testing-library/jest-dom/vitest'
-import type {CodeViewHandle} from '@pierre/diffs/react'
+import type {CodeViewHandle, CodeViewProps} from '@pierre/diffs/react'
 import type {ThemeLike} from '@pierre/theming'
 import {render, screen} from '@testing-library/react'
 import {act, createRef} from 'react'
 import {createRoot, type Root} from 'react-dom/client'
 import {expect, test} from 'vitest'
 import type {ChromeMapping} from '@/diffs/lib/theme/chrome-theme-props'
+import type {DiffThemeInput} from '@/diffs/lib/theme/diff-theme-props'
 import type {ThemeInput} from '@/diffs/lib/theme/theme-source'
 import {OverridableThemeSourceProvider} from './contexts/overridable-theme-source-provider'
 import {useChromeThemeProps} from './hooks/use-chrome-theme-props'
@@ -48,6 +49,13 @@ const darkTheme: ThemeLike = {
   },
 }
 
+const CALLER_OPTIONS: CodeViewProps<undefined, undefined>['options'] = {
+  theme: {light: 'old-light', dark: 'old-dark'},
+  themeType: 'system',
+}
+const ACTIVE_THEME_PAIR: DiffThemeInput = {light: 'pierre-light', dark: 'pierre-dark'}
+const PER_COMPONENT_THEME_PAIR: ThemeInput = {light: lightTheme, dark: darkTheme}
+
 const themeNameMapping: ChromeMapping = (_chrome, theme) => ({
   '--test-theme-name': theme.name ?? '',
 })
@@ -76,11 +84,8 @@ test('React themed component overrides: ThemedCodeView preserves caller themeTyp
       <ThemedCodeView
         ref={codeViewRef}
         disableWorkerPool
-        options={{
-          theme: {light: 'old-light', dark: 'old-dark'},
-          themeType: 'system',
-        }}
-        theme={{light: 'pierre-light', dark: 'pierre-dark'}}
+        options={CALLER_OPTIONS}
+        theme={ACTIVE_THEME_PAIR}
       />,
     )
     await flushReact()
@@ -101,7 +106,7 @@ test('React themed component overrides: per-component theme pairs use the provid
   // given
   render(
     <OverridableThemeSourceProvider theme={darkTheme}>
-      <ChromeThemedDiv theme={{light: lightTheme, dark: darkTheme}} />
+      <ChromeThemedDiv theme={PER_COMPONENT_THEME_PAIR} />
     </OverridableThemeSourceProvider>,
   )
 

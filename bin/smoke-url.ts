@@ -71,22 +71,20 @@ export async function retryCheck({
   retryDelayMs,
   sleep,
 }: RetryCheckParams): Promise<string | null> {
-  let lastProblem = 'unreachable'
-  for (let attempt = 1; attempt <= attempts; attempt++) {
-    try {
-      const problem = await check()
-      if (problem === null) {
-        return null
-      }
-      lastProblem = problem
-    } catch (err) {
-      lastProblem = err instanceof Error ? err.message : String(err)
-    }
-    if (attempt < attempts) {
-      await sleep(retryDelayMs)
-    }
+  if (attempts < 1) {
+    return 'unreachable'
   }
-  return lastProblem
+  let problem: string | null
+  try {
+    problem = await check()
+  } catch (err) {
+    problem = err instanceof Error ? err.message : String(err)
+  }
+  if (problem === null || attempts === 1) {
+    return problem
+  }
+  await sleep(retryDelayMs)
+  return retryCheck({check, attempts: attempts - 1, retryDelayMs, sleep})
 }
 
 if (import.meta.main) {
@@ -113,22 +111,21 @@ if (import.meta.main) {
   }
   const headers = accessHeaders(process.env)
 
+  // Routes and probes are independent, so they all run at once.
+  const results = await Promise.all([
+    ...routes.map(async (route) => ({
+      problem: await retryCheck({...retry, check: () => checkRoute({base, route, fetch, headers})}),
+      passed: `OK: ${new URL(route, base).href} serves a working bundle`,
+    })),
+    ...probes.map(async (probe) => ({
+      problem: await retryCheck({...retry, check: () => checkProbe({base, probe, fetch})}),
+      passed: `OK: ${probeName(probe)} answers HTTP ${probe.status}`,
+    })),
+  ])
   const failures: Array<string> = []
-  for (const route of routes) {
-    const problem = await retryCheck({
-      ...retry,
-      check: () => checkRoute({base, route, fetch, headers}),
-    })
+  for (const {problem, passed} of results) {
     if (problem === null) {
-      console.log(`OK: ${new URL(route, base).href} serves a working bundle`)
-    } else {
-      failures.push(problem)
-    }
-  }
-  for (const probe of probes) {
-    const problem = await retryCheck({...retry, check: () => checkProbe({base, probe, fetch})})
-    if (problem === null) {
-      console.log(`OK: ${probeName(probe)} answers HTTP ${probe.status}`)
+      console.log(passed)
     } else {
       failures.push(problem)
     }

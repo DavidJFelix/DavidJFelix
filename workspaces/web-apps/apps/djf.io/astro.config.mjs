@@ -81,9 +81,11 @@ function sitemapAliasIntegration() {
     name: 'sitemap-alias',
     hooks: {
       'astro:build:done': async ({dir}) => {
-        for (const alias of ['sitemap.xml', 'sitemap_index.xml']) {
-          await copyFile(new URL('sitemap-index.xml', dir), new URL(alias, dir))
-        }
+        await Promise.all(
+          ['sitemap.xml', 'sitemap_index.xml'].map((alias) =>
+            copyFile(new URL('sitemap-index.xml', dir), new URL(alias, dir)),
+          ),
+        )
       },
     },
   }

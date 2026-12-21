@@ -174,12 +174,15 @@ async function readFragments(fragmentsDir: string): Promise<Fragment[]> {
   } catch {
     return []
   }
+  const fragmentNames = names
+    .toSorted()
+    .filter((name) => name !== 'README.md' && !name.startsWith('.'))
+  const bodies = await Promise.all(
+    fragmentNames.map(async (name) => (await Bun.file(join(fragmentsDir, name)).text()).trim()),
+  )
   const errors: string[] = []
   const fragments: Fragment[] = []
-  for (const name of names.toSorted()) {
-    if (name === 'README.md' || name.startsWith('.')) {
-      continue
-    }
+  for (const [index, name] of fragmentNames.entries()) {
     const parsed = parseFragmentName(name)
     if (!parsed) {
       errors.push(
@@ -188,7 +191,7 @@ async function readFragments(fragmentsDir: string): Promise<Fragment[]> {
       )
       continue
     }
-    const body = (await Bun.file(join(fragmentsDir, name)).text()).trim()
+    const body = bodies[index] ?? ''
     if (body === '') {
       errors.push(`${name}: fragment is empty`)
       continue
@@ -230,20 +233,20 @@ export async function rollupChangelog({
   }
 
   const months = [...new Set(fragments.map((fragment) => fragment.month))].toSorted()
-  for (const month of months) {
-    const path = join(changelogDir, `${month}.md`)
-    const file = Bun.file(path)
-    const content = (await file.exists()) ? await file.text() : null
-    const doc = parseMonthFile({month, content})
-    const folded = foldFragments({
-      doc,
-      fragments: fragments.filter((fragment) => fragment.month === month),
-    })
-    await Bun.write(path, renderMonthFile(folded))
-  }
-  for (const fragment of fragments) {
-    await rm(join(fragmentsDir, fragment.name))
-  }
+  await Promise.all(
+    months.map(async (month) => {
+      const path = join(changelogDir, `${month}.md`)
+      const file = Bun.file(path)
+      const content = (await file.exists()) ? await file.text() : null
+      const doc = parseMonthFile({month, content})
+      const folded = foldFragments({
+        doc,
+        fragments: fragments.filter((fragment) => fragment.month === month),
+      })
+      await Bun.write(path, renderMonthFile(folded))
+    }),
+  )
+  await Promise.all(fragments.map((fragment) => rm(join(fragmentsDir, fragment.name))))
   await refreshFilesList(changelogDir)
   return {folded: fragments.length, months}
 }

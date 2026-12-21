@@ -419,7 +419,14 @@ export function usePatchLoader({
           publishTreeSourceIfNeeded()
         }
 
-        const fallbackPatchContent = await streamGitPatchFiles(response.body, appendStreamedFile)
+        let fallbackPatchContent: string | undefined
+        for await (const item of streamGitPatchFiles(response.body)) {
+          if (item.kind === 'file') {
+            await appendStreamedFile(item.fileText)
+          } else {
+            fallbackPatchContent = item.patchContent
+          }
+        }
         await publishPendingData()
         publishTreeSource()
         if (!isNullish(fallbackPatchContent)) {

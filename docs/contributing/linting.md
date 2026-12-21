@@ -28,16 +28,27 @@ disappear -- fix the actual issue. Two shortcuts are specifically banned:
   `noSvgWithoutTitle` -- give the SVG a `<title>` or `role="img"` + `aria-label` instead (see any
   `apps/*/public/favicon.svg`).
 
-A single-line `// oxlint-disable-next-line <rule> -- <why>` is the one escape hatch, and only for a
-finding you can prove is wrong -- almost always a module the resolver cannot follow, where another
-checker already enforces the real contract. Name the rule, never a whole file or block, and say in
-the comment what makes the finding false and what does enforce it. Existing uses:
+A single-line `// oxlint-disable-next-line <rule> -- <why>` is the one escape hatch, and it has two
+uses only: a finding you can prove is wrong, or a case that the rule's own documentation names as a
+caveat (see below). A wrong finding is almost always a module the resolver cannot follow, where
+another checker already enforces the real contract. Name the rule, never a whole file or block, and
+say in the comment what makes the finding false and what does enforce it. Existing uses:
 `apps/*/astro.config.mjs` (adapter default exports behind conditional exports) and
 `apps/revision.city/src/diffs/components/worker-pool-context.tsx` (Vite's `?worker` suffix, enforced
 by `vite/client`'s ambient module declaration), and two effects in `apps/revision.city` whose
 dependency is a trigger the effect does not read (`hooks/use-patch-loader.ts` reruns on a retry,
-`diffs-header.tsx` scrolls again when the view changes). Prefer pinning the tool back if a linter
-bump makes a rule newly wrong across many files -- the escape hatch is for one-offs.
+`diffs-header.tsx` scrolls again when the view changes).
+
+Assume the rule is right and find out why before you call a finding wrong. For the caveat use,
+`eslint/no-await-in-loop` names loops whose iterations depend on each other. Most of those have a
+better shape: `for await` over a stream, recursion for pagination and retries, and `Promise.all` for
+independent work. The disables that remain are `apps/revision.city/src/lib/stream-chunks.ts` (the
+manual stream read for browsers older than the Vite build target allows for async iteration) and the
+writes in `apps/djf.io/bin/sync-standard-site.ts` (one at a time, so the PDS does not rate limit the
+sync).
+
+Prefer pinning the tool back if a linter bump makes a rule newly wrong across many files -- the
+escape hatch is for one-offs.
 
 ## Rust
 

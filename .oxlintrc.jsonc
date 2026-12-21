@@ -22,10 +22,10 @@
   "rules": {
     // Still at warn while their findings are fixed, one rule per PR. Each moves to error, or
     // leaves this list, when its last finding is gone.
-    "eslint/no-await-in-loop": "warn",
     "react-perf/jsx-no-new-function-as-prop": "warn",
     "react-perf/jsx-no-new-object-as-prop": "warn",
 
+    "eslint/no-await-in-loop": "error",
     "typescript/no-unsafe-type-assertion": "error",
     "import/no-unassigned-import": [
       "error",

@@ -60,8 +60,8 @@ export interface PaginateParams<T> {
 // A failed first page goes back to the caller, because the compare endpoint
 // uses a 404 or 422 as a signal.
 export async function paginate<T>({gh, path, items}: PaginateParams<T>): Promise<Page<T>> {
-  const all: T[] = []
-  for (let page = 1; ; page++) {
+  // Each page asks for the next one only once it came back full.
+  const readFrom = async (page: number): Promise<Page<T>> => {
     const pagePath = `${path}?per_page=${PAGE_SIZE}&page=${page}`
     const res = await gh('GET', pagePath)
     if (res.status !== 200) {
@@ -71,12 +71,13 @@ export async function paginate<T>({gh, path, items}: PaginateParams<T>): Promise
       throw ghError('GET', pagePath, res)
     }
     const batch = items(res.body)
-    all.push(...batch)
     if (batch.length < PAGE_SIZE) {
-      break
+      return {ok: true, items: batch}
     }
+    const rest = await readFrom(page + 1)
+    return rest.ok ? {ok: true, items: [...batch, ...rest.items]} : rest
   }
-  return {ok: true, items: all}
+  return readFrom(1)
 }
 
 export async function listAll<T>(params: PaginateParams<T>): Promise<readonly T[]> {

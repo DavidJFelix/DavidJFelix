@@ -15,8 +15,11 @@ const FORBIDDEN = [
 const glob = new Glob('src/{content,drafts}/**/*.{md,mdx}')
 let violations = 0
 
-for (const path of glob.scanSync('.')) {
-  const lines = (await Bun.file(path).text()).split('\n')
+const paths = [...glob.scanSync('.')]
+const texts = await Promise.all(paths.map((path) => Bun.file(path).text()))
+
+for (const [index, path] of paths.entries()) {
+  const lines = (texts[index] ?? '').split('\n')
   lines.forEach((line, lineIndex) => {
     for (const {code, name} of FORBIDDEN) {
       for (let col = line.indexOf(code); col !== -1; col = line.indexOf(code, col + 1)) {

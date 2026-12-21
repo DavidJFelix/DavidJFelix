@@ -63,24 +63,24 @@ const recordPageSchema = z.object({
 })
 
 // Paginated, unauthenticated read of one collection from the repo's PDS.
-async function listAllRecords(pdsBase: string, collection: string): Promise<Array<RepoRecord>> {
-  const records: Array<RepoRecord> = []
-  let cursor: string | undefined
-  do {
-    const url = new URL('/xrpc/com.atproto.repo.listRecords', pdsBase)
-    url.searchParams.set('repo', ATPROTO_DID)
-    url.searchParams.set('collection', collection)
-    url.searchParams.set('limit', '100')
-    if (cursor) {
-      url.searchParams.set('cursor', cursor)
-    }
-    const page = await getJson(url.toString(), recordPageSchema)
-    if (page.records) {
-      records.push(...page.records)
-    }
-    cursor = page.cursor
-  } while (cursor)
-  return records
+// Each page asks for the next one with the cursor it returned.
+async function listAllRecords(
+  pdsBase: string,
+  collection: string,
+  cursor?: string,
+): Promise<Array<RepoRecord>> {
+  const url = new URL('/xrpc/com.atproto.repo.listRecords', pdsBase)
+  url.searchParams.set('repo', ATPROTO_DID)
+  url.searchParams.set('collection', collection)
+  url.searchParams.set('limit', '100')
+  if (cursor) {
+    url.searchParams.set('cursor', cursor)
+  }
+  const page = await getJson(url.toString(), recordPageSchema)
+  const records = page.records ?? []
+  return page.cursor
+    ? [...records, ...(await listAllRecords(pdsBase, collection, page.cursor))]
+    : records
 }
 
 // Memoized so a whole build does one fetch for the document collection, not one

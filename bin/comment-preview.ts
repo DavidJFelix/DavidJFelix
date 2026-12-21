@@ -87,15 +87,17 @@ export async function upsertStickyComment(params: UpsertParams): Promise<void> {
   // The oldest marked comment stays, so the sticky comment keeps its place in
   // the thread.
   const [keep, ...duplicates] = comments.filter((comment) => isStickyComment(comment, marker))
-  for (const dup of duplicates) {
-    const path = `/repos/${repo}/issues/comments/${dup.id}`
-    const res = await gh('DELETE', path)
-    // A concurrent run or a person can delete the duplicate first; a 404 means
-    // the comment is already gone, which is the goal.
-    if (!isOk(res) && res.status !== 404) {
-      throw ghError('DELETE', path, res)
-    }
-  }
+  await Promise.all(
+    duplicates.map(async (dup) => {
+      const path = `/repos/${repo}/issues/comments/${dup.id}`
+      const res = await gh('DELETE', path)
+      // A concurrent run or a person can delete the duplicate first; a 404 means
+      // the comment is already gone, which is the goal.
+      if (!isOk(res) && res.status !== 404) {
+        throw ghError('DELETE', path, res)
+      }
+    }),
+  )
   const [method, path] = keep
     ? ['PATCH', `/repos/${repo}/issues/comments/${keep.id}`]
     : ['POST', `/repos/${repo}/issues/${prNumber}/comments`]

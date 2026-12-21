@@ -66,18 +66,20 @@ await $`mise install`.cwd(repo)
 //    nothing at these paths, so an entirely-untracked directory here can only
 //    be residue. Drop this step once no container created before 2026-08-04
 //    remains.
-for (const legacy of ['apps', 'packages']) {
-  const legacyDir = join(repo, legacy)
-  if (!existsSync(legacyDir)) {
-    continue
-  }
-  const tracked = await $`git ls-files -- ${legacy}`.cwd(repo).quiet()
-  if (tracked.stdout.toString().trim() !== '') {
-    continue
-  }
-  console.log(`==> removing pre-workspace residue: ${legacy}/`)
-  rmSync(legacyDir, {recursive: true, force: true})
-}
+await Promise.all(
+  ['apps', 'packages'].map(async (legacy) => {
+    const legacyDir = join(repo, legacy)
+    if (!existsSync(legacyDir)) {
+      return
+    }
+    const tracked = await $`git ls-files -- ${legacy}`.cwd(repo).quiet()
+    if (tracked.stdout.toString().trim() !== '') {
+      return
+    }
+    console.log(`==> removing pre-workspace residue: ${legacy}/`)
+    rmSync(legacyDir, {recursive: true, force: true})
+  }),
+)
 
 // 4. Install the repo-root workspace. One bun install covers the root tools
 //    (biome, oxlint, oxfmt, prettier, cspell, pi, turbo) and every app and

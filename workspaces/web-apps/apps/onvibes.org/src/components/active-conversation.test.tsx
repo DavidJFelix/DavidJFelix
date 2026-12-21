@@ -1,7 +1,7 @@
 import {EventType, type StreamChunk} from '@tanstack/ai/client'
 import {expect, test, vi} from 'vitest'
 import {render} from 'vitest-browser-react'
-import {z} from 'zod'
+import * as z from 'zod'
 
 import {type Conversation, createConversation} from '@/lib/conversations'
 import {ActiveConversation, CHAT_ENDPOINT, type MessagesChange} from './active-conversation'
@@ -57,7 +57,7 @@ function encode(chunk: StreamChunk): string {
 
 const wireRequestSchema = z.object({
   threadId: z.string().optional(),
-  messages: z.array(z.object({role: z.string(), content: z.unknown().optional()})),
+  messages: z.array(z.object({role: z.string(), content: z.json().optional()})),
 })
 
 type WireRequest = z.infer<typeof wireRequestSchema>

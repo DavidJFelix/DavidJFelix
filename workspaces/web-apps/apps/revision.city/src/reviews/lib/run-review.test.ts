@@ -1,7 +1,7 @@
 // cSpell:ignore revisioncity -- the GitHub App's slug
 import {deserialize, serialize} from 'node:v8'
 import {expect, test, vi} from 'vitest'
-import {z} from 'zod'
+import * as z from 'zod'
 import {runCheckRunWork} from './check-run-work'
 import {createMemoryChunkReviewStore} from './chunk-review-store'
 import {GitHubApiError, type GitHubRequest} from './github-api'
@@ -84,18 +84,28 @@ const threadsAnswer = (...threads: {isResolved: boolean}[]) => ({
 
 const noCheckRuns = () => ({check_runs: []})
 
+const checkRunUpdateSchema = z.object({
+  conclusion: z.string(),
+  external_id: z.string().optional(),
+  output: z.object({title: z.string(), summary: z.string()}),
+})
+
+const checkRunTextSchema = z.object({output: z.object({text: z.string()})})
+
+const postedReviewSchema = z.object({
+  comments: z.array(z.object({body: z.string(), path: z.string(), line: z.number()})),
+})
+
+const commentBodySchema = z.object({body: z.string()})
+
 // Answers each request from its route, and records it. The check run list
 // shows the last update of check run 31, and the app has one open thread.
 function fakeGitHub(routes: Record<string, Route> = {}) {
   const calls: RecordedRequest[] = []
   const lastCheckRun = () =>
-    z
-      .object({
-        conclusion: z.string(),
-        external_id: z.string().optional(),
-        output: z.object({title: z.string(), summary: z.string()}),
-      })
-      .parse(calls.findLast(({method, path}) => `${method} ${path}` === CHECK_RUN)?.body)
+    checkRunUpdateSchema.parse(
+      calls.findLast(({method, path}) => `${method} ${path}` === CHECK_RUN)?.body,
+    )
   const listedCheckRun = () => {
     const {conclusion, external_id: externalId, output} = lastCheckRun()
     return {
@@ -282,8 +292,7 @@ async function runQueuedWork({
   )
 }
 
-const checkRunText = (body: unknown) =>
-  z.object({output: z.object({text: z.string()})}).parse(body).output.text
+const checkRunText = (body: unknown) => checkRunTextSchema.parse(body).output.text
 
 function runParams(changes: Partial<RunReviewParams> = {}): RunReviewParams {
   return {
@@ -432,8 +441,7 @@ test.each([
 async function postedComments() {
   const github = fakeGitHub()
   await runReview(runParams({request: github.request, chat: answering([highFinding])}))
-  return z
-    .object({comments: z.array(z.object({body: z.string(), path: z.string(), line: z.number()}))})
+  return postedReviewSchema
     .parse(github.sent(REVIEWS)[0].body)
     .comments.map(({body, path, line}) => ({body, path, line, user: {login: 'revisioncity[bot]'}}))
 }
@@ -552,7 +560,7 @@ test.each([
     })
 
     expect(github.sent(REVIEWS)).toEqual([])
-    const {body} = z.object({body: z.string()}).parse(github.sent(NEW_ISSUE_COMMENT)[0].body)
+    const {body} = commentBodySchema.parse(github.sent(NEW_ISSUE_COMMENT)[0].body)
     expect(body).toContain(`${line} <!-- revision-city:finding ${OLD_FINGERPRINT} -->`)
     expect(github.sent(CHECK_RUN).at(-1)?.body).toMatchObject({conclusion, output: {title}})
   },
@@ -710,7 +718,7 @@ test('runReview adds the run to the summary comment', async () => {
 
   await runReview(runParams({request: github.request, chat: answering([highFinding])}))
 
-  const {body} = z.object({body: z.string()}).parse(github.sent(NEW_ISSUE_COMMENT)[0].body)
+  const {body} = commentBodySchema.parse(github.sent(NEW_ISSUE_COMMENT)[0].body)
   expect(body).toContain(`<!-- revision-city:run 31 ${headSha} `)
   expect(body).toContain('### `aaaaaaa`: 1 finding, cost $')
   expect(body).toMatch(
@@ -745,7 +753,7 @@ test('runReview shows a finding as resolved in the summary comment when its thre
 
   await runReview(runParams({request: github.request, chat: answering([highFinding])}))
 
-  const {body} = z.object({body: z.string()}).parse(github.sent(NEW_ISSUE_COMMENT)[0].body)
+  const {body} = commentBodySchema.parse(github.sent(NEW_ISSUE_COMMENT)[0].body)
   expect(body).toContain('- ~~**high** `src/a.ts:2` (security): Bug~~ (resolved) <!-- ')
 })
 
@@ -1792,7 +1800,7 @@ function shadowStep(before: () => void) {
 function summaryCommentRoutes() {
   let body: string | undefined
   const keep = ({body: sent}: RecordedRequest) => {
-    body = z.object({body: z.string()}).parse(sent).body
+    body = commentBodySchema.parse(sent).body
     return {}
   }
   const routes: Record<string, Route> = {

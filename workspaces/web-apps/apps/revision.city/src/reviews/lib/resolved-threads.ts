@@ -1,4 +1,4 @@
-import {z} from 'zod'
+import * as z from 'zod'
 import {type CheckRunState, checkRunLogic, decodeCheckRun} from '../state/check-run-store'
 import {
   GitHubApiError,
@@ -171,6 +171,8 @@ async function listAppThreadsFrom({
   ]
 }
 
+const collaboratorPermissionSchema = z.object({permission: z.string()})
+
 export interface CanPushParams {
   request: GitHubRequest
   repository: GitHubRepository
@@ -183,7 +185,7 @@ export async function canPush({request, repository, login}: CanPushParams): Prom
   }
   const {permission} = await request({
     path: `${repositoryPath(repository)}/collaborators/${encodeURIComponent(login)}/permission`,
-    schema: z.object({permission: z.string()}),
+    schema: collaboratorPermissionSchema,
   }).catch((error: unknown) => {
     // GitHub answers 404 for a user who is not a collaborator.
     if (error instanceof GitHubApiError && error.status === 404) {
@@ -206,6 +208,8 @@ const checkRunSchema = z.object({
     text: z.string().nullable(),
   }),
 })
+
+const checkRunsSchema = z.object({check_runs: z.array(checkRunSchema)})
 
 export type SyncResult =
   | {result: 'unchanged'}
@@ -234,7 +238,7 @@ async function syncCheckRunOnce(pull: PullRequestParams): Promise<SyncResult> {
   }
   const {check_runs: checkRuns} = await request({
     path: `${repositoryPath(repository)}/commits/${state.headSha}/check-runs?check_name=${encodeURIComponent(CHECK_RUN_NAME)}&filter=latest`,
-    schema: z.object({check_runs: z.array(checkRunSchema)}),
+    schema: checkRunsSchema,
   })
   const checkRun = checkRuns.find(({app}) => app?.slug === APP_SLUG)
   if (checkRun === undefined) {

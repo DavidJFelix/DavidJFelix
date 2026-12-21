@@ -3,7 +3,11 @@ import * as z from 'zod/mini'
 
 import type {GitHubAccessRemedy} from '@/diffs/lib/github-access-remedy'
 
-const githubAccessRemedySchema = z.custom<GitHubAccessRemedy>()
+const githubAccessRemedySchema = z.discriminatedUnion('kind', [
+  z.object({kind: z.literal('sign-in')}),
+  z.object({kind: z.literal('sign-in-again')}),
+  z.object({kind: z.literal('grant-repo-access'), url: z.string()}),
+]) satisfies z.ZodMiniType<GitHubAccessRemedy>
 
 const streamPublishPhaseSchema = z.enum(['none', 'tree', 'initial-items'])
 

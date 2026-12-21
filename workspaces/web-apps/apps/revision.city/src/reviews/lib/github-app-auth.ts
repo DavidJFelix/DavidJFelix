@@ -1,4 +1,4 @@
-import {z} from 'zod'
+import * as z from 'zod'
 import {createGitHubRequest} from './github-api'
 import type {Fetch} from './openrouter'
 

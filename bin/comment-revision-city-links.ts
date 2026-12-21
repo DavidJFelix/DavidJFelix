@@ -12,7 +12,7 @@
 // `pull-requests: write`).
 
 import type {GhClient} from './github-api'
-import {z} from 'zod'
+import * as z from 'zod'
 import {ghError, listAll, makeGhClient, paginate} from './github-api'
 
 export const REVISION_CITY_DIFFS = 'https://revision.city/diffs'
@@ -60,6 +60,10 @@ export function buildCommentBody(params: CommentBodyParams): string {
 const apiCommitSchema = z.object({sha: z.string(), commit: z.object({message: z.string()})})
 type ApiCommit = z.infer<typeof apiCommitSchema>
 
+const apiCommitPageSchema = z.array(apiCommitSchema)
+
+const comparisonSchema = z.object({commits: apiCommitPageSchema})
+
 const toCommitLinks = (commits: readonly ApiCommit[]): CommitLink[] =>
   commits.map(({sha, commit}) => ({sha, title: commitTitle(commit.message)}))
 
@@ -75,7 +79,7 @@ async function listPullCommits(params: PullParams): Promise<CommitLink[]> {
   const commits = await listAll({
     gh,
     path: `/repos/${repo}/pulls/${prNumber}/commits`,
-    items: (body) => z.array(apiCommitSchema).parse(body),
+    items: (body) => apiCommitPageSchema.parse(body),
   })
   return toCommitLinks(commits)
 }
@@ -97,7 +101,7 @@ async function listPushedShas(params: CompareParams): Promise<Set<string> | unde
   const page = await paginate({
     gh,
     path,
-    items: (body) => z.object({commits: z.array(apiCommitSchema)}).parse(body).commits,
+    items: (body) => comparisonSchema.parse(body).commits,
   })
   if (page.ok) {
     return new Set(page.items.map(({sha}) => sha))

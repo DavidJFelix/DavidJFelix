@@ -15,7 +15,7 @@ import {readdir, readFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 import {AtpAgent} from '@atproto/api'
 import matter from 'gray-matter'
-import {z} from 'zod'
+import * as z from 'zod'
 import {
   ATPROTO_DID,
   DOCUMENT_COLLECTION,

@@ -1,5 +1,5 @@
 import type {Page} from '@playwright/test'
-import {z} from 'zod'
+import * as z from 'zod'
 
 // Shared by the Playwright specs (not a spec itself: importing one spec from
 // another would register its tests twice). openApp lands on the shell once it

@@ -11,13 +11,13 @@ import * as z from 'zod/mini'
 // zod/mini keeps the client bundle cost to the schema used. The bootstrap's
 // self-contained literal check in bootstrap.ts is this schema's compiled
 // twin; keep the two in agreement.
-const themeModeEnum = z.enum(['light', 'dark', 'system'])
-export const themeModeSchema = z.catch(themeModeEnum, 'system')
+const themeModeEnumSchema = z.enum(['light', 'dark', 'system'])
+export const themeModeSchema = z.catch(themeModeEnumSchema, 'system')
 
-export type ThemeMode = z.infer<typeof themeModeEnum>
+export type ThemeMode = z.infer<typeof themeModeEnumSchema>
 export type ResolvedColorScheme = 'light' | 'dark'
 
-export const THEME_MODES: ThemeMode[] = [...themeModeEnum.options]
+export const THEME_MODES: ThemeMode[] = [...themeModeEnumSchema.options]
 
 // Toggle cycle order: each press moves to the next mode, so all three states
 // stay reachable from a single button (system is never a dead end).

@@ -1,18 +1,19 @@
 import {createStoreLogic, type InferSchemaPayloadMap, type TriggerObject} from '@xstate/store'
 import * as z from 'zod/mini'
 
-import type {SymbolDiff} from '@/symbols/lib/code-symbol'
 import {
   MAX_FILES_PER_REQUEST,
   type SymbolDiffRequest,
-  type SymbolDiffStreamResult,
   streamSymbolDiffs,
 } from '@/symbols/lib/symbol-diff-client'
-
-const symbolDiffRequestSchema = z.custom<SymbolDiffRequest>()
+import {
+  symbolDiffRequestSchema,
+  symbolDiffSchema,
+  symbolDiffStreamResultSchema,
+} from '@/symbols/lib/symbol-diff-schemas'
 
 const symbolDiffEntryShape = {
-  diff: z.optional(z.custom<SymbolDiff>()),
+  diff: z.optional(symbolDiffSchema),
   error: z.optional(z.string()),
   itemId: z.string(),
   name: z.string(),
@@ -64,7 +65,7 @@ const symbolDiffsContextSchema = z.readonly(
 const symbolDiffsEventSchemas = {
   requestsChanged: z.object({requests: z.readonly(z.array(symbolDiffRequestSchema))}),
   batchStarted: z.object({}),
-  resultArrived: z.object({batchId: z.number(), result: z.custom<SymbolDiffStreamResult>()}),
+  resultArrived: z.object({batchId: z.number(), result: symbolDiffStreamResultSchema}),
   streamEnded: z.object({batchId: z.number()}),
   batchFailed: z.object({batchId: z.number(), error: z.string()}),
   aborted: z.object({}),

@@ -1,4 +1,4 @@
-import {z} from 'zod'
+import * as z from 'zod'
 import {type GitHubRepository, type GitHubRequest, repositoryPath} from './github-api'
 
 export type RepositoryEntry =

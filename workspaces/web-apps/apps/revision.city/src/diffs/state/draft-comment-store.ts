@@ -1,21 +1,16 @@
-import {
-  type AnnotationSide,
-  areSelectionsEqual,
-  type CodeViewLineSelection,
-  type SelectedLineRange,
-} from '@pierre/diffs'
+import {areSelectionsEqual, type CodeViewLineSelection} from '@pierre/diffs'
 import {createStoreLogic} from '@xstate/store'
 import * as z from 'zod/mini'
 
-import type {AvatarName} from '@/diffs/lib/annotation'
+import {PERSONA_NAMES} from '@/diffs/lib/annotation'
+import {diffSideSchema, selectedLineRangeSchema} from '@/diffs/lib/comment-schemas'
 
-const annotationSideSchema = z.custom<AnnotationSide>()
+const avatarNameSchema = z.enum(PERSONA_NAMES)
 
-const avatarNameSchema = z.custom<AvatarName>()
-
-const lineSelectionSchema = z.custom<CodeViewLineSelection>()
-
-const selectedLineRangeSchema = z.custom<SelectedLineRange>()
+const lineSelectionSchema = z.object({
+  id: z.string(),
+  range: selectedLineRangeSchema,
+}) satisfies z.ZodMiniType<CodeViewLineSelection>
 
 const commentKeyShape = {itemId: z.string(), key: z.string()}
 
@@ -23,7 +18,7 @@ const draftCommentShape = {
   ...commentKeyShape,
   lineNumber: z.number(),
   range: selectedLineRangeSchema,
-  side: annotationSideSchema,
+  side: diffSideSchema,
 }
 
 const draftCommentSchema = z.readonly(z.object(draftCommentShape))

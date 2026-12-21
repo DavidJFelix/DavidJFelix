@@ -8,7 +8,7 @@
 // Entry point: `mise run lint:rust`.
 
 import {spawn} from 'bun'
-import {z} from 'zod'
+import * as z from 'zod'
 
 const spanSchema = z.object({
   file_name: z.string(),

@@ -14,7 +14,7 @@
 import {$} from 'bun'
 import {readFileSync, writeFileSync} from 'node:fs'
 import {basename, dirname, join, resolve} from 'node:path'
-import {z} from 'zod'
+import * as z from 'zod'
 
 export const COMPATIBILITY_DATE = '2026-12-01'
 
@@ -83,10 +83,12 @@ export interface CheckEnginesParams {
   text: string
 }
 
+const enginesManifestSchema = z.object({
+  engines: z.object({node: z.json().optional()}).optional(),
+})
+
 export function checkEngines({file, text}: CheckEnginesParams): string[] {
-  const manifest = z
-    .object({engines: z.object({node: z.unknown().optional()}).optional()})
-    .parse(JSON.parse(text))
+  const manifest = enginesManifestSchema.parse(JSON.parse(text))
   if (manifest.engines?.node === undefined) {
     return []
   }

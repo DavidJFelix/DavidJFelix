@@ -1,6 +1,6 @@
 import {eq} from 'drizzle-orm'
 import type {BaseSQLiteDatabase} from 'drizzle-orm/sqlite-core'
-import {z} from 'zod'
+import * as z from 'zod'
 import {modelFindingSchema} from './findings'
 import {chunkReviews} from './schema'
 import {sha256Hex} from './sha256'

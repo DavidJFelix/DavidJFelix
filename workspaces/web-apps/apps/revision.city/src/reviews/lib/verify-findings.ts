@@ -1,4 +1,4 @@
-import {z} from 'zod'
+import * as z from 'zod'
 import {type AskModel, isRetryable} from './ask-model'
 import {
   bySeverity,
@@ -53,7 +53,7 @@ function readLineNumber(value: unknown): number | undefined {
 }
 
 const proofItemSchema = z
-  .record(z.string(), z.unknown())
+  .record(z.string(), z.json())
   .transform(({claim, quote, path, line, endLine}) => ({
     claim: usableText(claim),
     quote: usableText(quote),
@@ -77,8 +77,8 @@ function readProofItems(proof: unknown): ProofItem[] {
 const verifyAnswerSchema = z
   .object({
     confirmed: z.boolean(),
-    proof: z.unknown().optional(),
-    conclusion: z.unknown().optional(),
+    proof: z.json().optional(),
+    conclusion: z.json().optional(),
   })
   .transform(({confirmed, proof, conclusion}) => ({
     confirmed,
@@ -86,7 +86,9 @@ const verifyAnswerSchema = z
     // An answer in the earlier shape gives the proof as one text.
     conclusion: [proof, conclusion].flatMap((text) => usableText(text) ?? []).join('\n\n'),
   }))
-  .refine(({items, conclusion}) => items.length > 0 || conclusion !== '')
+  .refine(({items, conclusion}) => items.length > 0 || conclusion !== '', {
+    error: 'The answer has no proof and no conclusion',
+  })
 
 type VerifyAnswer = z.infer<typeof verifyAnswerSchema>
 

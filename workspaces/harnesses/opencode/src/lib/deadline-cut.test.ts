@@ -1,0 +1,140 @@
+import {expect, test, vi} from 'vitest'
+import {cutAtDeadline, DEADLINE_END} from './deadline-cut'
+
+const REASONING = 'data: {"choices":[{"index":0,"delta":{"reasoning":"Let me check"}}]}\n\n'
+
+const FINISH = 'data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}\n\n'
+
+const USAGE = 'data: {"choices":[],"usage":{"completion_tokens":8}}\n\ndata: [DONE]\n\n'
+
+interface ProviderStream {
+  response: Response
+  cancelled: () => boolean
+}
+
+// The provider sends the chunks and then keeps the stream open.
+function openProviderStream(chunks: readonly string[], status = 200): ProviderStream {
+  let isCancelled = false
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) {
+        controller.enqueue(new TextEncoder().encode(chunk))
+      }
+    },
+    cancel() {
+      isCancelled = true
+    },
+  })
+  return {
+    response: new Response(body, {status, headers: {'content-type': 'text/event-stream'}}),
+    cancelled: () => isCancelled,
+  }
+}
+
+const SOON = 20
+
+test('at the deadline the stream ends as a cut reply, without the part of an event, and the provider stream closes', async () => {
+  const provider = openProviderStream([REASONING, 'data: {"choices":[{"ind'])
+  const onCut = vi.fn<() => void>()
+
+  const response = cutAtDeadline({response: provider.response, endsAt: Date.now() + SOON, onCut})
+
+  expect(await response.text()).toBe(`${REASONING}${DEADLINE_END}`)
+  expect(onCut).toHaveBeenCalledOnce()
+  expect(provider.cancelled()).toBe(true)
+  expect(response.headers.get('content-type')).toBe('text/event-stream')
+})
+
+test('a stream whose deadline has passed ends at once', async () => {
+  const provider = openProviderStream([])
+  const onCut = vi.fn<() => void>()
+
+  const response = cutAtDeadline({response: provider.response, endsAt: Date.now() - 1, onCut})
+
+  expect(await response.text()).toBe(DEADLINE_END)
+  expect(onCut).toHaveBeenCalledOnce()
+})
+
+test('a stream that ends before the deadline stays as it is', async () => {
+  const chunks = [REASONING, FINISH, USAGE]
+  const body = new Response(chunks.join('')).body
+  const onCut = vi.fn<() => void>()
+
+  const response = cutAtDeadline({
+    response: new Response(body),
+    endsAt: Date.now() + 60_000,
+    onCut,
+  })
+
+  expect(await response.text()).toBe(chunks.join(''))
+  expect(onCut).not.toHaveBeenCalled()
+})
+
+test('a stream with its finish reason is not cut at the deadline', async () => {
+  const provider = openProviderStream([REASONING, FINISH])
+  const onCut = vi.fn<() => void>()
+  const response = cutAtDeadline({response: provider.response, endsAt: Date.now() + SOON, onCut})
+  const reader = response.body?.getReader()
+  const decoder = new TextDecoder()
+
+  const first = await reader?.read()
+  const second = await reader?.read()
+  await new Promise((resolve) => setTimeout(resolve, SOON * 3))
+
+  expect(decoder.decode(first?.value) + decoder.decode(second?.value)).toBe(REASONING + FINISH)
+  expect(onCut).not.toHaveBeenCalled()
+  expect(provider.cancelled()).toBe(false)
+  await reader?.cancel()
+  expect(provider.cancelled()).toBe(true)
+})
+
+test('a stream that ends after a part of an event passes that part on', async () => {
+  const text = `${REASONING}data: {"choices":[`
+
+  const response = cutAtDeadline({
+    response: new Response(text),
+    endsAt: Date.now() + 60_000,
+    onCut: vi.fn<() => void>(),
+  })
+
+  expect(await response.text()).toBe(text)
+})
+
+test('a provider stream whose cancel fails still ends as a cut reply', async () => {
+  const body = new ReadableStream<Uint8Array>({
+    cancel() {
+      throw new Error('The provider stream cannot cancel.')
+    },
+  })
+
+  const response = cutAtDeadline({
+    response: new Response(body),
+    endsAt: Date.now() - 1,
+    onCut: vi.fn<() => void>(),
+  })
+
+  expect(await response.text()).toBe(DEADLINE_END)
+})
+
+test('a failed read of the provider stream fails the stream and stops the deadline', async () => {
+  const body = new ReadableStream<Uint8Array>({
+    pull() {
+      throw new Error('The connection to the provider was reset.')
+    },
+  })
+  const onCut = vi.fn<() => void>()
+
+  const response = cutAtDeadline({response: new Response(body), endsAt: Date.now() + SOON, onCut})
+
+  await expect(response.text()).rejects.toThrow('The connection to the provider was reset.')
+  await new Promise((resolve) => setTimeout(resolve, SOON * 3))
+  expect(onCut).not.toHaveBeenCalled()
+})
+
+test('an error answer of the provider stays as it is', () => {
+  const {response} = openProviderStream(['{"error":"rate limit"}'], 429)
+
+  expect(cutAtDeadline({response, endsAt: Date.now() - 1, onCut: vi.fn<() => void>()})).toBe(
+    response,
+  )
+})

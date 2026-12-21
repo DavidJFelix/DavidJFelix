@@ -52,6 +52,20 @@ const ANSWER_TOOL = {
 
 const CONCURRENT_REQUESTS = 10
 
+const ANSWER_DEADLINE_MS = 3_000
+
+const LATE_MS = 100
+
+// The local model server keeps the stream of the forced call of the first
+// request open, and the stream of the first model call of the second, in the
+// middle of a read_file call. The tool callback of the third answers after the
+// deadline.
+const DEADLINE_SYSTEMS = [
+  'You answer the smoke test. Your forced call does not end.',
+  'You answer the smoke test. Your first tool call does not end.',
+  'You answer the smoke test. Your read ends late.',
+] as const
+
 // Each case is one request with one tool, and all of them run at the same time
 // in one Durable Object. The callback of the case without content fails, as the
 // callback of a caller that is gone. The tool result of `submit_answer` ends the
@@ -206,6 +220,41 @@ const askWithAnswerCall = (agent: Agent) =>
     ),
   )
 
+async function askWithDeadline(agent: Agent, system: string) {
+  const calls: ToolCall[] = []
+  const startedAt = Date.now()
+  const answer = await agent.ask({
+    prompt: 'Read a file, then submit the answer.',
+    system,
+    tools: [smokeTool('read_file'), smokeTool('submit_answer')],
+    maxSteps: 4,
+    answerTool: ANSWER_TOOL,
+    answerDeadlineMs: ANSWER_DEADLINE_MS,
+    runTool: async (call) => {
+      calls.push(call)
+      if (call.name === 'submit_answer') {
+        return {content: 'The answer is in.', endTurn: true}
+      }
+      if (system === DEADLINE_SYSTEMS[2]) {
+        await scheduler.wait(startedAt + ANSWER_DEADLINE_MS + LATE_MS - Date.now())
+        return {content: 'L1 export {}'}
+      }
+      return {content: 'L1 export {}', onlyTool: 'submit_answer'}
+    },
+  })
+  return {
+    system,
+    note: ANSWER_TOOL.note,
+    calls,
+    answer,
+    deadlineMs: ANSWER_DEADLINE_MS,
+    durationMs: Date.now() - startedAt,
+  }
+}
+
+const askWithDeadlines = (agent: Agent) =>
+  Promise.all(DEADLINE_SYSTEMS.map((system) => askWithDeadline(agent, system)))
+
 // The Worker has no public host, so only the smoke test reaches this handler.
 export default {
   async fetch(request, env, ctx) {
@@ -224,6 +273,8 @@ export default {
         return Response.json(await askWithTools(agent))
       case '/smoke/answer-call':
         return Response.json(await askWithAnswerCall(agent))
+      case '/smoke/deadline':
+        return Response.json(await askWithDeadlines(agent))
       case '/smoke/only-tool':
         return Response.json(await askWithOnlyTool(agent))
       case '/smoke/steps':

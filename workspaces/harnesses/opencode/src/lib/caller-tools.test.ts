@@ -53,6 +53,7 @@ const liveRequest = (overrides: Partial<LiveRequest> = {}): LiveRequest => ({
   tools: [LIST_DIRECTORY],
   runTool: async () => ({content: 'a.ts\nb.ts'}),
   maxSteps: 3,
+  startedAt: Date.now(),
   modelCalls: 0,
   ...overrides,
 })
@@ -65,7 +66,7 @@ async function setUpPlugin(request: LiveRequest, requests = new Map<string, Live
     ['shell', 'built-in'],
   ])
   const steps = new Map<string, number | undefined>()
-  const hooks: HookCallbacks = {context: [], 'http.request': []}
+  const hooks: HookCallbacks = {context: [], 'http.request': [], 'http.response': []}
   const context: CallerToolsContext = {
     tool: {
       transform: async (edit) =>
@@ -112,13 +113,23 @@ async function setUpPlugin(request: LiveRequest, requests = new Map<string, Live
     }, Promise.resolve())
     return event.request
   }
-  return {requests, tools, steps, callerTool, runHooks, sendRequest}
+  const receiveResponse = (response: Response) => {
+    const event = {sessionID: SESSION, response}
+    for (const hook of hooks['http.response']) {
+      void hook(event)
+    }
+    return event.response
+  }
+  return {requests, tools, steps, callerTool, runHooks, sendRequest, receiveResponse}
 }
 
 test('the live part of a request leaves out the prompt and the model', () => {
   const live = liveRequest({answerTool: ANSWER_TOOL})
 
-  expect(toLiveRequest({...live, prompt: 'Review a.ts.', model: 'vendor/model'})).toEqual(live)
+  expect(toLiveRequest({...live, prompt: 'Review a.ts.', model: 'vendor/model'})).toEqual({
+    ...live,
+    startedAt: expect.any(Number),
+  })
 })
 
 test('a request without tools needs no callback and no step limit', () => {
@@ -445,4 +456,103 @@ test('a request without a step limit keeps the agent as it is', async () => {
   const {steps} = await setUpPlugin(liveRequest({maxSteps: undefined}))
 
   expect(steps.size).toBe(0)
+})
+
+const OPEN_STREAM = 'data: {"choices":[{"index":0,"delta":{"reasoning":"Let me check"}}]}\n\n'
+
+// The provider sends one event and keeps the stream open.
+const openStreamResponse = () =>
+  new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(OPEN_STREAM))
+      },
+    }),
+  )
+
+const LATE = {answerTool: ANSWER_TOOL, answerDeadlineMs: 1_000, startedAt: Date.now() - 2_000}
+
+test('at the answer deadline the forced call is cut, and the answer call follows with the flags on its tool calls', async () => {
+  const runTool = vi.fn<NonNullable<ReviewAgentRequest['runTool']>>(async () => ({
+    content: 'The answer is in.',
+  }))
+  const {runHooks, receiveResponse, requests, callerTool} = await setUpPlugin(
+    liveRequest({
+      answerTool: ANSWER_TOOL,
+      answerDeadlineMs: 50,
+      onlyTool: 'submit_answer',
+      runTool,
+      tools: [LIST_DIRECTORY, SUBMIT_ANSWER],
+    }),
+  )
+  runHooks(contextEvent())
+
+  const text = await receiveResponse(openStreamResponse()).text()
+  const event = contextEvent({messages: CUT_REPLY})
+  runHooks(event)
+  await callerTool('submit_answer').execute({findings: []}, {sessionID: SESSION})
+
+  expect(text).toContain('"finish_reason":"length"')
+  expect(event.options).toMatchObject({reasoning: {effort: 'none'}})
+  expect(Object.keys(event.tools)).toEqual(['submit_answer'])
+  expect(requests.get(SESSION)).toMatchObject({
+    modelCalls: 2,
+    deadlineCut: true,
+    answerCallWithoutReasoning: true,
+  })
+  expect(runTool).toHaveBeenCalledWith({
+    name: 'submit_answer',
+    arguments: '{"findings":[]}',
+    step: 2,
+    answerCallWithoutReasoning: true,
+    deadlineCut: true,
+  })
+})
+
+test('a model call that starts after the answer deadline is the answer call', async () => {
+  const {runHooks, requests} = await setUpPlugin(liveRequest(LATE))
+  const messages = [{role: 'user'}, {role: 'assistant'}, {role: 'tool'}]
+  const event = contextEvent({messages})
+
+  runHooks(event)
+
+  expect(event.options).toMatchObject({reasoning: {effort: 'none'}})
+  expect(Object.keys(event.tools)).toEqual(['submit_answer'])
+  expect(event.messages).toEqual([...messages, NOTE_MESSAGE])
+  expect(requests.get(SESSION)).toMatchObject({answerCallWithoutReasoning: true})
+  expect(requests.get(SESSION)?.deadlineCut).toBeUndefined()
+})
+
+test('a model call before the answer deadline is an ordinary model call', async () => {
+  const {runHooks, requests} = await setUpPlugin(liveRequest({...LATE, startedAt: Date.now()}))
+  const event = contextEvent()
+
+  runHooks(event)
+
+  expect(event.options).toMatchObject({reasoning: {effort: 'medium'}})
+  expect(requests.get(SESSION)?.answerCallWithoutReasoning).toBeUndefined()
+})
+
+test.each([
+  ['without an answer tool', {...LATE, answerTool: undefined}],
+  ['without an answer deadline', {...LATE, answerDeadlineMs: undefined}],
+])('a model call of a request %s has no deadline', async (_name, fields) => {
+  const {runHooks, receiveResponse, requests} = await setUpPlugin(liveRequest(fields))
+  const event = contextEvent()
+  const response = openStreamResponse()
+
+  runHooks(event)
+
+  expect(event.options).toMatchObject({reasoning: {effort: 'medium'}})
+  expect(requests.get(SESSION)?.answerCallWithoutReasoning).toBeUndefined()
+  expect(receiveResponse(response)).toBe(response)
+})
+
+test('the answer call has no deadline', async () => {
+  const {receiveResponse} = await setUpPlugin(
+    liveRequest({...LATE, answerCallWithoutReasoning: true}),
+  )
+  const response = openStreamResponse()
+
+  expect(receiveResponse(response)).toBe(response)
 })

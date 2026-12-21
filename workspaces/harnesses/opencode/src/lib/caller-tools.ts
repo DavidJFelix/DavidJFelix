@@ -2,6 +2,7 @@
 // definitions and a callback. OpenCode shows the model only these tools, and
 // the callback runs each tool call on the side of the caller.
 
+import {cutAtDeadline} from './deadline-cut'
 import {
   answerCallOptions,
   capModelCall,
@@ -26,6 +27,10 @@ export interface ToolCall {
   arguments: string
   // The model call that made the tool call, from 1.
   step: number
+  // Set on the tool calls of the answer call without reasoning.
+  answerCallWithoutReasoning?: true
+  // Set after the harness cut a model call at the answer deadline.
+  deadlineCut?: true
 }
 
 export interface ToolResult {
@@ -57,6 +62,11 @@ export interface ReviewAgentRequest {
   // a required tool call.
   // The request ends at a second cut or when the answer call does not end the turn.
   answerTool?: AnswerTool
+  // Milliseconds from the start of the request, for a request with an answer
+  // tool. At this time the harness cuts the model call that runs, except the
+  // answer call. The next model call is the answer call, also when no model
+  // call runs.
+  answerDeadlineMs?: number
 }
 
 export interface AnswerTool {
@@ -67,12 +77,17 @@ export interface AnswerTool {
 
 // A request while its caller waits for the answer.
 export type LiveRequest = Omit<ReviewAgentRequest, 'prompt' | 'model'> & {
+  // Epoch milliseconds.
+  startedAt: number
   modelCalls: number
   isTurnEnded?: true
   onlyTool?: string
   answerCallWithoutReasoning?: true
   // The hook ended the request at a cut reply, so the answer names the tokens of the cut.
   endedByCut?: true
+  // OpenRouter sends the usage at the end of the stream, so the usage of the
+  // answer leaves out the cut call.
+  deadlineCut?: true
 }
 
 interface ToolSet {
@@ -96,11 +111,35 @@ export function toLiveRequest({
   runTool,
   maxSteps,
   answerTool,
+  answerDeadlineMs,
 }: ReviewAgentRequest): LiveRequest {
   if ((tools?.length ?? 0) > 0 && runTool === undefined) {
     throw new Error('The request has tools but no runTool, so the harness cannot run a tool call.')
   }
-  return {system, tools, runTool, maxSteps, answerTool, modelCalls: 0}
+  return {
+    system,
+    tools,
+    runTool,
+    maxSteps,
+    answerTool,
+    answerDeadlineMs,
+    startedAt: Date.now(),
+    modelCalls: 0,
+  }
+}
+
+// The answer call itself has no deadline.
+function answerDeadline({
+  answerTool,
+  answerDeadlineMs,
+  startedAt,
+  answerCallWithoutReasoning,
+}: LiveRequest): number | undefined {
+  return answerTool === undefined ||
+    answerDeadlineMs === undefined ||
+    answerCallWithoutReasoning === true
+    ? undefined
+    : startedAt + answerDeadlineMs
 }
 
 // OpenCode sets up one instance for each key, and the sessions with the same
@@ -141,9 +180,15 @@ export interface HttpRequestEvent {
   request: Request
 }
 
+export interface HttpResponseEvent {
+  readonly sessionID: string
+  response: Response
+}
+
 export interface SessionHookEvents {
   context: ContextEvent
   'http.request': HttpRequestEvent
+  'http.response': HttpResponseEvent
 }
 
 // The part of the plugin context of OpenCode that the plugin uses.
@@ -168,7 +213,7 @@ export interface CallerToolsPluginParams {
   // The live requests by session id. The plugin counts the model calls of each
   // request, removes the request of a session whose callback fails, and marks
   // the request whose callback ends the turn or names the only tool. It also
-  // marks the answer call and the end at a cut.
+  // marks the answer call, the end at a cut, and the cut at the deadline.
   requests: Map<string, LiveRequest>
 }
 
@@ -192,6 +237,10 @@ export function callerToolsPlugin({
           name,
           arguments: JSON.stringify(input),
           step: request.modelCalls,
+          ...(request.answerCallWithoutReasoning === true
+            ? {answerCallWithoutReasoning: true}
+            : {}),
+          ...(request.deadlineCut === true ? {deadlineCut: true} : {}),
         })
         // A tool call at the same time can fail and remove the request.
         const live = requests.get(sessionID)
@@ -249,7 +298,9 @@ export function callerToolsPlugin({
         if (request.answerCallWithoutReasoning === true) {
           throw new Error(NO_ANSWER_REASON)
         }
-        const answerTool = isCut ? request.answerTool : undefined
+        const deadline = answerDeadline(request)
+        const isLate = deadline !== undefined && Date.now() >= deadline
+        const answerTool = isCut || isLate ? request.answerTool : undefined
         requests.set(event.sessionID, {
           ...request,
           modelCalls: request.modelCalls + 1,
@@ -274,6 +325,23 @@ export function callerToolsPlugin({
         if (requests.get(event.sessionID)?.onlyTool !== undefined) {
           event.request = await requireToolCall(event.request)
         }
+      })
+      await session.hook('http.response', (event) => {
+        const request = requests.get(event.sessionID)
+        const endsAt = request === undefined ? undefined : answerDeadline(request)
+        if (endsAt === undefined) {
+          return
+        }
+        event.response = cutAtDeadline({
+          response: event.response,
+          endsAt,
+          onCut: () => {
+            const live = requests.get(event.sessionID)
+            if (live !== undefined) {
+              requests.set(event.sessionID, {...live, deadlineCut: true})
+            }
+          },
+        })
       })
     },
   }

@@ -30,17 +30,24 @@
 //    tool choice `required`, and the note as its last message. The first two must end at
 //    the submit_answer call. The third must end after the cut of its answer
 //    call, with a reason that names the answer call.
-// 7. `/smoke/steps` sends a request whose model makes two tool calls in its
+// 7. `/smoke/deadline` sends three requests with an answer deadline. The
+//    model server keeps open the stream of the forced call of the first and the
+//    stream of the first model call of the second, in the middle of a tool call.
+//    The tool callback of the third answers after the deadline. At the deadline
+//    the harness must end each open stream as a cut reply and close the
+//    provider stream. The next model call of each must be the answer call, and
+//    each must end at its submit_answer call soon after the deadline.
+// 8. `/smoke/steps` sends a request whose model makes two tool calls in its
 //    first model call and one in its second. The callback must get step 1
 //    with the first two calls and step 2 with the third.
-// 8. `/smoke/concurrent` sends many requests with the three read tools at the
+// 9. `/smoke/concurrent` sends many requests with the three read tools at the
 //    same time. Each must answer, each callback must get only the tool call of
 //    its request, and the first model calls of all requests must be open on
 //    the model server at the same time.
-// 9. `/smoke/storage` reads the database of the object after the first request
+// 10. `/smoke/storage` reads the database of the object after the first request
 //    and after all requests. OpenCode must have the same number of rows, so no
 //    request leaves its prompt, tool results or answer behind.
-// 10. Each model call of all requests must have the caps of a model call of the
+// 11. Each model call of all requests must have the caps of a model call of the
 //    tool loop in revision.city. An answer call has them without reasoning.
 //
 // The Worker serves these paths only when SMOKE_TEST is `true`, which only this
@@ -73,6 +80,15 @@ const CUT_CALL_MARK = 'The cap cuts your first tool call.'
 // The model server makes two tool calls at once for a request whose system
 // prompt has this.
 const STEPS_MARK = 'Call two tools at once.'
+// The model server keeps the stream of the forced call open for a request
+// whose system prompt has this.
+const HOLD_FORCED_MARK = 'Your forced call does not end.'
+// The model server keeps the stream of the first model call open in the middle
+// of a read_file call for a request whose system prompt has this.
+const HOLD_CALL_MARK = 'Your first tool call does not end.'
+// The longest time from the deadline to the answer: the answer call waits
+// `MODEL_DELAY_MS`.
+const MAX_ANSWER_AFTER_DEADLINE_MS = 3_000
 const CAPS = {
   max_completion_tokens: 32_000,
   reasoning: {effort: 'medium'},
@@ -80,8 +96,8 @@ const CAPS = {
   top_p: 0.95,
 }
 const ANSWER_CALL_CAPS = {...CAPS, reasoning: {effort: 'none'}}
-// One for each request of `/smoke/answer-call`.
-const ANSWER_CALL_COUNT = 3
+// One for each request of `/smoke/answer-call` and `/smoke/deadline`.
+const ANSWER_CALL_COUNT = 6
 
 const BUILD_CONFIG = '.cloudflare/output/v1/config.json'
 const MAIN_MODULE = '.cloudflare/output/v1/workers/default/bundle/index.js'
@@ -128,6 +144,8 @@ interface ModelCall {
 }
 
 const modelCalls: ModelCall[] = []
+// The system prompts of the requests whose open stream the harness closed.
+const closedStreams = new Set<string>()
 let openModelCalls = 0
 let mostOpenModelCalls = 0
 
@@ -215,12 +233,49 @@ function finishReason(call: ModelCall, delta: object): string {
   return 'tool_calls' in delta ? 'tool_calls' : 'stop'
 }
 
+const chunkOf = (call: ModelCall, fields: object) =>
+  `data: ${JSON.stringify({id: 'smoke', object: 'chat.completion.chunk', created: 0, model: call.model, ...fields})}\n\n`
+
+const holdsStream = (call: ModelCall) =>
+  !isAnswerCall(call) &&
+  ((call.system.includes(HOLD_FORCED_MARK) && call.toolChoice === 'required') ||
+    (call.system.includes(HOLD_CALL_MARK) && call.earlierReplies === 0))
+
+// The stream sends a part of the reply and does not end.
+function holdStream(call: ModelCall, signal: AbortSignal): Response {
+  const delta = call.system.includes(HOLD_CALL_MARK)
+    ? {
+        tool_calls: [
+          {
+            index: 0,
+            id: 'call_smoke_held',
+            type: 'function',
+            function: {name: 'read_file', arguments: '{"pa'},
+          },
+        ],
+      }
+    : {reasoning: 'Let me check the file once more.'}
+  const close = () => {
+    closedStreams.add(call.system)
+  }
+  signal.addEventListener('abort', close, {once: true})
+  const first = chunkOf(call, {choices: [{index: 0, delta, finish_reason: null}]})
+  return new Response(
+    new ReadableStream({
+      start: (controller) => {
+        controller.enqueue(new TextEncoder().encode(first))
+      },
+      cancel: close,
+    }),
+    {headers: {'content-type': 'text/event-stream'}},
+  )
+}
+
 // One streamed chat completion in the format of OpenRouter: the message, the
 // finish reason, and then the usage.
 function streamAnswer(call: ModelCall): Response {
   const delta = reply(call)
-  const chunk = (fields: object) =>
-    `data: ${JSON.stringify({id: 'smoke', object: 'chat.completion.chunk', created: 0, model: call.model, ...fields})}\n\n`
+  const chunk = (fields: object) => chunkOf(call, fields)
   return new Response(
     [
       chunk({choices: [{index: 0, delta, finish_reason: null}]}),
@@ -251,7 +306,7 @@ const modelServer = Bun.serve({
     mostOpenModelCalls = Math.max(mostOpenModelCalls, openModelCalls)
     await Bun.sleep(MODEL_DELAY_MS)
     openModelCalls -= 1
-    return streamAnswer(call)
+    return holdsStream(call) ? holdStream(call, request.signal) : streamAnswer(call)
   },
 })
 
@@ -406,6 +461,63 @@ async function checkAnswerCall(): Promise<string | null> {
     problems.push('no request ran')
   }
   return problems.length === 0 ? null : `/smoke/answer-call -> ${problems.join('; ')}`
+}
+
+const stepsOf = (calls: unknown) =>
+  records(calls).map(({name, step, answerCallWithoutReasoning, deadlineCut}) =>
+    [
+      step,
+      name,
+      answerCallWithoutReasoning === true && 'answer call',
+      deadlineCut === true && 'cut',
+    ]
+      .filter(Boolean)
+      .join(' '),
+  )
+
+// The tool calls, and whether the harness cut an open stream, for each request
+// of `/smoke/deadline`.
+const DEADLINE_CASES: Readonly<Record<string, {steps: string[]; isCut: boolean}>> = {
+  [HOLD_FORCED_MARK]: {steps: ['1 read_file', '3 submit_answer answer call cut'], isCut: true},
+  [HOLD_CALL_MARK]: {steps: ['2 submit_answer answer call cut'], isCut: true},
+  'Your read ends late.': {steps: ['1 read_file', '2 submit_answer answer call'], isCut: false},
+}
+
+function checkDeadlineCase(result: Record<string, unknown>): string | null {
+  const system = String(result.system)
+  const answer = answerOf(result)
+  const mark = Object.keys(DEADLINE_CASES).find((key) => system.includes(key))
+  const expected = mark === undefined ? undefined : DEADLINE_CASES[mark]
+  const last = callsWithSystem(system).at(-1)
+  const isAnswerCallLast =
+    last !== undefined &&
+    isAnswerCall(last) &&
+    sameTools(last.tools, ['submit_answer']) &&
+    last.toolChoice === 'required' &&
+    textOf(last.last?.content) === result.note
+  const answered =
+    expected !== undefined &&
+    answer.status === 'done' &&
+    answer.reason === 'ended by the caller' &&
+    answer.answerCallWithoutReasoning === true &&
+    answer.deadlineCut === expected.isCut &&
+    sameJson(stepsOf(result.calls), expected.steps) &&
+    closedStreams.has(system) === expected.isCut &&
+    Number(result.durationMs) <= Number(result.deadlineMs) + MAX_ANSWER_AFTER_DEADLINE_MS
+  return answered && isAnswerCallLast
+    ? null
+    : `${system} The deadline did not lead to the answer call: ${JSON.stringify({result, calls: callsWithSystem(system), closed: [...closedStreams]})}`
+}
+
+async function checkDeadline(): Promise<string | null> {
+  const results = records(await get('/smoke/deadline'))
+  // The close of a provider stream can reach the model server after the answer.
+  await Bun.sleep(500)
+  const problems = results.map(checkDeadlineCase).filter((problem) => problem !== null)
+  if (results.length !== Object.keys(DEADLINE_CASES).length) {
+    problems.push(`expected ${Object.keys(DEADLINE_CASES).length} requests`)
+  }
+  return problems.length === 0 ? null : `/smoke/deadline -> ${problems.join('; ')}`
 }
 
 async function checkModels(): Promise<string | null> {
@@ -579,6 +691,7 @@ async function check(): Promise<string | null> {
     (await checkModels()) ??
     (await checkTools()) ??
     (await checkAnswerCall()) ??
+    (await checkDeadline()) ??
     (await checkOnlyTool()) ??
     (await checkSteps()) ??
     (await checkConcurrent()) ??
@@ -593,7 +706,7 @@ try {
     const problem = await check()
     if (problem === null) {
       console.log(
-        'OK: the harness capped each model call, made one answer call after a cut, answered with two models, ran the tools of many requests with their steps, limited a request to one tool, and kept no session',
+        'OK: the harness capped each model call, made one answer call after a cut and at the deadline, answered with two models, ran the tools of many requests with their steps, limited a request to one tool, and kept no session',
       )
     } else {
       console.error(`::error::smoke test failed — ${problem}`)

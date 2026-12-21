@@ -31,7 +31,7 @@
     "@sentry/cloudflare": "catalog:",
     "@sentry/react": "catalog:",
     "@tanstack/ai": "catalog:",
-    "@tanstack/ai-openrouter": "1.2.0",
+    "@tanstack/ai-openrouter": "1.4.0",
     "@tanstack/ai-react": "catalog:",
     "@tanstack/react-devtools": "catalog:",
     "@tanstack/react-router": "catalog:",

@@ -4,11 +4,13 @@
     "../../../../.oxlintrc.jsonc",
     "../../../../.config/oxlint-panda.jsonc",
     "../../../../.config/oxlint-tanstack-router.jsonc",
+    "../../../../.config/oxlint-drizzle.jsonc",
   ],
   "jsPlugins": [
     "@pandacss/eslint-plugin/oxlint",
     "@tanstack/eslint-plugin-query",
     "@tanstack/eslint-plugin-router",
+    "eslint-plugin-drizzle",
   ],
   "rules": {
     "@tanstack/query/exhaustive-deps": "error",

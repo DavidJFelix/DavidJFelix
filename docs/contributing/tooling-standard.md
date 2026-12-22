@@ -42,11 +42,13 @@ linting). oxfmt formats `.svelte` through its bundled `prettier-plugin-svelte`, 
 `svelte` package each Svelte app declares.
 
 oxfmt sorts imports in this order: protocol imports (`node:`, `bun:`, `cloudflare:`), packages, the
-`#`, `@/`, `$`, and `~` aliases, parent paths, then sibling paths. A blank line starts a new block,
-and oxfmt does not move an import across it. oxfmt does not sort the names inside the braces, and it
-does not merge two imports of the same module. An import with no bindings keeps its position in the
-block, but oxfmt can move other imports past it. When the evaluation order matters, put a blank line
-before and after that import.
+`#`, `@/`, `$`, and `~` aliases, parent paths, then sibling paths. It does not sort the names inside
+the braces. A blank line starts a new block, and oxfmt does not move an import across it. An import
+with no bindings keeps its position in the block, but oxfmt can move other imports past it. When the
+evaluation order matters, put a blank line before and after that import.
+
+oxlint's `import/no-duplicates` reports two imports of the same module, and `oxlint --fix` merges
+them. A separate `import type` line is not a duplicate.
 
 Type checking is the native `tsc` (`typescript` 7) wherever the check is bare tsc. Framework apps
 keep their framework checker -- `astro check`, `svelte-check`, `vue-tsc` (via `nuxt typecheck`) --

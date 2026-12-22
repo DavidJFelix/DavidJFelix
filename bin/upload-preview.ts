@@ -6,8 +6,12 @@
 // the deterministic preview URL `https://pr-<N>-<worker>.<subdomain>.workers.dev`.
 // The upload does NOT apply triggers. So production routes and custom domains
 // stay on the active version, and there is nothing to tear down. The script
-// prints the URL to stdout. In Actions, it also appends `url=...` to
-// $GITHUB_OUTPUT for the smoke, screenshot, and comment steps.
+// prints the URL to stdout. In Actions, it also appends `url=...` and
+// `upload-id=...` to $GITHUB_OUTPUT for the steps that follow.
+//
+// The alias can serve the previous upload for a time after a new one. So each
+// upload carries a static file with its own id, and bin/await-url-ready.ts
+// waits until the alias serves that id.
 //
 // The alias makes the URL deterministic, so there is no random worker suffix to
 // resolve, as there is for the Alchemy stage of f311x. The script reads the
@@ -18,7 +22,9 @@
 // build mode from the Build Output, wrangler reads the app's wrangler.toml.
 // WORKER_NAME must match that worker name.
 
-import {appendFileSync} from 'node:fs'
+import {randomUUID} from 'node:crypto'
+import {appendFileSync, existsSync, writeFileSync} from 'node:fs'
+import {join} from 'node:path'
 import {previewUrl} from './preview-url'
 
 // The CLI that uploads the app's versions (plan-affected-apps.ts `cli`).
@@ -26,6 +32,29 @@ export type PreviewCli = 'cf' | 'wrangler'
 
 export const isPreviewCli = (value: string | undefined): value is PreviewCli =>
   value === 'cf' || value === 'wrangler'
+
+export const UPLOAD_ID_FILE = 'preview-upload-id.txt'
+
+// The directory, from the app's root, whose files each CLI uploads as static
+// assets: the Build Output of cf, and Nitro's output for wrangler (pkg.dog).
+export const ASSETS_DIRS: Readonly<Record<PreviewCli, string>> = {
+  cf: '.cloudflare/output/v1/workers/default/assets',
+  wrangler: '.output/public',
+}
+
+export interface WriteUploadIdParams {
+  appDir: string
+  cli: PreviewCli
+  uploadId: string
+}
+
+export function writeUploadId({appDir, cli, uploadId}: WriteUploadIdParams): void {
+  const assetsDir = join(appDir, ASSETS_DIRS[cli])
+  if (!existsSync(assetsDir)) {
+    throw new Error(`no static assets at ${assetsDir} -- build the app before the upload`)
+  }
+  writeFileSync(join(assetsDir, UPLOAD_ID_FILE), uploadId)
+}
 
 // Build the deterministic alias URL from the account subdomain that appears in
 // any *.workers.dev URL the CLI printed. Exported so the parsing is unit-
@@ -84,6 +113,14 @@ async function main(): Promise<void> {
     process.exit(1)
   }
 
+  const uploadId = randomUUID()
+  try {
+    writeUploadId({appDir: process.cwd(), cli, uploadId})
+  } catch (err) {
+    console.error(`::error::${err instanceof Error ? err.message : String(err)}`)
+    process.exit(1)
+  }
+
   // Test seam: exercise the upload/parse path without credentials, e.g.
   // UPLOAD_PREVIEW_TEST_CMD='echo https://abc-app.acct.workers.dev'.
   const cmd = process.env.UPLOAD_PREVIEW_TEST_CMD?.split(' ') ?? uploadCommand({prNumber, cli})
@@ -114,6 +151,6 @@ async function main(): Promise<void> {
   }
   console.log(url)
   if (process.env.GITHUB_OUTPUT) {
-    appendFileSync(process.env.GITHUB_OUTPUT, `url=${url}\n`)
+    appendFileSync(process.env.GITHUB_OUTPUT, `url=${url}\nupload-id=${uploadId}\n`)
   }
 }

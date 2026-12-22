@@ -1930,12 +1930,18 @@ test('runReview with the shadow logs the numbers of both engines for each chunk 
       {severity: 'medium', path: 'src/a.ts', endLine: 2, checked: true, title: 'Smell'},
     ]),
   }
-  expect(named('shadow chunk review')).toEqual([
+  // The reviewers run at the same time, so any one of them can get the failed
+  // answer, and the events come in the order the chunk reviews end.
+  const chunkReviews = named('shadow chunk review')
+  expect(chunkReviews).toHaveLength(REVIEWERS.length)
+  expect(chunkReviews).toEqual(
+    expect.arrayContaining(REVIEWERS.map(({id}) => expect.objectContaining({reviewer: id}))),
+  )
+  expect(chunkReviews.filter(({harnessFailed}) => harnessFailed)).toEqual([
     expect.objectContaining({
       runId,
       headSha,
       checkRunId: 31,
-      reviewer: REVIEWERS[0].id,
       path: 'src/a.ts',
       chunk: 1,
       ...toolLoop,
@@ -1945,10 +1951,10 @@ test('runReview with the shadow logs the numbers of both engines for each chunk 
       harnessCostUsd: 0,
       harnessFindings: '[]',
     }),
-    ...REVIEWERS.slice(1).map((reviewer) =>
-      expect.objectContaining({reviewer: reviewer.id, ...toolLoop, ...harness}),
-    ),
   ])
+  expect(chunkReviews.filter(({harnessFailed}) => !harnessFailed)).toEqual(
+    REVIEWERS.slice(1).map(() => expect.objectContaining({...toolLoop, ...harness})),
+  )
   expect(named('shadow review')).toEqual([
     expect.objectContaining({
       runId,

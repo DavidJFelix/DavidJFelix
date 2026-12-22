@@ -58,8 +58,7 @@ function seconds(ms: number): string {
   return `${(ms / 1000).toFixed(1)}s`
 }
 
-// The connection affects which upload answers (measured in PR #1440), so one
-// reused connection is a poor sample.
+// The smoke test and Playwright open new connections, so the gate does too.
 const fetchOnNewConnection: SmokeFetch = (url, init) => fetch(url, {...init, keepalive: false})
 
 /**

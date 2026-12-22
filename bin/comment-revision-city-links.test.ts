@@ -1,11 +1,11 @@
 import {expect, test} from 'bun:test'
-import type {GhClient, GhResponse} from './github-api'
 import {
   buildCommentBody,
   commitTitle,
   escapeLinkText,
   resolveChangedCommits,
 } from './comment-revision-city-links'
+import type {GhClient, GhResponse} from './github-api'
 
 const repo = 'DavidJFelix/DavidJFelix'
 const sha = (seed: string): string => seed.repeat(40).slice(0, 40)

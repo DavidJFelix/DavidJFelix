@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
-import {$} from 'bun'
 import {appendFileSync, existsSync, rmSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join, resolve} from 'node:path'
+import {$} from 'bun'
 
 // SessionStart hook for Claude Code on the web.
 //

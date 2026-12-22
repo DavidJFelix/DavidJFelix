@@ -1,6 +1,6 @@
 import {expect, test} from 'bun:test'
-import type {GhClient, GhResponse} from './github-api'
 import {buildFailureComment, findMergedPull} from './comment-deploy-failure'
+import type {GhClient, GhResponse} from './github-api'
 
 const repo = 'DavidJFelix/DavidJFelix'
 const sha = 'de9b00c49af7982baa51a71d92be49491f53e744'

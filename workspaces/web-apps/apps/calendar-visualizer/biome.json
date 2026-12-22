@@ -11,15 +11,6 @@
       "!**/styled-system"
     ]
   },
-  "assist": {
-    "actions": {
-      "source": {
-        "organizeImports": {
-          "level": "on"
-        }
-      }
-    }
-  },
   "linter": {
     "rules": {
       "style": {

@@ -8,14 +8,8 @@
     // a second project root and refuse to run.
     "useIgnoreFile": true,
   },
-  "assist": {
-    "actions": {
-      "source": {
-        "organizeImports": "on",
-      },
-    },
-  },
-  // oxfmt (.oxfmtrc.json) formats .astro and .svelte files too.
+  // oxfmt (.oxfmtrc.json) sorts imports and formats .astro and .svelte files too.
+  "assist": {"enabled": false},
   "formatter": {"enabled": false},
   // Oxlint (root .oxlintrc.jsonc) is the primary linter. Biome's linter is
   // pruned to the rules oxlint has no equivalent for, at their old recommended

@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
-  // The configs for code that turbo does not run extend this file. No turbo.json entry can apply to
+  // The configs for code that turbo does not run extend this file. No turbo.jsonc entry can apply to
   // that code.
   "extends": ["../.oxlintrc.jsonc"],
   "rules": {

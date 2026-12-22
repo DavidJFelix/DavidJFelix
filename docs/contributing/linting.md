@@ -120,9 +120,9 @@ the shared file and the plugin to its `.oxlintrc.jsonc`.
 
 oxlint runs `eslint-plugin-turbo` as a JS plugin from the root config. Its rule
 `turbo/no-undeclared-env-vars` runs at `error`. It reports an environment variable that the code
-reads from `process.env` or `import.meta.env` and that `turbo.json` does not list. The root
-`turbo.json` uses strict env mode. In that mode a task gets only the variables that `turbo.json`
-lists for it, and a few such as `CI`. The rule reads `turbo.json`, so `turbo.json` is an input of
+reads from `process.env` or `import.meta.env` and that `turbo.jsonc` does not list. The root
+`turbo.jsonc` uses strict env mode. In that mode a task gets only the variables that `turbo.jsonc`
+lists for it, and a few such as `CI`. The rule reads `turbo.jsonc`, so `turbo.jsonc` is an input of
 the `lint` task.
 
 To fix a finding, add the variable to the task that reads it. Use `env` for a value that changes
@@ -136,8 +136,8 @@ three kinds of names:
   the revision.city `review` script.
 
 The rule is off for the code that turbo does not run: the repo-root `bin/` scripts, the session
-hook, the battleground scripts, and the harnesses. `turbo.json` has no root task, and the harnesses
-are not members of the root workspace, so no `turbo.json` entry applies to their code. Their
+hook, the battleground scripts, and the harnesses. `turbo.jsonc` has no root task, and the harnesses
+are not members of the root workspace, so no `turbo.jsonc` entry applies to their code. Their
 `.oxlintrc.jsonc` files extend `.config/oxlint-outside-turbo.jsonc`, which turns the rule off. A new
 harness, or another new directory of code outside turbo, extends that file too.
 

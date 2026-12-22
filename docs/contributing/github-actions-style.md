@@ -128,7 +128,7 @@ anything.)
 What a `paths:` filter is still for is keeping a workflow from starting at all when it obviously
 cannot be affected -- a docs-only change should not boot a runner. So the workspace workflows carry
 **one coarse glob for each workspace tree**, plus the repo-root config that feeds their cache key
-(`turbo.json`, `bun.lock`, and the files `turbo.json` lists as `globalDependencies`):
+(`turbo.jsonc`, `bun.lock`, and the files `turbo.jsonc` lists as `globalDependencies`):
 
 ```yaml
 on:
@@ -143,7 +143,7 @@ on:
       - 'bun.lock'
       - 'patches/**'
       - 'bunfig.toml'
-      - 'turbo.json'
+      - 'turbo.jsonc'
       - 'biome.jsonc'
       - '.oxlintrc.jsonc'
       - '.oxfmtrc.json'

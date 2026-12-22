@@ -673,7 +673,8 @@ async function createPatchStreamResponse({
       return
     }
     if (result.value.byteLength === 0) {
-      return pullNextChunk(controller)
+      await pullNextChunk(controller)
+      return
     }
     sawContent = true
     controller.enqueue(result.value)

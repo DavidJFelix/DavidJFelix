@@ -26,8 +26,8 @@ import {type SmokeFetch, fetchSameOrigin} from '@davidjfelix/smoke'
 import {accessHeaders} from './cloudflare-access'
 import {UPLOAD_ID_FILE} from './upload-preview'
 
-// A few requests of 100 can get the previous upload for almost a minute after
-// the new one (measured in PR #1440), so a small sample misses it.
+// Up to 115 seconds after an upload, 1 request of 50 still got the previous one
+// (measured in PR #1440), so a small sample misses it.
 const UPLOAD_ID_REQUESTS = 50
 
 export interface Probe {
@@ -185,7 +185,7 @@ async function main(): Promise<void> {
     process.exit(1)
   }
   const routes = (process.env.READY_ROUTES ?? '/').split(',')
-  const deadlineMs = Number(process.env.READY_DEADLINE_MS ?? 180_000)
+  const deadlineMs = Number(process.env.READY_DEADLINE_MS ?? 300_000)
   const consecutive = Number(process.env.READY_CONSECUTIVE ?? 4)
   const intervalMs = Number(process.env.READY_INTERVAL_MS ?? 3_000)
   const uploadId = process.env.READY_UPLOAD_ID

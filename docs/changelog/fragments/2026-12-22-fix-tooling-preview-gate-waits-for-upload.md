@@ -11,9 +11,9 @@ page without styles.
 
 `bin/upload-preview.ts` now writes a new id to `preview-upload-id.txt` beside the static assets
 before each upload. `bin/await-url-ready.ts` requests that file 50 times in each round, on a new
-connection each time, and starts its count again if one answer has a different id. The tests still
-run against the `pr-<N>` hostname, because the sign-in of revision.city accepts only that hostname
-for a preview.
+connection each time, and starts its count again if one answer has a different id. This took up to
+130 seconds in PR #1440, so the deadline goes from 3 to 5 minutes. The tests still run against the
+`pr-<N>` hostname, because the sign-in of revision.city accepts only that hostname for a preview.
 
 The f311x preview does not have this check. Alchemy deploys it, so it does not use
 `bin/upload-preview.ts`.

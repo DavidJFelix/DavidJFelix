@@ -1,11 +1,15 @@
 use std::fs;
+use std::iter;
 
+use chumsky::IterParser;
 use chumsky::Parser;
 use chumsky::error::Rich;
 use chumsky::extra;
 use chumsky::primitive::{choice, just};
+use eyre::{Result, WrapErr, eyre};
 
 const INPUT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../inputs/day2.txt");
+const INITIAL_POSITION: WaypointColor = WaypointColor::Red;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum WaypointColor {
@@ -84,17 +88,46 @@ fn waypoint_color_parser<'src>()
     ))
 }
 
-fn part_one(_input: &str) -> Result<u64, String> {
-    Err(String::from("part one is not solved yet"))
+fn waypoint_instructions_parser<'src>()
+-> impl Parser<'src, &'src str, Vec<WaypointColor>, extra::Err<Rich<'src, char>>> {
+    waypoint_color_parser().padded().repeated().collect()
 }
 
-fn part_two(_input: &str) -> Result<u64, String> {
-    Err(String::from("part two is not solved yet"))
+fn parse(input: &str) -> Result<Vec<WaypointColor>> {
+    waypoint_instructions_parser()
+        .parse(input)
+        .into_result()
+        .map_err(|errors| {
+            eyre!(
+                "parse waypoint instructions: {}",
+                errors
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            )
+        })
 }
 
-fn main() -> Result<(), String> {
-    let input = fs::read_to_string(INPUT_PATH)
-        .map_err(|error| format!("save the puzzle input to 2026/inputs/day2.txt: {error}"))?;
+fn calc_distance_travelled(initial_position: WaypointColor, instructions: &[WaypointColor]) -> u64 {
+    iter::once(initial_position)
+        .chain(instructions.iter().copied())
+        .zip(instructions.iter().copied())
+        .map(|(current, next)| current.calc_next_waypoint_color_distance(next))
+        .sum()
+}
+
+fn part_one(input: &str) -> Result<u64> {
+    parse(input).map(|instructions| calc_distance_travelled(INITIAL_POSITION, &instructions))
+}
+
+fn part_two(_input: &str) -> Result<u64> {
+    Err(eyre!("part two is not solved yet"))
+}
+
+fn main() -> Result<()> {
+    let input =
+        fs::read_to_string(INPUT_PATH).wrap_err("save the puzzle input to 2026/inputs/day2.txt")?;
     println!("{}", part_one(&input)?);
     println!("{}", part_two(&input)?);
     Ok(())
@@ -105,7 +138,9 @@ mod tests {
     use chumsky::Parser;
     use test_case::test_case;
 
-    use super::{WaypointColor, part_one, part_two, waypoint_color_parser};
+    use super::{
+        WaypointColor, calc_distance_travelled, parse, part_one, part_two, waypoint_color_parser,
+    };
 
     const EXAMPLE: &str = "";
 
@@ -157,15 +192,87 @@ mod tests {
         );
     }
 
+    #[test_case("", &[]; "empty input")]
+    #[test_case("g", &[WaypointColor::Green]; "one instruction")]
+    #[test_case("roy", &[WaypointColor::Red, WaypointColor::Orange, WaypointColor::Yellow]; "red to yellow")]
+    #[test_case("gbv", &[WaypointColor::Green, WaypointColor::Blue, WaypointColor::Violet]; "green to violet")]
+    #[test_case("vvr", &[WaypointColor::Violet, WaypointColor::Violet, WaypointColor::Red]; "repeated color")]
+    #[test_case("by\n", &[WaypointColor::Blue, WaypointColor::Yellow]; "trailing newline")]
+    #[test_case(" b\ty\r\ng ", &[WaypointColor::Blue, WaypointColor::Yellow, WaypointColor::Green]; "whitespace between instructions")]
+    fn parse_reads_waypoint_instructions(input: &str, expected: &[WaypointColor]) {
+        assert_eq!(
+            parse(input).ok().as_deref(),
+            Some(expected),
+            "waypoint instructions of {input:?}"
+        );
+    }
+
+    #[test_case("x"; "unknown letter")]
+    #[test_case("roxy"; "unknown letter between instructions")]
+    #[test_case("r,o"; "comma between instructions")]
+    #[test_case("r1"; "digit after an instruction")]
+    fn parse_rejects(input: &str) {
+        assert_eq!(parse(input).ok(), None, "{input:?} must not parse");
+    }
+
+    #[test]
+    fn parse_error_says_what_failed() {
+        let message = parse("rx").err().map(|error| error.to_string());
+        assert_eq!(
+            message
+                .as_deref()
+                .map(|text| text.starts_with("parse waypoint instructions: ")),
+            Some(true),
+            "{message:?} must say that waypoint instructions failed to parse"
+        );
+    }
+
+    #[test_case(WaypointColor::Red, &[], 0; "no instructions")]
+    #[test_case(WaypointColor::Red, &[WaypointColor::Orange], 1; "one step from the initial position")]
+    #[test_case(WaypointColor::Red, &[WaypointColor::Red], 6; "same color as the initial position")]
+    #[test_case(WaypointColor::Orange, &[WaypointColor::Red], 5; "initial position other than red")]
+    #[test_case(WaypointColor::Red, &[WaypointColor::Green, WaypointColor::Green], 9; "3 then 6 for a repeated color")]
+    #[test_case(WaypointColor::Red, &[WaypointColor::Violet, WaypointColor::Red], 6; "5 then 1 past violet")]
+    #[test_case(WaypointColor::Red, &[WaypointColor::Blue, WaypointColor::Orange, WaypointColor::Yellow], 8; "4 then 3 then 1")]
+    #[test_case(WaypointColor::Red, &WAYPOINT_COLORS, 11; "6 then five single steps")]
+    fn calc_distance_travelled_sums_each_step(
+        initial_position: WaypointColor,
+        instructions: &[WaypointColor],
+        expected: u64,
+    ) {
+        assert_eq!(
+            calc_distance_travelled(initial_position, instructions),
+            expected,
+            "distance from {initial_position:?} through {instructions:?}"
+        );
+    }
+
+    #[test_case("", 0; "empty input")]
+    #[test_case("o", 1; "starts from red")]
+    #[test_case("r", 6; "red from red")]
+    #[test_case("bg\nv\n", 11; "4 then 5 then 2")]
+    fn part_one_sums_the_distance_from_red(input: &str, expected: u64) {
+        assert_eq!(
+            part_one(input).ok(),
+            Some(expected),
+            "part one of {input:?}"
+        );
+    }
+
+    #[test]
+    fn part_one_rejects_an_unknown_letter() {
+        assert_eq!(part_one("rox").ok(), None, "\"rox\" must not parse");
+    }
+
     #[test]
     #[ignore = "paste the puzzle example into EXAMPLE and set the expected answer"]
     fn part_one_solves_the_example() {
-        assert_eq!(part_one(EXAMPLE), Ok(0));
+        assert_eq!(part_one(EXAMPLE).ok(), Some(0), "part one of the example");
     }
 
     #[test]
     #[ignore = "paste the puzzle example into EXAMPLE and set the expected answer"]
     fn part_two_solves_the_example() {
-        assert_eq!(part_two(EXAMPLE), Ok(0));
+        assert_eq!(part_two(EXAMPLE).ok(), Some(0), "part two of the example");
     }
 }

@@ -3,6 +3,8 @@ name: CI rust
 # runs without `-D warnings`. The root Cargo.toml denies each lint that it
 # enforces. A lint at warn is advisory: it does not fail the job, and
 # bin/lint-rust.ts shows it as a warning annotation on the PR's changed files.
+# The bevy-lint job adds Bevy's own lints (bevy_lint) for each crate that uses
+# Bevy, at the levels in [workspace.metadata.bevy_lint].
 on:
   push:
     branches: [main]
@@ -14,6 +16,7 @@ on:
       - 'rust-toolchain.toml'
       - 'bin/check-rust-lints.ts'
       - 'bin/lint-rust.ts'
+      - 'bin/lint-bevy.ts'
       - '.config/mise.toml'
       - '.config/mise.lock'
       - 'package.json'
@@ -28,6 +31,7 @@ on:
       - 'rust-toolchain.toml'
       - 'bin/check-rust-lints.ts'
       - 'bin/lint-rust.ts'
+      - 'bin/lint-bevy.ts'
       - '.config/mise.toml'
       - '.config/mise.lock'
       - 'package.json'
@@ -104,6 +108,37 @@ jobs:
           restore-keys: rust-clippy-${{ runner.os }}-
       - name: cargo clippy
         run: mise run lint:rust
+
+  bevy-lint:
+    name: bevy_lint (every crate that uses Bevy)
+    runs-on: depot-ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # mise installs rustup with the pinned stable toolchain. The lint task
+      # uses rustup to add the nightly toolchain of bevy_lint.
+      - name: mise
+        uses: ./.depot/actions/setup-mise
+        with:
+          rust: "true"
+      - name: sccache
+        uses: ./.depot/actions/setup-sccache
+      - name: cache cargo
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-bevy-lint-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'bin/lint-bevy.ts') }}
+          restore-keys: rust-bevy-lint-${{ runner.os }}-
+      - name: bevy_lint
+        run: mise run lint:bevy
 
   test:
     name: cargo test (every crate)

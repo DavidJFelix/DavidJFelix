@@ -1,0 +1,45 @@
+import {testRule} from '../test-rule.ts'
+import {useVueMultiWordComponentNames} from './use-vue-multi-word-component-names.ts'
+
+testRule({
+  name: 'use-vue-multi-word-component-names',
+  rule: useVueMultiWordComponentNames,
+  filename: 'file.ts',
+  valid: [
+    "import {defineComponent} from 'vue'; defineComponent({name: 'my-header'})",
+    "import {defineComponent} from 'vue'; defineComponent({name: 'MyHeader'})",
+    "import {defineComponent} from 'vue'; defineComponent({name: 'myHeader'})",
+    "import {defineComponent} from 'vue'; defineComponent({name: 'XButton'})",
+    "import {defineComponent} from 'vue'; defineComponent({name: 'Transition'})",
+    "import {defineComponent} from 'vue'; defineComponent({name: x})",
+    "import {defineComponent} from 'vue'; defineComponent({...a, [name]: 'Foo'})",
+    "import {defineComponent} from 'vue'; defineComponent(options)",
+    "import {createApp} from 'vue'; createApp({name: 'App'})",
+    "import {ref} from 'vue'; ref({name: 'Foo'})",
+    "import {'a b' as defineComponent} from 'other'; defineComponent({name: 'Foo'})",
+    "import Vue, {'a b' as a} from 'vue'; a({name: 'Foo'}); Vue({name: 'Foo'})",
+    "createApp({name: 'Foo'})",
+    "a.createApp({name: 'Foo'})",
+    "export default {name: 'Foo'}",
+    {code: 'const a = 1', filename: 'my-header.vue'},
+    {code: 'const a = 1', filename: 'app.vue'},
+    {code: "export default {name: 'MyHeader'}", filename: 'header.vue'},
+    {code: "defineOptions({name: 'MyHeader'})", filename: 'header.vue'},
+    {
+      code: "import {createApp} from 'other'; createApp({name: 'Foo'})",
+      filename: 'my-header.vue',
+    },
+  ],
+  invalid: [
+    "import {defineComponent} from 'vue'; export default defineComponent({name: 'Header'})",
+    "import {defineComponent as d} from 'vue'; d({name: 'Header'})",
+    "import {defineComponent} from 'vue'; defineComponent({'name': 'Header'})",
+    "import {defineComponent} from 'vue'; defineComponent({name: 'foo'})",
+    "import {createApp} from 'vue'; createApp({name: 'Widget'}).mount('#app')",
+    {code: 'const a = 1', filename: 'header.vue'},
+    {code: 'export default {data() {}}', filename: 'header.vue'},
+    {code: "export default {name: 'Header'}", filename: 'my-header.vue'},
+    {code: "defineOptions({name: 'Header'})", filename: 'my-header.vue'},
+    {code: "export default defineComponent({name: 'Header'})", filename: 'my-header.vue'},
+  ],
+})

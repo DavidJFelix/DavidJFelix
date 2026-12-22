@@ -39,14 +39,15 @@
     },
     "lint": {
       "dependsOn": ["topological"],
-      // Member .oxlintrc.jsonc files extend the .config/oxlint-* files, and the turbo lint rule
-      // reads turbo.jsonc, so a change to one must rerun lint.
+      // Member .oxlintrc.jsonc files extend the .config/oxlint-* files, the root one loads the local
+      // plugin, and the turbo lint rule reads turbo.jsonc. A change to one must rerun lint.
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.config/oxlint-drizzle.jsonc",
         "$TURBO_ROOT$/.config/oxlint-panda.jsonc",
         "$TURBO_ROOT$/.config/oxlint-tanstack-router.jsonc",
         "$TURBO_ROOT$/turbo.jsonc",
+        "$TURBO_ROOT$/workspaces/web-apps/packages/oxlint-plugin/src/**",
       ],
     },
     "format": {},

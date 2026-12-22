@@ -3,7 +3,7 @@
 [tools]
 # Trunk builds the wasm bundle and index.html. It fetches the matching
 # wasm-bindgen and wasm-opt binaries itself.
-"github:trunk-rs/trunk" = "0.22.2"
+"github:trunk-rs/trunk" = "0.22.3"
 
 [tasks.dev]
 description = "Run the game in a browser with live reload"

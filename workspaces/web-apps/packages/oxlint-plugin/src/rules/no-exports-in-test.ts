@@ -28,7 +28,9 @@ function isTestCall(node: ESTree.Node) {
   }
   const [title, ...rest] = node.arguments
   // Playwright's `test.skip(condition, description)` registers no test.
-  const hasTitle = title?.type === 'TemplateLiteral' || title?.type === 'Literal'
+  const hasTitle =
+    title?.type === 'TemplateLiteral' ||
+    (title?.type === 'Literal' && typeof title.value === 'string')
   return rest.some(
     ({type}) => INLINE_CALLBACKS.has(type) || (hasTitle && CALLBACK_REFERENCES.has(type)),
   )

@@ -1,6 +1,6 @@
 ### fix(tooling): let the production smoke check wait for the new version
 
-The `deploy revision-city` job on main failed in 7 of 33 deploys since 2026-12-21. Each deploy
+The `deploy revision-city` job on main failed in 6 of 32 deploys since 2026-12-21. Each deploy
 itself passed. The `smoke production` step then found a JS file that answered 404.
 
 After a deploy, Cloudflare serves the old and the new version together for a time. A page of one

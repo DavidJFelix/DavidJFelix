@@ -39,12 +39,14 @@
     },
     "lint": {
       "dependsOn": ["topological"],
-      // Member .oxlintrc.jsonc files extend these files, so a change to one must rerun lint.
+      // Member .oxlintrc.jsonc files extend the .config/oxlint-* files, and the turbo lint rule
+      // reads turbo.json, so a change to one must rerun lint.
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.config/oxlint-drizzle.jsonc",
         "$TURBO_ROOT$/.config/oxlint-panda.jsonc",
-        "$TURBO_ROOT$/.config/oxlint-tanstack-router.jsonc"
+        "$TURBO_ROOT$/.config/oxlint-tanstack-router.jsonc",
+        "$TURBO_ROOT$/turbo.json"
       ]
     },
     "format": {},
@@ -68,8 +70,10 @@
       // into the build output (Astro PUBLIC_, Vite VITE_PUBLIC_, Nuxt
       // NUXT_PUBLIC_). In strict env mode, turbo hashes and passes an unlisted
       // name only if it detects the app's framework. List each new public name
-      // here.
+      // here. Vite and Parcel keep a NODE_ENV that is set, and pick one from
+      // the command only when it is not.
       "env": [
+        "NODE_ENV",
         "SENTRY_ORG",
         "SENTRY_PROJECT",
         "STANDARD_SITE_RESOLVE",
@@ -106,7 +110,9 @@
       ]
     },
     "test": {
-      "dependsOn": ["topological"]
+      "dependsOn": ["topological"],
+      // Vitest keeps a NODE_ENV that is set, and uses `test` only when it is not.
+      "env": ["NODE_ENV"]
     },
     // Gates that must actually execute, never replay a hash hit: the smoke
     // boot and the e2e suites are what prove a deployable app still works.
@@ -116,7 +122,13 @@
     },
     "test:e2e": {
       "cache": false,
-      "dependsOn": ["build"]
+      "dependsOn": ["build"],
+      // Strict env mode removes each variable that a task does not list, except
+      // CI. Without this list, the Playwright configs ignore PREVIEW_URL and
+      // test a local build.
+      "env": ["CI", "PREVIEW_URL", "PLAYWRIGHT_PORT", "PLAYWRIGHT_CHROMIUM_EXECUTABLE"],
+      // Secrets: they reach the task, but turbo keeps them out of the hash.
+      "passThroughEnv": ["CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET", "E2E_SESSION_SECRET"]
     }
   }
 }

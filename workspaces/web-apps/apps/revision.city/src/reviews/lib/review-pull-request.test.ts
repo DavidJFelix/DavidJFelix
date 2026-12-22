@@ -13,6 +13,7 @@ import {
 } from './review-pull-request'
 import {REVIEWERS} from './reviewers'
 import {createToolLoop, SUBMIT_ANSWER_TOOL} from './tool-loop'
+import type {LogWideEvent} from './wide-event'
 
 const DESCRIPTION = 'Pull request title: Add a widget'
 
@@ -910,6 +911,64 @@ const reviewWithOneReviewer = (chat: Chat) =>
     engine: toolLoop(chat),
     scope: 'test',
   })
+
+test('reviewPullRequest posts a finding that gives a file line as its label, and logs each finding it repairs or drops', async () => {
+  const chat = answering(
+    JSON.stringify({
+      findings: [
+        {...LOW_FINDING, title: 'Repaired', path: 'a.ts', label: 6},
+        {...LOW_FINDING, title: 'Dropped', path: 'a.ts', label: 9, endLabel: 10},
+        {...LOW_FINDING, title: 'Kept'},
+      ],
+    }),
+  )
+  const log = vi.fn<LogWideEvent>()
+
+  const review = await reviewPullRequest({
+    files: files(5),
+    reviewers: REVIEWERS.slice(0, 1),
+    model: 'vendor/model',
+    description: DESCRIPTION,
+    store: createMemoryChunkReviewStore(),
+    engine: toolLoop(chat),
+    scope: 'test',
+    log,
+  })
+
+  expect(review.findings.map(({title, startLine}) => [title, startLine])).toEqual([
+    ['Repaired', 6],
+    ['Kept', 6],
+  ])
+  const shared = {
+    event: 'finding outside chunk',
+    reviewer: REVIEWERS[0].id,
+    path: 'a.ts',
+    chunk: 1,
+    chunkLines: 2,
+    engine: 'tool-loop',
+    chunkLabels: 2,
+    findingPath: 'a.ts',
+  }
+  expect(log.mock.calls.map(([event]) => event)).toEqual([
+    {
+      ...shared,
+      finding: 1,
+      outcome: 'repaired',
+      label: 6,
+      endLabel: undefined,
+      repairedLabel: 2,
+      repairedEndLabel: undefined,
+    },
+    {
+      ...shared,
+      finding: 2,
+      outcome: 'dropped',
+      label: 9,
+      endLabel: 10,
+      reason: 'label not in chunk',
+    },
+  ])
+})
 
 test('reviewPullRequest takes a JSON array with no object around it as the findings list', async () => {
   const findings = [LOW_FINDING, {...LOW_FINDING, title: 'Two'}, {...LOW_FINDING, title: 'Three'}]

@@ -1,16 +1,16 @@
 <script lang="ts">
-import {ogSite, ogTags} from '@davidjfelix/og'
-import ThemeToggle from '#lib/components/theme-toggle.svelte'
-import {css} from '#styled-system/css'
-import {page} from '$app/state'
-import {site} from '../site'
+  import {ogSite, ogTags} from '@davidjfelix/og'
+  import ThemeToggle from '#lib/components/theme-toggle.svelte'
+  import {css} from '#styled-system/css'
+  import {page} from '$app/state'
+  import {site} from '../site'
 
-const brand = site.title
-const description = site.description
+  const brand = site.title
+  const description = site.description
 
-// og:url and the canonical link name the page being shared, not the root.
-const social = ogSite({...site, path: page.url.pathname})
-const socialTags = ogTags(social)
+  // og:url and the canonical link name the page being shared, not the root.
+  const social = ogSite({...site, path: page.url.pathname})
+  const socialTags = ogTags(social)
 </script>
 
 <svelte:head>

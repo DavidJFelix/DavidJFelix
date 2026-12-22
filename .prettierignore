@@ -1,4 +1,4 @@
-# Prettier is only used for Markdown and MDX files; Biome formats everything else.
+# Prettier is only used for Markdown and MDX files; oxfmt formats everything else.
 #
 # Recipe: ignore every file at every depth (`**`), then re-include directories
 # (`!*/`) so prettier still descends the tree, then re-include md/mdx at any

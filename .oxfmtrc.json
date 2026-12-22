@@ -12,6 +12,7 @@
   "bracketSpacing": false,
   "singleAttributePerLine": false,
   "sortPackageJson": false,
+  "svelte": true,
   "ignorePatterns": ["**/coverage/**", "**/routeTree.gen.ts"],
   "overrides": [
     { "files": ["**/*.css"], "options": { "singleQuote": false } },

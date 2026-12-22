@@ -32,12 +32,12 @@ Start both tools in the root layout. `onMount` runs in the browser only:
 
 ```svelte
 <script lang="ts">
-import {startBrowserObservability} from '@davidjfelix/observability-sveltekit/browser'
-import {onMount} from 'svelte'
+  import {startBrowserObservability} from '@davidjfelix/observability-sveltekit/browser'
+  import {onMount} from 'svelte'
 
-onMount(() => {
-  startBrowserObservability()
-})
+  onMount(() => {
+    startBrowserObservability()
+  })
 </script>
 ```
 

@@ -41,7 +41,9 @@ const themeBootstrapScript = createThemeBootstrapScript({storageKey: 'theme'})
       type: 'website',
       siteName: 'Calendar Visualizer',
       twitter: {card: 'summary'},
-    }).map((tag) => <meta {...tag} />)}
+    }).map((tag) => (
+      <meta {...tag} />
+    ))}
   </head>
   <!--
     `day` (not `canvas`) for the page bg: it is the same white/stone.950 the

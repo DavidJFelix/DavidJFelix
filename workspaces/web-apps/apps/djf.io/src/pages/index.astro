@@ -67,7 +67,9 @@ const recentPosts = sortPostsByDateDesc(await getCollection('blog')).slice(0, 3)
       </div>
 
       <div class={css({display: 'flex', flexDirection: 'column', gap: '6'})}>
-        {recentPosts.map((post) => <PostCard post={post} headingLevel="h3" showTags={false} />)}
+        {recentPosts.map((post) => (
+          <PostCard post={post} headingLevel="h3" showTags={false} />
+        ))}
       </div>
     </section>
   </div>

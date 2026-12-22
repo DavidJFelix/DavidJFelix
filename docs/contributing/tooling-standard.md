@@ -28,19 +28,18 @@ Applies to every JS/TS app (Astro, React, Vue, Svelte, TanStack Start, Nuxt, pla
 | ----------------------------------------------------------------------- | ---------------------------- | --------------------------------------------------------------------- |
 | Lint, primary (JS/TS/JSX/TSX + astro/vue/svelte script blocks)          | Oxlint                       | root `.oxlintrc.jsonc`                                                |
 | Lint, residual (CSS lint + the JS rules oxlint lacks; pruned rule list) | Biome                        | root `biome.jsonc`, app `biome.json` extends it                       |
-| Format (JS/TS/JSX/TSX, JSON/JSONC, CSS, Vue)                            | oxfmt                        | root `.oxfmtrc.json`                                                  |
-| Format (`.astro` frontmatter, `.svelte` script blocks)                  | Biome                        | root `biome.jsonc` (`formatter.includes`)                             |
+| Format (JS/TS/JSX/TSX, JSON/JSONC, CSS, Vue, Astro, Svelte)             | oxfmt                        | root `.oxfmtrc.json`                                                  |
 | Import organizing                                                       | Biome assist                 | root `biome.jsonc`                                                    |
 | Type checking                                                           | tsc (`typescript` 7, native) | app `tsconfig.json` extends `@davidjfelix/tsconfig` or its framework  |
 | Markdown / MDX formatting                                               | Prettier (md/mdx only)       | root `.prettierrc.json` (`proseWrap: always`), root `.prettierignore` |
 
 Oxlint is the primary linter and oxfmt the primary formatter; Biome remains only where oxc does not
-reach -- CSS linting, a pruned list of JS rules oxlint has no equivalent for, `.astro`/`.svelte`
-formatting, and import organizing. Rule-level coverage was proven during the migration by a
-lint-parity kit (one violating fixture per previously-active Biome rule, asserted against the engine
-that took it over); the kit was removed after passing and lives in git history on the migration PR.
-Revisit the Biome remainder as oxlint/oxfmt grow (svelte/astro formatting, CSS linting, import
-sorting).
+reach -- CSS linting, a pruned list of JS rules oxlint has no equivalent for, and import organizing.
+Rule-level coverage was proven during the migration by a lint-parity kit (one violating fixture per
+previously-active Biome rule, asserted against the engine that took it over); the kit was removed
+after passing and lives in git history on the migration PR. Revisit the Biome remainder as
+oxlint/oxfmt grow (CSS linting, import sorting). oxfmt formats `.svelte` through its bundled
+`prettier-plugin-svelte`, which loads the `svelte` package each Svelte app declares.
 
 Type checking is the native `tsc` (`typescript` 7) wherever the check is bare tsc. Framework apps
 keep their framework checker -- `astro check`, `svelte-check`, `vue-tsc` (via `nuxt typecheck`) --

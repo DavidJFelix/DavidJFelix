@@ -87,11 +87,9 @@ const neighborLink = css({
           {title}
         </h1>
 
-        {
-          hero?.tagline && (
-            <p class={css({fontSize: 'xl', color: 'text.muted', mb: '4'})}>{hero.tagline}</p>
-          )
-        }
+        {hero?.tagline && (
+          <p class={css({fontSize: 'xl', color: 'text.muted', mb: '4'})}>{hero.tagline}</p>
+        )}
 
         <div
           class={css({
@@ -108,48 +106,44 @@ const neighborLink = css({
           {readingTime && <span>{readingTime} read</span>}
         </div>
 
-        {
-          tags && tags.length > 0 && (
-            <div class={css({display: 'flex', flexWrap: 'wrap', gap: '2'})}>
-              {tags.map((tag: string) => (
-                <a
-                  href={`/blog/tags/${tag}`}
-                  class={css({
-                    bg: 'bg.element',
-                    color: 'text.muted',
-                    px: '2',
-                    py: '1',
-                    borderRadius: 'md',
-                    fontSize: 'xs',
-                    textDecoration: 'none',
-                    _hover: {bg: 'bg.elementHover', color: 'text'},
-                  })}
-                >
-                  {tag}
-                </a>
-              ))}
-            </div>
-          )
-        }
+        {tags && tags.length > 0 && (
+          <div class={css({display: 'flex', flexWrap: 'wrap', gap: '2'})}>
+            {tags.map((tag: string) => (
+              <a
+                href={`/blog/tags/${tag}`}
+                class={css({
+                  bg: 'bg.element',
+                  color: 'text.muted',
+                  px: '2',
+                  py: '1',
+                  borderRadius: 'md',
+                  fontSize: 'xs',
+                  textDecoration: 'none',
+                  _hover: {bg: 'bg.elementHover', color: 'text'},
+                })}
+              >
+                {tag}
+              </a>
+            ))}
+          </div>
+        )}
       </div>
 
-      {
-        hero?.image && (
-          <Image
-            src={hero.image.file}
-            alt={hero.image.alt}
-            width={160}
-            height={160}
-            densities={[1, 2]}
-            loading="eager"
-            fetchpriority="high"
-            class={css({
-              flexShrink: 0,
-              borderRadius: 'lg',
-            })}
-          />
-        )
-      }
+      {hero?.image && (
+        <Image
+          src={hero.image.file}
+          alt={hero.image.alt}
+          width={160}
+          height={160}
+          densities={[1, 2]}
+          loading="eager"
+          fetchpriority="high"
+          class={css({
+            flexShrink: 0,
+            borderRadius: 'lg',
+          })}
+        />
+      )}
     </header>
 
     <div class={prose()}>
@@ -159,36 +153,34 @@ const neighborLink = css({
 
   {/* Outside the article so pagefind does not index neighbor titles into
       this page's search entry. */}
-  {
-    (prev || next) && (
-      <nav
-        aria-label="More posts"
-        class={css({
-          display: 'flex',
-          justifyContent: 'space-between',
-          gap: '4',
-          mt: '12',
-          pt: '6',
-          borderTop: '[1px solid]',
-          borderTopColor: 'border.subtle',
-          fontSize: 'sm',
-        })}
-      >
-        <div>
-          {prev && (
-            <a href={`/blog/${prev.id}`} class={neighborLink}>
-              &larr; {prev.data.title}
-            </a>
-          )}
-        </div>
-        <div class={css({textAlign: 'right'})}>
-          {next && (
-            <a href={`/blog/${next.id}`} class={neighborLink}>
-              {next.data.title} &rarr;
-            </a>
-          )}
-        </div>
-      </nav>
-    )
-  }
+  {(prev || next) && (
+    <nav
+      aria-label="More posts"
+      class={css({
+        display: 'flex',
+        justifyContent: 'space-between',
+        gap: '4',
+        mt: '12',
+        pt: '6',
+        borderTop: '[1px solid]',
+        borderTopColor: 'border.subtle',
+        fontSize: 'sm',
+      })}
+    >
+      <div>
+        {prev && (
+          <a href={`/blog/${prev.id}`} class={neighborLink}>
+            &larr; {prev.data.title}
+          </a>
+        )}
+      </div>
+      <div class={css({textAlign: 'right'})}>
+        {next && (
+          <a href={`/blog/${next.id}`} class={neighborLink}>
+            {next.data.title} &rarr;
+          </a>
+        )}
+      </div>
+    </nav>
+  )}
 </BaseLayout>

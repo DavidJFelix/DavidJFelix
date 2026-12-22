@@ -67,30 +67,28 @@ const Heading = headingLevel
     {readingTime && <span>{readingTime} read</span>}
   </div>
 
-  {
-    showTags && tags && tags.length > 0 && (
-      <div class={css({display: 'flex', flexWrap: 'wrap', gap: '2', mt: '3'})}>
-        {tags.map((tag: string) => (
-          <a
-            href={`/blog/tags/${tag}`}
-            aria-current={tag === currentTag ? 'page' : undefined}
-            class={css({
-              position: 'relative',
-              zIndex: 1,
-              bg: tag === currentTag ? 'bg.elementHover' : 'bg.element',
-              color: tag === currentTag ? 'text' : 'text.muted',
-              px: '2',
-              py: '0.5',
-              borderRadius: 'sm',
-              fontSize: 'xs',
-              textDecoration: 'none',
-              _hover: {bg: 'bg.elementHover', color: 'text'},
-            })}
-          >
-            {tag}
-          </a>
-        ))}
-      </div>
-    )
-  }
+  {showTags && tags && tags.length > 0 && (
+    <div class={css({display: 'flex', flexWrap: 'wrap', gap: '2', mt: '3'})}>
+      {tags.map((tag: string) => (
+        <a
+          href={`/blog/tags/${tag}`}
+          aria-current={tag === currentTag ? 'page' : undefined}
+          class={css({
+            position: 'relative',
+            zIndex: 1,
+            bg: tag === currentTag ? 'bg.elementHover' : 'bg.element',
+            color: tag === currentTag ? 'text' : 'text.muted',
+            px: '2',
+            py: '0.5',
+            borderRadius: 'sm',
+            fontSize: 'xs',
+            textDecoration: 'none',
+            _hover: {bg: 'bg.elementHover', color: 'text'},
+          })}
+        >
+          {tag}
+        </a>
+      ))}
+    </div>
+  )}
 </article>

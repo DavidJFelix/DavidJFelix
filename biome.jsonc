@@ -12,38 +12,28 @@
   "assist": {"enabled": false},
   "formatter": {"enabled": false},
   // Oxlint (root .oxlintrc.jsonc) is the primary linter. Biome's linter is
-  // pruned to the rules oxlint has no full equivalent for, at their old recommended
-  // severities. The migration PR proved rule-by-rule (via a since-removed
-  // lint-parity fixture kit, still in git history) that everything the old
-  // recommended preset caught is caught by one of the two engines.
+  // pruned to the CSS rules, the rules that lint the Biome configs, and the JS
+  // rules that oxlint covers only in part, at their old recommended severities.
   "linter": {
     "enabled": true,
     "rules": {
       "preset": "none",
       "a11y": {
-        // JSX/HTML rules oxlint does not implement
-        "noSvgWithoutTitle": "error",
         // CSS lint lives entirely in Biome (oxlint does not parse CSS)
         "useGenericFontNames": "error",
       },
       "complexity": {
         "noImportantStyles": "warn",
-        "noThisInStatic": "warn",
-        "noUselessContinue": "info",
-        "noUselessStringRaw": "info",
         "useArrowFunction": "warn",
         "useLiteralKeys": "info",
         // oxlint's typescript/prefer-optional-chain misses `!a || !a.b || a.b.c`
         "useOptionalChain": "warn",
-        "useSimpleNumberKeys": "warn",
       },
       "correctness": {
-        "noDuplicateAttributes": "error",
         "noInvalidDirectionInLinearGradient": "error",
         "noInvalidGridAreas": "error",
         "noInvalidPositionAtImportRule": "error",
         "noMissingVarFunction": "error",
-        "noStringCaseMismatch": "error",
         "noUnknownFunction": "error",
         "noUnknownMediaFeatureName": "error",
         "noUnknownProperty": "error",
@@ -52,29 +42,15 @@
         "noUnknownTypeSelector": "error",
         "noUnknownUnit": "error",
         "noUnmatchableAnbSelector": "error",
-        "noVoidTypeReturn": "error",
-      },
-      "performance": {
-        "noDynamicNamespaceImportAccess": "warn",
       },
       "style": {
         "noDescendingSpecificity": "warn",
         // oxlint's typescript/consistent-type-exports does not report `export {type A}`
         "useExportType": "warn",
-        "useVueMultiWordComponentNames": "info",
       },
       "suspicious": {
         "noAssignInExpressions": "error",
-        // covered by oxlint's jest/no-export only when the jest plugin is on,
-        // which would double-report every jest/vitest twin rule -- keep here
-        "noExportsInTest": "error",
-        "noImplicitAnyLet": "error",
         "noOctalEscape": "warn",
-        "noRedundantUseStrict": "warn",
-        "noSuspiciousSemicolonInJsx": "warn",
-        // covered by oxlint's nextjs plugin only, whose other correctness
-        // rules false-positive on non-Next apps -- keep here
-        "useGoogleFontDisplay": "warn",
         "noDeprecatedMediaType": "warn",
         "noDuplicateAtImportRules": "error",
         "noDuplicateCustomProperties": "error",

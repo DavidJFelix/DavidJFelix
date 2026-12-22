@@ -137,6 +137,13 @@ description = "Lint every Rust crate (clippy; in CI each finding is also a PR an
 run = "bun bin/lint-rust.ts"
 dir = "{{config_root}}"
 
+# bevy_lint runs on its own nightly toolchain, not on the rust-toolchain.toml
+# pin. The script installs that toolchain and the linter when they are missing.
+[tasks."lint:bevy"]
+description = "Lint every crate that uses Bevy (bevy_lint; in CI each finding is also a PR annotation)"
+run = "bun bin/lint-bevy.ts"
+dir = "{{config_root}}"
+
 [tasks."check:rust-lints"]
 description = "Verify no Rust source overrides a lint inline and every crate inherits the workspace lints"
 run = "bun bin/check-rust-lints.ts"
@@ -213,6 +220,7 @@ run = [
   { task = "check" },
   { task = "check:harnesses" },
   { task = "lint:rust" },
+  { task = "lint:bevy" },
   { task = "test:rust" },
 ]
 dir = "{{config_root}}"

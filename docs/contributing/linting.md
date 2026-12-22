@@ -82,6 +82,23 @@ do not get.
 To add a TanStack Router member, add `@tanstack/eslint-plugin-router` (`catalog:`) to its dev
 dependencies. Then add the shared file and the plugin to its `.oxlintrc.jsonc`.
 
+## Playwright
+
+The root `.oxlintrc.jsonc` runs `eslint-plugin-playwright` as an oxlint JS plugin on every
+`*.e2e.test.ts` file, which is the name [testing.md](testing.md) gives a Playwright test. The plugin
+reads every `test` and `expect` call as a Playwright call, so it must not see the Vitest files. The
+rules of its `recommended` config run at `error`, and so does `no-hooks`. `max-nested-describe`
+allows no `describe` block. These two rules apply the test style of testing.md, because the Vitest
+rules do not see `test.describe` and `test.beforeEach`. `no-skipped-test` allows a skip on a
+condition, such as a test that needs a secret or a deployed preview, as the rule's docs describe. It
+allows no `fixme`.
+
+`valid-expect-in-promise` does not check a test whose callback has exactly one parameter, because it
+reads that parameter as a Jest `done` callback. Most Playwright tests take one fixtures object, so
+the rule checks only tests with no parameters or with a second `testInfo` parameter.
+
+A new app with Playwright tests needs no setup: the root config already covers `*.e2e.test.ts`.
+
 ## Rust
 
 Rust code follows the same rule, but without an escape hatch. The root `Cargo.toml` denies every
@@ -93,6 +110,14 @@ in a test. `mise run check:rust-lints` and the `CI rust` workflow reject them.
 is advisory and does not. In CI, each finding also shows as an annotation on the PR's changed files:
 a yellow mark for a warning, a red mark for an error. GitHub shows at most 10 of each kind for each
 step, so read the log when there are more.
+
+`mise run lint:bevy` adds Bevy's own lints
+([bevy_lint](https://thebevyflock.github.io/bevy_cli/linter/)) for each crate that depends on Bevy,
+with the same output and annotations. Their levels are in `[workspace.metadata.bevy_lint]` in the
+root `Cargo.toml`, because a Cargo `[lints]` table cannot name a `bevy::` lint. bevy_lint is a
+compiler driver, so it runs on the nightly toolchain that built it, not on the `rust-toolchain.toml`
+pin. `bin/lint-bevy.ts` pins the bevy_cli commit; on the first run it installs that toolchain and
+builds the linter into `target/bevy-lint/`.
 
 When a lint fires, find the correct way to write the code. A panic becomes a returned `Option` or
 `Result`; a test asserts on the returned value; an index becomes `get` or a slice pattern; an `as`

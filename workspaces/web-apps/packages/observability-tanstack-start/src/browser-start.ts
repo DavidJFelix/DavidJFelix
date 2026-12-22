@@ -29,7 +29,6 @@ export function startBrowserObservability({
   if (import.meta.env.SSR) {
     return
   }
-  document.documentElement.dataset.previewUploadTest = '2'
   // Vite replaces each value at build, so the bundler removes a branch whose value is empty.
   if (import.meta.env.VITE_PUBLIC_SENTRY_DSN) {
     void startSentry({

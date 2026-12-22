@@ -10,7 +10,7 @@ upload and asked the other for its JS and CSS files. The smoke test saw a 404, a
 page without styles.
 
 `bin/upload-preview.ts` now writes a new id to `preview-upload-id.txt` beside the static assets
-before each upload. `bin/await-url-ready.ts` requests that file 10 times in each round, on a new
+before each upload. `bin/await-url-ready.ts` requests that file 50 times in each round, on a new
 connection each time, and starts its count again if one answer has a different id. The tests still
 run against the `pr-<N>` hostname, because the sign-in of revision.city accepts only that hostname
 for a preview.

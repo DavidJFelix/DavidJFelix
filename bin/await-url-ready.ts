@@ -26,7 +26,9 @@ import {type SmokeFetch, fetchSameOrigin} from '@davidjfelix/smoke'
 import {accessHeaders} from './cloudflare-access'
 import {UPLOAD_ID_FILE} from './upload-preview'
 
-const UPLOAD_ID_REQUESTS = 10
+// A few requests of 100 can get the previous upload for almost a minute after
+// the new one (measured in PR #1440), so a small sample misses it.
+const UPLOAD_ID_REQUESTS = 50
 
 export interface Probe {
   ok: boolean
@@ -56,7 +58,8 @@ function seconds(ms: number): string {
   return `${(ms / 1000).toFixed(1)}s`
 }
 
-// A reused connection can stay on one Cloudflare machine and hide the others.
+// The connection affects which upload answers (measured in PR #1440), so one
+// reused connection is a poor sample.
 const fetchOnNewConnection: SmokeFetch = (url, init) => fetch(url, {...init, keepalive: false})
 
 /**

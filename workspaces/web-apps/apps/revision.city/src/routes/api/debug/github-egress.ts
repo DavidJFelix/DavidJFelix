@@ -206,18 +206,33 @@ async function probeInstallationToken(): Promise<unknown> {
   return {installationAccount: installation.account?.login, installationCount: list.length, reads}
 }
 
+interface RoundResult {
+  round: number
+  at: string
+  probes: ProbeResult[]
+}
+
+interface RunRoundsParams {
+  round: number
+  rounds: number
+}
+
+async function runRounds({round, rounds}: RunRoundsParams): Promise<RoundResult[]> {
+  if (round >= rounds) {
+    return []
+  }
+  const at = new Date().toISOString()
+  const probes = await Promise.all([...TARGETS, ...appTargets()].map((target) => probe(target)))
+  return [{round, at, probes}, ...(await runRounds({round: round + 1, rounds}))]
+}
+
 async function handleProbe(request: Request): Promise<Response> {
   if (new URL(request.url).searchParams.get('installation') === '1') {
     return Response.json(await probeInstallationToken(), {headers: {'Cache-Control': 'no-store'}})
   }
   const requested = Number(new URL(request.url).searchParams.get('rounds') ?? '1')
   const rounds = Math.min(Math.max(Number.isFinite(requested) ? requested : 1, 1), MAX_ROUNDS)
-  const results: {round: number; at: string; probes: ProbeResult[]}[] = []
-  for (let round = 0; round < rounds; round++) {
-    const at = new Date().toISOString()
-    const probes = await Promise.all([...TARGETS, ...appTargets()].map((target) => probe(target)))
-    results.push({round, at, probes})
-  }
+  const results = await runRounds({round: 0, rounds})
   return Response.json(
     {colo: (request as {cf?: {colo?: string}}).cf?.colo, results},
     {headers: {'Cache-Control': 'no-store'}},

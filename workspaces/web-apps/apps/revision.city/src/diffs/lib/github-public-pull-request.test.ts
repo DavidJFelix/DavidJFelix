@@ -310,6 +310,28 @@ test('gives up when GitHub outlasts the timeout', async () => {
   expect(entries.size).toBe(0)
 })
 
+test('gives up at the deadline when the app token never arrives', async () => {
+  const {cache, entries} = fakeCache()
+  // Like fetch, the stub refuses a request whose signal already aborted.
+  const fetchImpl = stubGitHub((init) =>
+    init?.signal?.aborted === true
+      ? Promise.reject(new Error('aborted'))
+      : Response.json(pullPayload()),
+  )
+
+  const pull = await fetchPublicPullRequest({
+    repo: REPO,
+    number: NUMBER,
+    fetch: fetchImpl,
+    appToken: () => new Promise(() => {}),
+    cache,
+    timeoutMs: 5,
+  })
+
+  expect(pull).toBeUndefined()
+  expect(entries.size).toBe(0)
+})
+
 // The headers can arrive in time while the body never does; the deadline has
 // to cover reading it, or the page waits on GitHub past the fallback.
 test('gives up when the body outlasts the deadline', async () => {

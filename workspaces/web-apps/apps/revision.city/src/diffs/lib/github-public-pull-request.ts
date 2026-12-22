@@ -54,8 +54,8 @@ type PullRequestLookup =
 // Reads what GitHub tells anyone about a pull request, for the share card and
 // the page title. Never authenticates as the visitor: a card is served to
 // whoever holds the link, so it may carry only what the link already reveals
-// to the public. The app's token has no permission on private repositories, and
-// an answer from a private repository still reads as missing. A private or
+// to the public. An answer from a private repository reads as missing, even
+// when the app's token can see it. A private or
 // missing pull request reads as undefined, and so does GitHub being unreachable.
 export async function fetchPublicPullRequest({
   repo,
@@ -113,7 +113,9 @@ async function lookupPullRequest({
       return {kind: 'unavailable'}
     }
     const token =
-      isNullish(appToken) || hold === 'credentials-rejected' ? undefined : await appToken()
+      isNullish(appToken) || hold === 'credentials-rejected'
+        ? undefined
+        : await untilAborted({promise: appToken(), signal: controller.signal})
     let answer = await fetchJSON({url, fetcher, token, signal: controller.signal})
     let noted = await noteAnswer({cache, answer, offered: !isNullish(token)})
     // GitHub rejecting the app's token would otherwise take every card down
@@ -195,6 +197,31 @@ async function fetchJSON({
   } catch {
     return undefined
   }
+}
+
+interface UntilAbortedParams<T> {
+  promise: Promise<T>
+  signal: AbortSignal
+}
+
+// The token mint has no deadline of its own; the lookup stops waiting at its
+// deadline and the mint goes on for later lookups.
+function untilAborted<T>({promise, signal}: UntilAbortedParams<T>): Promise<T | undefined> {
+  if (signal.aborted) {
+    return Promise.resolve(undefined)
+  }
+  return new Promise((resolve) => {
+    signal.addEventListener(
+      'abort',
+      () => {
+        resolve(undefined)
+      },
+      {once: true},
+    )
+    promise.then(resolve, () => {
+      resolve(undefined)
+    })
+  })
 }
 
 function createHeaders(token: string | undefined): Record<string, string> {

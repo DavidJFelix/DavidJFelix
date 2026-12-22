@@ -88,7 +88,7 @@
     "@pandacss/preset-base": "catalog:",
     "@pandacss/preset-panda": "catalog:",
     "@playwright/test": "catalog:",
-    "@sentry/vite-plugin": "11.27.0",
+    "@sentry/vite-plugin": "11.28.0",
     "@tanstack/devtools-vite": "catalog:",
     "@tanstack/eslint-plugin-query": "5.108.9",
     "@tanstack/eslint-plugin-router": "catalog:",

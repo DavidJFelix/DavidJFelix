@@ -212,6 +212,14 @@ standard.
 
 **Status**: Active
 
+### [Type-Aware JS Plugin Rules](./projects/type-aware-js-plugin-rules/plan.md)
+
+The TanStack lint rules that read the TypeScript type checker: Query's `no-void-query-fn`, Router's
+`prefer-structural-sharing`, and the Start plugin. Turn them on when oxlint gives its JS plugins
+type information.
+
+**Status**: Blocked (on oxlint)
+
 ## Parked
 
 Local-machine work; no agent path until David sits down at his machine.

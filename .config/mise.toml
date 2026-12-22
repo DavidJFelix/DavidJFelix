@@ -84,7 +84,7 @@ dir = "{{config_root}}"
 
 [tasks.spell]
 description = "Spell-check repo-owned sources (cspell)"
-run = "cspell --config .config/cspell.jsonc --no-progress --dot 'workspaces/**' 'Exercism/**' 'dotfiles/**' 'docs/**' 'bin/**' '*.md' 'package.json' 'turbo.json' '*.jsonc' 'bunfig.toml' '.agents/agents/**' '.config/**' '.github/**'"
+run = "cspell --config .config/cspell.jsonc --no-progress --dot 'workspaces/**' 'Exercism/**' 'dotfiles/**' 'docs/**' 'bin/**' '*.md' 'package.json' '*.jsonc' 'bunfig.toml' '.agents/agents/**' '.config/**' '.github/**'"
 dir = "{{config_root}}"
 
 # Same check, reported as JUnit XML for Depot's test results view. The reporter
@@ -94,7 +94,7 @@ dir = "{{config_root}}"
 description = "Spell-check like `spell`, writing a JUnit report to test-results/ instead of the console (CI)"
 run = [
   "mkdir -p test-results",
-  "cspell --config .config/cspell.jsonc --no-progress --dot --reporter @cspell/cspell-junit-reporter 'workspaces/**' 'Exercism/**' 'dotfiles/**' 'docs/**' 'bin/**' '*.md' 'package.json' 'turbo.json' '*.jsonc' 'bunfig.toml' '.agents/agents/**' '.config/**' '.github/**' > test-results/cspell-junit.xml",
+  "cspell --config .config/cspell.jsonc --no-progress --dot --reporter @cspell/cspell-junit-reporter 'workspaces/**' 'Exercism/**' 'dotfiles/**' 'docs/**' 'bin/**' '*.md' 'package.json' '*.jsonc' 'bunfig.toml' '.agents/agents/**' '.config/**' '.github/**' > test-results/cspell-junit.xml",
 ]
 dir = "{{config_root}}"
 
@@ -165,7 +165,7 @@ run = "cargo test --workspace --all-features --locked"
 dir = "{{config_root}}"
 
 # Workspace aggregators: turbo runs the task graph of every member of the root
-# workspace with caching, and hashes the root config named in turbo.json's
+# workspace with caching, and hashes the root config named in turbo.jsonc's
 # globalDependencies. CI runs the same turbo graph. check:all below adds what
 # turbo does not reach.
 [tasks.test]

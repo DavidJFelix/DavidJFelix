@@ -4,9 +4,10 @@ import {type ChunkReviewStore, chunkReviewKey} from './chunk-review-store'
 import {
   anchorFindings,
   type Finding,
-  isInChunk,
   type ModelFinding,
   modelAnswerSchema,
+  type PlacedFinding,
+  placeFindings,
   reviewerFindingSchema,
 } from './findings'
 import {
@@ -31,6 +32,7 @@ import {
 import {createReviewTools} from './review-tools'
 import {buildSystemPrompt, REVIEWERS, type Reviewer} from './reviewers'
 import {verifyFindings} from './verify-findings'
+import {type LogWideEvent, logWideEvent, type WideEventFields} from './wide-event'
 
 export interface ChunkReviewContext {
   model: string
@@ -44,6 +46,7 @@ export interface ChunkReviewContext {
   guides?: Readonly<Record<string, string>>
   // With it, reviewers get tools that read files outside the chunk.
   headSnapshot?: RepositorySnapshot
+  log?: LogWideEvent
 }
 
 export interface ChunkReviewUnit {
@@ -79,6 +82,7 @@ export async function reviewChunk({
   fileList,
   guides = {},
   headSnapshot,
+  log = logWideEvent,
 }: ReviewChunkParams): Promise<ChunkReviewOutcome> {
   const rendered = renderChunk(chunk)
   const prompt = `${description}\n\n${fileList}\n\n${rendered.text}`
@@ -127,10 +131,23 @@ export async function reviewChunk({
     }
   }
   const answer = parseModelAnswer(result.text)
+  const placed = placeFindings({chunk, rendered, findings: answer.findings})
+  for (const [index, place] of placed.entries()) {
+    if (place.outcome !== 'kept') {
+      log({
+        event: 'finding outside chunk',
+        ...eventFields,
+        engine: engine.name,
+        finding: index + 1,
+        chunkLabels: rendered.newLineByLabel.size,
+        ...placeFields(place),
+      })
+    }
+  }
   // A finding that is not in the chunk cannot post, so it is not checked. The
   // valid findings of an answer with a malformed one are checked too.
   const verified = await verifyFindings({
-    findings: answer.findings.filter((finding) => isInChunk({chunk, rendered, finding})),
+    findings: placed.flatMap((place) => (place.outcome === 'dropped' ? [] : [place.finding])),
     prompt,
     chunkPath: chunk.path,
     askModel,
@@ -152,6 +169,22 @@ export async function reviewChunk({
   const reads = [...result.reads, ...verified.reads]
   await store.put(key, {findings: verified.findings, usage, reads}).catch(warnStoreFailure)
   return {findings: anchor(verified.findings), cached: false, usage}
+}
+
+function placeFields(place: Exclude<PlacedFinding, {outcome: 'kept'}>): WideEventFields {
+  const given = place.outcome === 'repaired' ? place.given : place.finding
+  return {
+    outcome: place.outcome,
+    findingPath: given.path ?? undefined,
+    label: given.label,
+    endLabel: given.endLabel ?? undefined,
+    ...(place.outcome === 'dropped'
+      ? {reason: place.reason}
+      : {
+          repairedLabel: place.finding.label,
+          repairedEndLabel: place.finding.endLabel ?? undefined,
+        }),
+  }
 }
 
 const STORE_FAILURE_LOG_MESSAGE = 'Chunk review store failed; the review continues without it'

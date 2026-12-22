@@ -1,4 +1,4 @@
-import {captureMessage, withSentry} from '@sentry/cloudflare'
+import {captureException, withSentry} from '@sentry/cloudflare'
 import handler from '@tanstack/react-start/server-entry'
 import {scrubSentryEvent, scrubSentrySpan, scrubServerBreadcrumb} from './lib/telemetry-scrub'
 import {resolveSentryEnvironment} from './observability/config'
@@ -31,7 +31,13 @@ export default withSentry(
   {
     async fetch(request) {
       const response = await handler.fetch(request)
-      reportServerErrorResponse({request, response, captureMessage})
+      reportServerErrorResponse({
+        request,
+        response,
+        captureServerError: ({error, level, fingerprint}) => {
+          captureException(error, {level, fingerprint})
+        },
+      })
       return response
     },
   },

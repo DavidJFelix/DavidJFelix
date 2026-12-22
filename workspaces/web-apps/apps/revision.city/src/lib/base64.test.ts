@@ -3,8 +3,8 @@ import {expect, test} from 'vitest'
 
 import {decodeBase64, decodeBase64Url, encodeBase64Url} from './base64'
 
-test('decodes the base64url text of any bytes back to the bytes', () => {
-  assert(
+test('decodes the base64url text of any bytes back to the bytes', async () => {
+  await assert(
     property(uint8Array(), (bytes) => {
       const text = encodeBase64Url(bytes)
 

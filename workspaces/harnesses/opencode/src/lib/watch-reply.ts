@@ -75,7 +75,8 @@ export function watchReply({
     // the read of OpenCode waits until the deadline or the time limit of the
     // caller.
     if (end === 0) {
-      return pullEvents(controller)
+      await pullEvents(controller)
+      return
     }
     const events = checkEvents(pending.slice(0, end))
     pending = pending.slice(end)

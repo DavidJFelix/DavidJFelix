@@ -7,6 +7,9 @@ violating fixture per previously-active Biome rule, asserted against the engine 
 the kit was removed once every fixture passed, and lives in git history on the migration PR if a
 future oxlint/Biome bump needs to re-verify coverage.
 
+Oxlint's type-aware rules (`options.typeAware` in the root config) get their type information from
+`tsrs`, oxc's Rust port of the TypeScript compiler. Oxlint uses it when the package is installed.
+
 Every oxlint rule runs at `error`. A warning is a finding that nobody fixes, so `warn` is only a
 step on the way: the root `.oxlintrc.jsonc` keeps a marked list of the rules that still have too
 many findings to fix in one PR, and each leaves that list in its own PR once its findings are gone.

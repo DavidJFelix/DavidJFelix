@@ -28,8 +28,8 @@
     "@davidjfelix/tsconfig": "workspace:*",
     "@sentry/browser": "catalog:",
     "@vitest/coverage-v8": "catalog:",
-    "oxlint-tsgolint": "catalog:",
     "posthog-js": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:typescript-7",
     "vitest": "catalog:"
   }

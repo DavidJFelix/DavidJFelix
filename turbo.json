@@ -39,8 +39,8 @@
     },
     "lint": {
       "dependsOn": ["topological"],
-      // Member .oxlintrc.jsonc files extend the two oxlint files, and the turbo lint rule reads
-      // turbo.json, so a change to one must rerun lint.
+      // Member .oxlintrc.jsonc files extend the .config/oxlint-* files, and the turbo lint rule
+      // reads turbo.json, so a change to one must rerun lint.
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.config/oxlint-drizzle.jsonc",

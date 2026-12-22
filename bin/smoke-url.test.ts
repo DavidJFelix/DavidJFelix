@@ -72,6 +72,28 @@ test('a probe that fails and then passes passes on retry', async () => {
   expect(delays).toEqual([5])
 })
 
+test('each retry logs the problem of the failed attempt', async () => {
+  const {fetch} = fakeFetch([
+    new Response(null, {status: 502}),
+    new Response(null, {status: 503}),
+    new Response(null, {status: 504}),
+  ])
+  const lines: Array<string> = []
+
+  await retryCheck({
+    check: () => checkProbe({base, probe: webhook, fetch}),
+    attempts: 3,
+    retryDelayMs: 0,
+    sleep: noSleep,
+    logRetry: (line) => lines.push(line),
+  })
+
+  expect(lines).toEqual([
+    'retry after: POST /api/github/webhook -> HTTP 502, wanted HTTP 401 (attempts left: 2)',
+    'retry after: POST /api/github/webhook -> HTTP 503, wanted HTTP 401 (attempts left: 1)',
+  ])
+})
+
 test('a check that never passes returns its last problem', async () => {
   const {fetch} = fakeFetch([new Response(null, {status: 502}), new Response(null, {status: 503})])
 

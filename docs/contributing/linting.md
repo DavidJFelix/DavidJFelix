@@ -2,8 +2,7 @@
 
 Oxlint is the primary linter (root `.oxlintrc.jsonc`). A rule that oxlint lacks goes in the local
 plugin (see [Local plugin](#local-plugin)). Biome runs alongside it with a pruned rule list: the CSS
-lint rules, a few JS rules that oxlint covers only in part, and the rules that check the Biome
-configs.
+lint rules and the rules that check the Biome configs.
 
 Oxlint's type-aware rules (`options.typeAware` in the root config) get their type information from
 `tsrs`, oxc's Rust port of the TypeScript compiler. Oxlint uses it when the package is installed.

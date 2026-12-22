@@ -1,7 +1,7 @@
 # @davidjfelix/oxlint-plugin
 
-The oxlint rules of this repository. Each rule covers a case that has no usable built-in oxlint
-rule. The first rules come from Biome and keep its rule names in kebab-case.
+The oxlint rules of this repository. Each rule covers a case that no usable built-in oxlint rule
+reports. The first rules come from Biome and keep its rule names in kebab-case.
 
 The root `.oxlintrc.jsonc` loads `src/index.ts` by its relative path, so each project that extends
 the root config gets the rules without a dependency on this package. Node.js runs the TypeScript
@@ -16,6 +16,7 @@ with `import type`.
 | `no-dynamic-namespace-import-access` | `foo[key]` on `import * as foo`                                                                 |
 | `no-exports-in-test`                 | An export in a file with top-level `describe`, `it`, or `test` calls                            |
 | `no-implicit-any-let`                | `let a` without a type and without a value, in `.ts`, `.tsx`, `.mts`, `.cts`, and `.astro`      |
+| `no-octal-escape`                    | An octal escape in a string, such as `'\1'`. In a module, the parser reports it                 |
 | `no-redundant-use-strict`            | `'use strict'` in a module, in a class, or in code that is already strict                       |
 | `no-string-case-mismatch`            | `a.toLowerCase() === 'Abc'`, which is never true                                                |
 | `no-suspicious-semicolon-in-jsx`     | A semicolon after a JSX tag at the end of a line                                                |
@@ -31,6 +32,20 @@ with `import type`.
 For a `.vue`, `.svelte`, or `.astro` file, oxlint gives a JS plugin only the script blocks, one at a
 time. So no rule sees the template, and `use-vue-multi-word-component-names` does not see a
 component without a script block.
+
+### Rules that complete a built-in rule
+
+Each of these rules reports only what the built-in rule misses. The type-aware built-in rules do not
+run on `.astro`, `.svelte`, or `.vue` files.
+
+| Rule                       | Built-in rule                                           | Reports                                                                                               |
+| -------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `consistent-type-exports`  | `typescript/consistent-type-exports`                    | `export {type A}` in all files, and an exported type without `type` in Astro, Svelte, and Vue scripts |
+| `dot-notation`             | `typescript/dot-notation`                               | `a['b']` in Astro, Svelte, and Vue scripts                                                            |
+| `no-assign-in-expressions` | `no-cond-assign`, `no-multi-assign`, `no-return-assign` | An assignment in an expression that is not a test, a chain, or a returned value                       |
+| `no-function-expression`   | `prefer-arrow-callback`                                 | A function expression that is not a callback and does not use its own `this`                          |
+| `no-useless-computed-key`  | `no-useless-computed-key`                               | `['a']` as a key in a type, and a key such as ``[`a`]``                                               |
+| `prefer-optional-chain`    | `typescript/prefer-optional-chain`                      | A check after `?.`, `!a \|\| !a.b \|\| a.b.c`, and all checks in Astro, Svelte, and Vue scripts       |
 
 ## Add a rule
 

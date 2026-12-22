@@ -117,20 +117,20 @@ test('a failed first page goes back to the caller', async () => {
   })
 })
 
-test('a failed later page is an error', () => {
+test('a failed later page is an error', async () => {
   const {gh} = pagedGh((page) =>
     page === 1 ? {status: 200, body: numbers(0, 100)} : {status: 502, body: 'Bad Gateway'},
   )
 
-  expect(paginate({gh, path: '/list', items: toNumbers})).rejects.toThrow(
+  await expect(paginate({gh, path: '/list', items: toNumbers})).rejects.toThrow(
     'GitHub API GET /list?per_page=100&page=2 -> HTTP 502 Bad Gateway',
   )
 })
 
-test('listAll makes a failed first page an error', () => {
+test('listAll makes a failed first page an error', async () => {
   const {gh} = pagedGh(() => ({status: 403, body: 'rate limited'}))
 
-  expect(listAll({gh, path: '/list', items: () => []})).rejects.toThrow(
+  await expect(listAll({gh, path: '/list', items: () => []})).rejects.toThrow(
     'GitHub API GET /list -> HTTP 403 rate limited',
   )
 })

@@ -26,8 +26,8 @@ test('reads the subdomain from the Cloudflare API with the bearer token', async 
   ])
 })
 
-test('rejects an unsuccessful API response with its status and errors', () => {
-  expect(
+test('rejects an unsuccessful API response with its status and errors', async () => {
+  await expect(
     resolveSubdomain({
       accountId: 'acct',
       apiToken: 'tok',
@@ -40,9 +40,9 @@ test('rejects an unsuccessful API response with its status and errors', () => {
   ).rejects.toThrow('HTTP 403')
 })
 
-test('rejects a successful response that carries no subdomain', () => {
+test('rejects a successful response that carries no subdomain', async () => {
   // An account with workers.dev disabled answers success with a null result.
-  expect(
+  await expect(
     resolveSubdomain({
       accountId: 'acct',
       apiToken: 'tok',

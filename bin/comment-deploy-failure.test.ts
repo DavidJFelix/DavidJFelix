@@ -58,8 +58,8 @@ test('a commit with no merged pull request finds none', async () => {
   expect(await findMergedPull({gh, repo, sha})).toBeUndefined()
 })
 
-test('a failed lookup throws with the status', () => {
+test('a failed lookup throws with the status', async () => {
   const gh = ghAnswering({[pullsPath]: {status: 403, body: 'rate limited'}})
 
-  expect(findMergedPull({gh, repo, sha})).rejects.toThrow('HTTP 403 rate limited')
+  await expect(findMergedPull({gh, repo, sha})).rejects.toThrow('HTTP 403 rate limited')
 })

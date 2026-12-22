@@ -22,7 +22,7 @@ export const useGoogleFontDisplay = {
           context.report({
             node,
             message:
-              'The browser can hide the text while this font loads. Add `&display=optional` or `&display=swap`.',
+              'The browser can hide the text while this font loads. Set the `display` parameter to `optional` or `swap`.',
           })
         }
       },

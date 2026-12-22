@@ -11,6 +11,12 @@ function hasTitle({children}: ESTree.JSXElement) {
   )
 }
 
+function hasLabel(element: ESTree.JSXOpeningElement) {
+  const label = getAttribute({element, name: 'aria-label'})
+  const value = getStaticValue(label)
+  return label !== undefined && typeof value !== 'boolean' && value?.trim() !== ''
+}
+
 function isHidden(element: ESTree.JSXOpeningElement) {
   const ariaHidden = getStaticValue(getAttribute({element, name: 'aria-hidden'}))
   const role = getStaticValue(getAttribute({element, name: 'role'}))
@@ -45,10 +51,9 @@ export const noSvgWithoutTitle = {
         const element = node.openingElement
         if (
           !isNamed({element, name: 'svg'}) ||
-          element.selfClosing ||
           isHidden(element) ||
           hasTitle(node) ||
-          getAttribute({element, name: 'aria-label'})
+          hasLabel(element)
         ) {
           return
         }

@@ -8,6 +8,8 @@ or has only in a plugin that the repo cannot turn on: `noThisInStatic`, `noUsele
 `noDynamicNamespaceImportAccess`, `noImplicitAnyLet`, `noSuspiciousSemicolonInJsx`,
 `noRedundantUseStrict`, `noExportsInTest`, `useGoogleFontDisplay`, `useVueMultiWordComponentNames`,
 and `noSvgWithoutTitle`. All of them run at `error`, and the repository had no findings.
+`no-svg-without-title` is stricter than the Biome rule: it also reports a self-closing `<svg />` and
+an empty `aria-label`.
 
 These rules are gone from `biome.jsonc`, and so is `noDuplicateAttributes`, because
 `react/jsx-no-duplicate-props` covers it in JSX. Biome also ran `noSvgWithoutTitle` and

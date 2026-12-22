@@ -45,7 +45,7 @@ export const noExportsInTest = {
     docs: {description: 'Disallow exports in a file with tests.'},
   },
   create(context) {
-    // An import does not run a test call that is inside a function.
+    // A test call in a helper function does not run on import.
     const hasTests = context.sourceCode.ast.body.some(
       (node) => node.type === 'ExpressionStatement' && isTestCall(node.expression),
     )

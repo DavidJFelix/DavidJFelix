@@ -25,6 +25,28 @@ function isCallback(node: Exclude<ESTree.Node, ESTree.Program>): boolean {
   }
 }
 
+// `new` and `extends` throw an error on an arrow function.
+function isConstructor(node: Exclude<ESTree.Node, ESTree.Program>): boolean {
+  const {parent} = node
+  switch (parent.type) {
+    case 'ConditionalExpression':
+    case 'LogicalExpression':
+    case 'TSAsExpression':
+    case 'TSNonNullExpression':
+    case 'TSSatisfiesExpression':
+      return isConstructor(parent)
+    case 'SequenceExpression':
+      return parent.expressions.at(-1) === node && isConstructor(parent)
+    case 'NewExpression':
+      return parent.callee === node
+    case 'ClassDeclaration':
+    case 'ClassExpression':
+      return parent.superClass === node
+    default:
+      return false
+  }
+}
+
 function canBeArrow(node: ESTree.Function) {
   const {id, generator, parent} = node
   return (
@@ -33,7 +55,7 @@ function canBeArrow(node: ESTree.Function) {
     parent.type !== 'MethodDefinition' &&
     parent.type !== 'TSAbstractMethodDefinition' &&
     !(parent.type === 'Property' && (parent.method || parent.kind !== 'init')) &&
-    !(parent.type === 'NewExpression' && parent.callee === node)
+    !isConstructor(node)
   )
 }
 

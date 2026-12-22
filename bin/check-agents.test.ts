@@ -26,27 +26,27 @@ function addPersona(params: {solidDir: string; linkDir: string; name: string}): 
 test('a valid persona with an intact mirror produces no findings', () => {
   const {solidDir, linkDir} = makeTree()
   addPersona({solidDir, linkDir, name: 'tester'})
-  const text = `---\nname: tester\ndescription: A persona for testing.\n---\n\nBody.\n`
+  const text = '---\nname: tester\ndescription: A persona for testing.\n---\n\nBody.\n'
   expect(checkPersona({file: '.agents/agents/tester.md', text})).toEqual([])
   expect(checkMirror({solidDir, linkDir})).toEqual([])
 })
 
 test('an unquoted colon-space in the description fails strict YAML parsing', () => {
-  const text = `---\nname: judge\ndescription: judges whether it is safe to ship: auth, secrets\n---\n\nBody.\n`
+  const text = '---\nname: judge\ndescription: judges whether it is safe to ship: auth, secrets\n---\n\nBody.\n'
   const findings = checkPersona({file: '.agents/agents/judge.md', text})
   expect(findings).toHaveLength(1)
   expect(findings[0]).toContain('not strict YAML')
 })
 
 test('a frontmatter name that does not match the filename is flagged', () => {
-  const text = `---\nname: old-name\ndescription: A persona for testing.\n---\n\nBody.\n`
+  const text = '---\nname: old-name\ndescription: A persona for testing.\n---\n\nBody.\n'
   const findings = checkPersona({file: '.agents/agents/new-name.md', text})
   expect(findings).toHaveLength(1)
   expect(findings[0]).toContain('does not match filename')
 })
 
 test('a missing description is flagged', () => {
-  const text = `---\nname: quiet\n---\n\nBody.\n`
+  const text = '---\nname: quiet\n---\n\nBody.\n'
   const findings = checkPersona({file: '.agents/agents/quiet.md', text})
   expect(findings).toHaveLength(1)
   expect(findings[0]).toContain('missing or empty description')

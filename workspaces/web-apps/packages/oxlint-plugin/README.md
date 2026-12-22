@@ -22,6 +22,7 @@ with `import type`.
 | `no-suspicious-semicolon-in-jsx`     | A semicolon after a JSX tag at the end of a line                                                |
 | `no-svg-without-title`               | An `<svg>` in JSX without a `title`, an `aria-label`, an `aria-labelledby`, or an `aria-hidden` |
 | `no-this-in-static`                  | `this` and `super` in static methods and static blocks                                          |
+| `no-unused-template-literal`         | A template literal without an expression, a quote, or a line break                              |
 | `no-useless-continue`                | A `continue` that is the last statement of its loop                                             |
 | `no-useless-string-raw`              | `String.raw` on a template without a backslash                                                  |
 | `no-void-type-return`                | A returned value in a function with the return type `void`                                      |
@@ -45,6 +46,7 @@ run on `.astro`, `.svelte`, or `.vue` files.
 | `no-assign-in-expressions` | `no-cond-assign`, `no-multi-assign`, `no-return-assign` | An assignment in an expression that is not a test, a chain, or a returned value                       |
 | `no-function-expression`   | `prefer-arrow-callback`                                 | A function expression that can be an arrow function and is not a callback                             |
 | `no-useless-computed-key`  | `no-useless-computed-key`                               | `['a']` as a key in a type, an enum, or an abstract member, and a key such as ``[`a`]``               |
+| `no-useless-else`          | `no-else-return`                                        | An `else` after a branch that ends with `throw`, `break`, or `continue`                               |
 | `prefer-optional-chain`    | `typescript/prefer-optional-chain`                      | A check after `?.`, `!a \|\| !a.b \|\| a.b.c`, and all checks in Astro, Svelte, and Vue scripts       |
 
 ## Add a rule

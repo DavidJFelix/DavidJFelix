@@ -12,7 +12,8 @@ const DIFF_FORMAT = `You review one piece of a pull request diff. The piece come
 
 The diff shows changed lines with "+" (added), "-" (removed), and " " (unchanged context). Lines in the new file carry a number on the left; removed lines carry none. Gaps between parts of the file are shown as "...".`
 
-const WITHOUT_TOOLS = `You see only this piece, so do not report a problem that depends on code you cannot see unless the visible code makes the problem certain. A change that seems missing here can be in another file of the list.`
+const WITHOUT_TOOLS =
+  'You see only this piece, so do not report a problem that depends on code you cannot see unless the visible code makes the problem certain. A change that seems missing here can be in another file of the list.'
 
 const WITH_TOOLS = `You see only this piece of the diff, but the tools read files of the repository at the pull request's head commit. When a possible problem depends on code outside this piece, such as what a called function does or whether a value can be missing, read that code before you report the problem. A change that seems missing here is often in another file of the list. Read the listed file that would hold it before you report the change as missing. Read only what such a question needs; do not explore the repository. Lines in tool results start with "L" and a file line number. Those numbers are not labels: "label" and "endLabel" always come from the numbers in the diff piece. When you are done, call submit_answer with your JSON answer as its arguments.`
 
@@ -42,17 +43,20 @@ export const REVIEWERS: readonly Reviewer[] = [
   {
     id: 'security',
     title: 'Security',
-    focus: `Your area is security. Look for: injection (SQL, shell, HTML, template, path); missing or wrong authentication and authorization checks; secrets or credentials in code, logs, or responses; unsafe deserialization; server-side request forgery; open redirects; weak or misused cryptography; trust in client-controlled input; and permissions or dependency changes that widen what an attacker can reach. Ignore correctness problems that have no security impact.`,
+    focus:
+      'Your area is security. Look for: injection (SQL, shell, HTML, template, path); missing or wrong authentication and authorization checks; secrets or credentials in code, logs, or responses; unsafe deserialization; server-side request forgery; open redirects; weak or misused cryptography; trust in client-controlled input; and permissions or dependency changes that widen what an attacker can reach. Ignore correctness problems that have no security impact.',
   },
   {
     id: 'correctness',
     title: 'Correctness',
-    focus: `Your area is correctness. Look for: logic errors; wrong conditions and off-by-one errors; null, undefined, and empty cases that are not handled; errors that are swallowed or not awaited; race conditions; resource leaks; wrong use of an API; and changes that break callers or existing behavior. Ignore security problems; another reviewer covers them.`,
+    focus:
+      'Your area is correctness. Look for: logic errors; wrong conditions and off-by-one errors; null, undefined, and empty cases that are not handled; errors that are swallowed or not awaited; race conditions; resource leaks; wrong use of an API; and changes that break callers or existing behavior. Ignore security problems; another reviewer covers them.',
   },
   {
     id: 'comments',
     title: 'Comments',
-    focus: `Your area is the comments and documentation in the change: code comments, doc comments, and prose in Markdown files. Look for: a comment that contradicts the code next to it (high); a comment that is now stale because of the change (medium); and documentation that tells a reader to do something that will not work (medium). Do not report wording or grammar, and do not ask for more comments.`,
+    focus:
+      'Your area is the comments and documentation in the change: code comments, doc comments, and prose in Markdown files. Look for: a comment that contradicts the code next to it (high); a comment that is now stale because of the change (medium); and documentation that tells a reader to do something that will not work (medium). Do not report wording or grammar, and do not ask for more comments.',
   },
 ]
 

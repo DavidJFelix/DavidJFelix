@@ -13,8 +13,10 @@ import {noStringCaseMismatch} from './rules/no-string-case-mismatch.ts'
 import {noSuspiciousSemicolonInJsx} from './rules/no-suspicious-semicolon-in-jsx.ts'
 import {noSvgWithoutTitle} from './rules/no-svg-without-title.ts'
 import {noThisInStatic} from './rules/no-this-in-static.ts'
+import {noUnusedTemplateLiteral} from './rules/no-unused-template-literal.ts'
 import {noUselessComputedKey} from './rules/no-useless-computed-key.ts'
 import {noUselessContinue} from './rules/no-useless-continue.ts'
+import {noUselessElse} from './rules/no-useless-else.ts'
 import {noUselessStringRaw} from './rules/no-useless-string-raw.ts'
 import {noVoidTypeReturn} from './rules/no-void-type-return.ts'
 import {preferOptionalChain} from './rules/prefer-optional-chain.ts'
@@ -39,8 +41,10 @@ const plugin = {
     'no-suspicious-semicolon-in-jsx': noSuspiciousSemicolonInJsx,
     'no-svg-without-title': noSvgWithoutTitle,
     'no-this-in-static': noThisInStatic,
+    'no-unused-template-literal': noUnusedTemplateLiteral,
     'no-useless-computed-key': noUselessComputedKey,
     'no-useless-continue': noUselessContinue,
+    'no-useless-else': noUselessElse,
     'no-useless-string-raw': noUselessStringRaw,
     'no-void-type-return': noVoidTypeReturn,
     'prefer-optional-chain': preferOptionalChain,

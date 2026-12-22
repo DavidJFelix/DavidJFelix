@@ -2,4 +2,13 @@
   "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
   "extends": ["../../../../.oxlintrc.jsonc", "../../../../.config/oxlint-panda.jsonc"],
   "jsPlugins": ["@pandacss/eslint-plugin/oxlint"],
+  "rules": {
+    "default-param-last": "error",
+    "no-else-return": ["error", {"allowElseIf": false}],
+    "no-param-reassign": "error",
+    "one-var": ["error", "never"],
+    "react/self-closing-comp": "error",
+    "typescript/no-inferrable-types": "error",
+    "typescript/prefer-enum-initializers": "error",
+  },
 }

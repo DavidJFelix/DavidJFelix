@@ -44,7 +44,10 @@ function hasThisParameter({params: [first]}: ESTree.Function) {
 export const noFunctionExpression = {
   meta: {
     type: 'suggestion',
-    docs: {description: 'Require an arrow function in each place that is not a callback.'},
+    docs: {
+      description:
+        'Require an arrow function where a function expression can be one and is not a callback.',
+    },
   },
   create(context) {
     const ownContextStack: {isUsed: boolean}[] = []

@@ -14,7 +14,10 @@ function isTypeDefinition({node, parent}: Definition) {
 export const consistentTypeExports = {
   meta: {
     type: 'suggestion',
-    docs: {description: 'Require `export type` for an export that has only types.'},
+    docs: {
+      description:
+        'Require `export type` where `typescript/consistent-type-exports` does not report it.',
+    },
   },
   create(context) {
     const mustFindTypes = isTemplateFile(context)

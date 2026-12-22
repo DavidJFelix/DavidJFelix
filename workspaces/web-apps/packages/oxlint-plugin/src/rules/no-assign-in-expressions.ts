@@ -36,7 +36,9 @@ function isInTestOrReturn(node: ESTree.Node): boolean {
 export const noAssignInExpressions = {
   meta: {
     type: 'problem',
-    docs: {description: 'Disallow an assignment inside an expression.'},
+    docs: {
+      description: 'Disallow an assignment inside an expression where no built-in rule reports it.',
+    },
   },
   create(context) {
     return {

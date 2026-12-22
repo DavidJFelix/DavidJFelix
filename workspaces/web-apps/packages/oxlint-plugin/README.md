@@ -43,8 +43,8 @@ run on `.astro`, `.svelte`, or `.vue` files.
 | `consistent-type-exports`  | `typescript/consistent-type-exports`                    | `export {type A}` in all files, and an exported type without `type` in Astro, Svelte, and Vue scripts |
 | `dot-notation`             | `typescript/dot-notation`                               | `a['b']` in Astro, Svelte, and Vue scripts                                                            |
 | `no-assign-in-expressions` | `no-cond-assign`, `no-multi-assign`, `no-return-assign` | An assignment in an expression that is not a test, a chain, or a returned value                       |
-| `no-function-expression`   | `prefer-arrow-callback`                                 | A function expression that is not a callback and does not use its own `this`                          |
-| `no-useless-computed-key`  | `no-useless-computed-key`                               | `['a']` as a key in a type, and a key such as ``[`a`]``                                               |
+| `no-function-expression`   | `prefer-arrow-callback`                                 | A function expression that can be an arrow function and is not a callback                             |
+| `no-useless-computed-key`  | `no-useless-computed-key`                               | `['a']` as a key in a type, an enum, or an abstract member, and a key such as ``[`a`]``               |
 | `prefer-optional-chain`    | `typescript/prefer-optional-chain`                      | A check after `?.`, `!a \|\| !a.b \|\| a.b.c`, and all checks in Astro, Svelte, and Vue scripts       |
 
 ## Add a rule

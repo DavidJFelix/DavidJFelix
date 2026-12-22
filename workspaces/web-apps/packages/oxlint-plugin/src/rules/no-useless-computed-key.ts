@@ -18,7 +18,7 @@ export const noUselessComputedKey = {
     type: 'suggestion',
     docs: {
       description:
-        'Disallow a computed key with a fixed value in a type, or as a template literal.',
+        'Disallow a computed key with a fixed value in a type, an enum, or an abstract member, or as a template literal.',
     },
   },
   create(context) {
@@ -29,6 +29,12 @@ export const noUselessComputedKey = {
     function checkTypeMember({computed, key}: TypeMember) {
       if (computed && (key.type === 'Literal' || getStaticString(key) !== undefined)) {
         report(key)
+      }
+    }
+
+    function checkAbstractMember(member: ClassMember) {
+      if (!SPECIAL_KEYS.has(getStaticString(member.key) ?? '')) {
+        checkTypeMember(member)
       }
     }
 
@@ -43,9 +49,9 @@ export const noUselessComputedKey = {
     return {
       TSPropertySignature: checkTypeMember,
       TSMethodSignature: checkTypeMember,
-      TSAbstractPropertyDefinition: checkTypeMember,
-      TSAbstractMethodDefinition: checkTypeMember,
-      TSAbstractAccessorProperty: checkTypeMember,
+      TSAbstractPropertyDefinition: checkAbstractMember,
+      TSAbstractMethodDefinition: checkAbstractMember,
+      TSAbstractAccessorProperty: checkAbstractMember,
       TSEnumMember({computed, id}) {
         if (computed) {
           report(id)

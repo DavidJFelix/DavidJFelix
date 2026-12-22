@@ -132,7 +132,8 @@ three kinds of names:
 
 - Names whose values Vite or Vitest set themselves.
 - Secrets that only the deployed revision.city worker reads.
-- Variables of scripts that mise or a workflow runs outside turbo.
+- Variables that only scripts outside turbo read from `process.env`: mise tasks, workflow steps, and
+  the revision.city `review` script.
 
 The rule is off for the code that turbo does not run: the repo-root `bin/` scripts, the session
 hook, the battleground scripts, and the harnesses. `turbo.json` has no root task, and the harnesses

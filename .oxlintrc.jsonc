@@ -87,7 +87,8 @@
           "^GITHUB_TOKEN_KEYS$",
           "^GITHUB_WEBHOOK_SECRET$",
           "^PREVIEW_AUTH_PROXY_URL$",
-          // Only scripts that mise or a workflow runs outside turbo read these.
+          // Only scripts outside turbo read these from process.env: mise tasks, workflow steps, and the
+          // revision.city `review` script.
           "^ATPROTO_APP_PASSWORD$",
           "^CLOUDFLARE_ACCOUNT_ID$",
           "^CLOUDFLARE_API_TOKEN$",

@@ -17,7 +17,8 @@ allows such names in its `allowList`, and the root config lists them:
 - Vite's built-in names (such as `MODE`, `DEV`, and `SSR`) and `VITEST`, which Vite and Vitest set
   themselves.
 - The secrets that only the revision.city worker reads.
-- The variables of scripts that mise or a workflow runs outside turbo.
+- The variables that only scripts outside turbo read from `process.env`: mise tasks, workflow steps,
+  and the revision.city `review` script.
 
 The repo-root scripts, the session hook, the battleground scripts, and the OpenCode harness are
 outside turbo. Their configs extend `.config/oxlint-outside-turbo.jsonc`, which turns the rule off.

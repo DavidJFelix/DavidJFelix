@@ -32,7 +32,8 @@ test('a valid persona with an intact mirror produces no findings', () => {
 })
 
 test('an unquoted colon-space in the description fails strict YAML parsing', () => {
-  const text = '---\nname: judge\ndescription: judges whether it is safe to ship: auth, secrets\n---\n\nBody.\n'
+  const text =
+    '---\nname: judge\ndescription: judges whether it is safe to ship: auth, secrets\n---\n\nBody.\n'
   const findings = checkPersona({file: '.agents/agents/judge.md', text})
   expect(findings).toHaveLength(1)
   expect(findings[0]).toContain('not strict YAML')

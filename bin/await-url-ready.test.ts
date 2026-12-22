@@ -1,5 +1,5 @@
 import {expect, setSystemTime, test} from 'bun:test'
-import {type AwaitReadyOptions, awaitReady, probeUrl} from './await-url-ready'
+import {type AwaitReadyOptions, awaitReady, probeUploadId, probeUrl} from './await-url-ready'
 
 // awaitReady reads Date.now, which setSystemTime mocks; the injected sleep
 // advances that mocked clock instead of actually sleeping (Bun fakes dates,
@@ -109,6 +109,109 @@ test('probes the exact bare route urls downstream checks will fetch', async () =
   expect(new Set(seen)).toEqual(
     new Set(['https://app-pr-1.acct.workers.dev/', 'https://app-pr-1.acct.workers.dev/chat']),
   )
+})
+
+test('an earlier upload that still answers holds the gate while every route serves', async () => {
+  // given: routes that serve, and an alias that alternates between two uploads before it settles
+  const {probe} = routeProbe({})
+  const missed = [10, 0, 3, 0]
+  const probeUpload = () => {
+    const count = missed.shift() ?? 0
+    return Promise.resolve({ok: count === 0, detail: `${count} of 10 requests missed this upload`})
+  }
+  const lines: Array<string> = []
+
+  // when
+  const result = await runWithFakeTime({
+    ...base,
+    probe,
+    probeUpload,
+    log: (line) => lines.push(line),
+  })
+
+  // then: the good round 2 does not count, because round 3 found the earlier upload again
+  expect(result.ready).toBe(true)
+  expect(result.rounds).toBe(6)
+  expect(lines[0]).toContain('upload id -> 10 of 10 requests missed this upload')
+})
+
+const uploadIdAnswers: Array<[string, () => Response, boolean]> = [
+  ['the id of this upload', () => new Response('new-id'), true],
+  ['the id of an earlier upload', () => new Response('old-id'), false],
+  ['a 404', () => new Response('error code: 404', {status: 404}), false],
+  ['the page of a single-page app', () => new Response('<html></html>'), false],
+  [
+    'a redirect to a login page',
+    () => new Response(null, {status: 302, headers: {location: 'https://login.example/'}}),
+    false,
+  ],
+]
+
+test.each(uploadIdAnswers)(
+  'probeUploadId, when the host answers with %s',
+  async (_, answer, ok) => {
+    const result = await probeUploadId({
+      base: 'https://pr-1-app.acct.workers.dev/',
+      uploadId: 'new-id',
+      requests: 2,
+      fetch: () => Promise.resolve(answer()),
+    })
+
+    expect(result).toEqual({ok, detail: `${ok ? 0 : 2} of 2 requests missed this upload`})
+  },
+)
+
+test('probeUploadId counts each request that gets an earlier upload or no answer', async () => {
+  // given
+  const urls: Array<string> = []
+  const answers = [
+    Promise.resolve(new Response('new-id')),
+    Promise.resolve(new Response('old-id')),
+    Promise.reject(new Error('connect ETIMEDOUT')),
+  ]
+
+  // when
+  const result = await probeUploadId({
+    base: 'https://pr-1-app.acct.workers.dev/',
+    uploadId: 'new-id',
+    requests: answers.length,
+    fetch: (url) => {
+      urls.push(url.href)
+      return answers[urls.length - 1] ?? Promise.reject(new Error('one request too many'))
+    },
+  })
+
+  // then
+  expect(result).toEqual({ok: false, detail: '2 of 3 requests missed this upload'})
+  expect(new Set(urls)).toEqual(
+    new Set(['https://pr-1-app.acct.workers.dev/preview-upload-id.txt']),
+  )
+})
+
+test('probes open a new connection for each request', async () => {
+  // given: a local server that counts the connections it accepts
+  let connections = 0
+  using server = Bun.listen({
+    hostname: '127.0.0.1',
+    port: 0,
+    socket: {
+      open: () => {
+        connections += 1
+      },
+      data: (socket) => {
+        socket.write('HTTP/1.1 200 OK\r\ncontent-length: 6\r\n\r\nnew-id')
+      },
+    },
+  })
+  const url = `http://127.0.0.1:${server.port}/`
+
+  // when: requests that run one after the other, so that a kept connection could be used again
+  await probeUrl(url)
+  await probeUrl(url)
+  await probeUploadId({base: url, uploadId: 'new-id', requests: 1})
+
+  // then
+  expect(connections).toBe(3)
 })
 
 test('probeUrl treats a redirect to the Cloudflare Access login page as not ready', async () => {

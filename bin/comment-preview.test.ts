@@ -216,13 +216,13 @@ test('a duplicate that is already gone does not stop the edit', async () => {
   expect(writes(calls).map(({method}) => method)).toEqual(['DELETE', 'PATCH'])
 })
 
-test('a failed edit is an error with the GitHub answer', () => {
+test('a failed edit is an error with the GitHub answer', async () => {
   const {gh} = fakeGh({
     comments: [{id: 2, body: `${base.marker}\nlast run`, user: bot}],
     answer: () => ({status: 403, body: 'Resource not accessible by integration'}),
   })
 
-  expect(
+  await expect(
     upsertStickyComment({gh, repo, prNumber: '7', marker: base.marker, body: 'new body'}),
   ).rejects.toThrow('PATCH /repos/owner/repo/issues/comments/2 -> HTTP 403 Resource not accessible')
 })

@@ -1,7 +1,7 @@
 # Linting
 
 Oxlint is the primary linter (root `.oxlintrc.jsonc`); Biome runs alongside it with a pruned rule
-list covering only what oxlint cannot check -- CSS lint rules and a handful of JS rules with no
+list covering only what oxlint cannot check -- CSS lint rules and a handful of JS rules with no full
 oxlint equivalent. The split was proven rule-by-rule during the migration by a lint-parity kit (one
 violating fixture per previously-active Biome rule, asserted against the engine that took it over);
 the kit was removed once every fixture passed, and lives in git history on the migration PR if a

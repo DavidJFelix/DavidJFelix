@@ -12,7 +12,7 @@
   "assist": {"enabled": false},
   "formatter": {"enabled": false},
   // Oxlint (root .oxlintrc.jsonc) is the primary linter. Biome's linter is
-  // pruned to the rules oxlint has no equivalent for, at their old recommended
+  // pruned to the rules oxlint has no full equivalent for, at their old recommended
   // severities. The migration PR proved rule-by-rule (via a since-removed
   // lint-parity fixture kit, still in git history) that everything the old
   // recommended preset caught is caught by one of the two engines.
@@ -33,7 +33,7 @@
         "noUselessStringRaw": "info",
         "useArrowFunction": "warn",
         "useLiteralKeys": "info",
-        // oxlint's typescript/prefer-optional-chain is a nursery rule
+        // oxlint's typescript/prefer-optional-chain misses `!a || !a.b || a.b.c`
         "useOptionalChain": "warn",
         "useSimpleNumberKeys": "warn",
       },

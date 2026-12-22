@@ -96,7 +96,7 @@ function isAnonymousDefaultExport({node}: ResolveSymbolNameParams): boolean {
     return false
   }
   const declaration = node.getChild('FunctionDeclaration') ?? node.getChild('ClassDeclaration')
-  return declaration === null || declaration.getChild('VariableDefinition') === null
+  return !declaration?.getChild('VariableDefinition')
 }
 
 function isMemberAssignmentStatement({node}: ResolveSymbolNameParams): boolean {

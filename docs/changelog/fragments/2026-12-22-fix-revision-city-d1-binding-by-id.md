@@ -2,5 +2,5 @@
 
 A secret update on a revision.city worker made the next `cf deploy` and every preview upload stop:
 cf compared the config with the remote one and saw the D1 binding's `database_name`, which
-Cloudflare does not keep. The `DB` bindings now give only the database id, so the configs match and
-a secret update no longer needs a deploy with `--force`.
+Cloudflare does not keep. The `DB` bindings of revision.city and monicandavid.com now give only the
+database id, so the configs match and a secret update no longer needs a deploy with `--force`.

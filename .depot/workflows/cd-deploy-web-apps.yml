@@ -162,7 +162,8 @@ jobs:
       # the worker's existing secrets. A config change made in the dashboard
       # makes cf stop here; push one deploy with `--force`. A secret update
       # alone does not, while the config matches what Cloudflare keeps (see
-      # the `DB` bindings in revision.city's cloudflare.config.ts).
+      # the `DB` bindings of revision.city and monicandavid.com, which name
+      # each D1 database by id only).
       - name: cf deploy
         if: matrix.app.cli == 'cf'
         env:

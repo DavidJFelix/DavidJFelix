@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fs;
 use std::iter;
 
@@ -11,7 +12,7 @@ use eyre::{Result, WrapErr, eyre};
 const INPUT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../inputs/day2.txt");
 const INITIAL_POSITION: WaypointColor = WaypointColor::Red;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum WaypointColor {
     Red,
     Orange,
@@ -121,8 +122,100 @@ fn part_one(input: &str) -> Result<u64> {
     parse(input).map(|instructions| calc_distance_traveled(INITIAL_POSITION, &instructions))
 }
 
-fn part_two(_input: &str) -> Result<u64> {
-    Err(eyre!("part two is not solved yet"))
+fn reduce_program_to_waypoint_color_counts(
+    program: &[WaypointColor],
+) -> HashMap<WaypointColor, usize> {
+    program.iter().fold(
+        HashMap::new(),
+        |mut waypoint_color_counts: HashMap<WaypointColor, usize>, waypoint_color| {
+            waypoint_color_counts
+                .entry(*waypoint_color)
+                .and_modify(|count| *count = count.saturating_add(1))
+                .or_insert(1);
+            waypoint_color_counts
+        },
+    )
+}
+
+const fn get_new_waypoint_order(initial_position: WaypointColor) -> [WaypointColor; 6] {
+    match initial_position {
+        WaypointColor::Red => [
+            WaypointColor::Red,
+            WaypointColor::Violet,
+            WaypointColor::Blue,
+            WaypointColor::Green,
+            WaypointColor::Yellow,
+            WaypointColor::Orange,
+        ],
+        WaypointColor::Orange => [
+            WaypointColor::Orange,
+            WaypointColor::Red,
+            WaypointColor::Violet,
+            WaypointColor::Blue,
+            WaypointColor::Green,
+            WaypointColor::Yellow,
+        ],
+        WaypointColor::Yellow => [
+            WaypointColor::Yellow,
+            WaypointColor::Orange,
+            WaypointColor::Red,
+            WaypointColor::Violet,
+            WaypointColor::Blue,
+            WaypointColor::Green,
+        ],
+        WaypointColor::Green => [
+            WaypointColor::Green,
+            WaypointColor::Yellow,
+            WaypointColor::Orange,
+            WaypointColor::Red,
+            WaypointColor::Violet,
+            WaypointColor::Blue,
+        ],
+        WaypointColor::Blue => [
+            WaypointColor::Blue,
+            WaypointColor::Green,
+            WaypointColor::Yellow,
+            WaypointColor::Orange,
+            WaypointColor::Red,
+            WaypointColor::Violet,
+        ],
+        WaypointColor::Violet => [
+            WaypointColor::Violet,
+            WaypointColor::Blue,
+            WaypointColor::Green,
+            WaypointColor::Yellow,
+            WaypointColor::Orange,
+            WaypointColor::Red,
+        ],
+    }
+}
+
+fn get_longest_program(
+    program: &[WaypointColor],
+    initial_position: WaypointColor,
+) -> Vec<WaypointColor> {
+    let waypoint_color_counts = reduce_program_to_waypoint_color_counts(program);
+    get_new_waypoint_order(initial_position)
+        .into_iter()
+        .flat_map(|waypoint_color| {
+            iter::repeat_n(
+                waypoint_color,
+                waypoint_color_counts
+                    .get(&waypoint_color)
+                    .copied()
+                    .unwrap_or(0),
+            )
+        })
+        .collect()
+}
+
+fn part_two(input: &str) -> Result<u64> {
+    parse(input).map(|program| {
+        calc_distance_traveled(
+            INITIAL_POSITION,
+            &get_longest_program(&program, INITIAL_POSITION),
+        )
+    })
 }
 
 fn main() -> Result<()> {
@@ -135,11 +228,14 @@ fn main() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use chumsky::Parser;
     use test_case::test_case;
 
     use super::{
-        WaypointColor, calc_distance_traveled, parse, part_one, part_two, waypoint_color_parser,
+        WaypointColor, calc_distance_traveled, get_longest_program, get_new_waypoint_order, parse,
+        part_one, part_two, reduce_program_to_waypoint_color_counts, waypoint_color_parser,
     };
 
     const EXAMPLE: &str = "";
@@ -268,6 +364,156 @@ mod tests {
     #[ignore = "paste the puzzle example into EXAMPLE and set the expected answer"]
     fn part_one_solves_the_example() {
         assert_eq!(part_one(EXAMPLE).ok(), Some(0), "part one of the example");
+    }
+
+    #[test_case(&[], &[]; "empty program")]
+    #[test_case(&[WaypointColor::Green], &[(WaypointColor::Green, 1)]; "one instruction")]
+    #[test_case(&[WaypointColor::Blue, WaypointColor::Blue, WaypointColor::Blue], &[(WaypointColor::Blue, 3)]; "one color three times")]
+    #[test_case(
+        &[WaypointColor::Red, WaypointColor::Orange, WaypointColor::Red, WaypointColor::Violet, WaypointColor::Red],
+        &[(WaypointColor::Red, 3), (WaypointColor::Orange, 1), (WaypointColor::Violet, 1)];
+        "mixed colors"
+    )]
+    #[test_case(
+        &WAYPOINT_COLORS,
+        &[
+            (WaypointColor::Red, 1),
+            (WaypointColor::Orange, 1),
+            (WaypointColor::Yellow, 1),
+            (WaypointColor::Green, 1),
+            (WaypointColor::Blue, 1),
+            (WaypointColor::Violet, 1),
+        ];
+        "every color once"
+    )]
+    fn reduce_program_to_waypoint_color_counts_counts_each_color(
+        program: &[WaypointColor],
+        expected: &[(WaypointColor, usize)],
+    ) {
+        assert_eq!(
+            reduce_program_to_waypoint_color_counts(program),
+            expected.iter().copied().collect::<HashMap<_, _>>(),
+            "waypoint color counts of {program:?}"
+        );
+    }
+
+    #[test_case(
+        WaypointColor::Red,
+        [WaypointColor::Red, WaypointColor::Violet, WaypointColor::Blue, WaypointColor::Green, WaypointColor::Yellow, WaypointColor::Orange];
+        "from red"
+    )]
+    #[test_case(
+        WaypointColor::Orange,
+        [WaypointColor::Orange, WaypointColor::Red, WaypointColor::Violet, WaypointColor::Blue, WaypointColor::Green, WaypointColor::Yellow];
+        "from orange"
+    )]
+    #[test_case(
+        WaypointColor::Yellow,
+        [WaypointColor::Yellow, WaypointColor::Orange, WaypointColor::Red, WaypointColor::Violet, WaypointColor::Blue, WaypointColor::Green];
+        "from yellow"
+    )]
+    #[test_case(
+        WaypointColor::Green,
+        [WaypointColor::Green, WaypointColor::Yellow, WaypointColor::Orange, WaypointColor::Red, WaypointColor::Violet, WaypointColor::Blue];
+        "from green"
+    )]
+    #[test_case(
+        WaypointColor::Blue,
+        [WaypointColor::Blue, WaypointColor::Green, WaypointColor::Yellow, WaypointColor::Orange, WaypointColor::Red, WaypointColor::Violet];
+        "from blue"
+    )]
+    #[test_case(
+        WaypointColor::Violet,
+        [WaypointColor::Violet, WaypointColor::Blue, WaypointColor::Green, WaypointColor::Yellow, WaypointColor::Orange, WaypointColor::Red];
+        "from violet"
+    )]
+    fn get_new_waypoint_order_starts_at_the_initial_position_and_reverses(
+        initial_position: WaypointColor,
+        expected: [WaypointColor; 6],
+    ) {
+        assert_eq!(
+            get_new_waypoint_order(initial_position),
+            expected,
+            "new waypoint order from {initial_position:?}"
+        );
+    }
+
+    #[test_case(WaypointColor::Red; "from red")]
+    #[test_case(WaypointColor::Orange; "from orange")]
+    #[test_case(WaypointColor::Yellow; "from yellow")]
+    #[test_case(WaypointColor::Green; "from green")]
+    #[test_case(WaypointColor::Blue; "from blue")]
+    #[test_case(WaypointColor::Violet; "from violet")]
+    fn get_new_waypoint_order_takes_the_longest_step_between_colors(
+        initial_position: WaypointColor,
+    ) {
+        assert_eq!(
+            calc_distance_traveled(initial_position, &get_new_waypoint_order(initial_position)),
+            31,
+            "6 to stay on {initial_position:?}, then five steps of 5"
+        );
+    }
+
+    #[test_case(&[], WaypointColor::Red, &[]; "empty program")]
+    #[test_case(
+        &[WaypointColor::Orange, WaypointColor::Red, WaypointColor::Violet],
+        WaypointColor::Red,
+        &[WaypointColor::Red, WaypointColor::Violet, WaypointColor::Orange];
+        "one of each from red"
+    )]
+    #[test_case(
+        &[WaypointColor::Orange, WaypointColor::Red, WaypointColor::Violet],
+        WaypointColor::Yellow,
+        &[WaypointColor::Orange, WaypointColor::Red, WaypointColor::Violet];
+        "one of each from yellow"
+    )]
+    #[test_case(
+        &[WaypointColor::Orange, WaypointColor::Red, WaypointColor::Orange, WaypointColor::Blue, WaypointColor::Red],
+        WaypointColor::Red,
+        &[WaypointColor::Red, WaypointColor::Red, WaypointColor::Blue, WaypointColor::Orange, WaypointColor::Orange];
+        "repeated colors stay together"
+    )]
+    #[test_case(
+        &[WaypointColor::Green, WaypointColor::Yellow, WaypointColor::Green],
+        WaypointColor::Red,
+        &[WaypointColor::Green, WaypointColor::Green, WaypointColor::Yellow];
+        "program without the initial color"
+    )]
+    #[test_case(
+        &WAYPOINT_COLORS,
+        WaypointColor::Blue,
+        &[WaypointColor::Blue, WaypointColor::Green, WaypointColor::Yellow, WaypointColor::Orange, WaypointColor::Red, WaypointColor::Violet];
+        "every color from blue"
+    )]
+    fn get_longest_program_orders_the_program_by_the_new_waypoint_order(
+        program: &[WaypointColor],
+        initial_position: WaypointColor,
+        expected: &[WaypointColor],
+    ) {
+        assert_eq!(
+            get_longest_program(program, initial_position),
+            expected,
+            "longest program of {program:?} from {initial_position:?}"
+        );
+    }
+
+    #[test_case("", 0; "empty input")]
+    #[test_case("o", 1; "one instruction keeps its distance")]
+    #[test_case("r", 6; "red from red")]
+    #[test_case("orv", 13; "6 then 5 then 2")]
+    #[test_case("bg\nv\n", 15; "three steps of 5")]
+    #[test_case("oro\nbr\n", 25; "6 then 6 then 4 then 3 then 6")]
+    fn part_two_sums_the_longest_program_from_red(input: &str, expected: u64) {
+        assert_eq!(
+            part_two(input).ok(),
+            Some(expected),
+            "part two of {input:?}"
+        );
+    }
+
+    #[test]
+    fn part_two_rejects_an_unknown_letter() {
+        assert_eq!(part_two("rox").ok(), None, "\"rox\" must not parse");
     }
 
     #[test]

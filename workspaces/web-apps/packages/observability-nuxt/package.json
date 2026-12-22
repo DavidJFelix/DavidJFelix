@@ -22,7 +22,7 @@
   },
   "peerDependencies": {
     "@sentry/browser": "catalog:",
-    "h3": "^1.15.11",
+    "h3": "^1.15.11 || ^2.0.0",
     "nitropack": "^2.14.0",
     "posthog-js": "catalog:"
   },
@@ -30,7 +30,7 @@
     "@davidjfelix/tsconfig": "workspace:*",
     "@sentry/browser": "catalog:",
     "@vitest/coverage-v8": "catalog:",
-    "h3": "1.15.11",
+    "h3": "2.1.2",
     "nitropack": "2.14.0",
     "oxlint-tsgolint": "catalog:",
     "posthog-js": "catalog:",

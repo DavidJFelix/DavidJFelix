@@ -29,7 +29,8 @@ function envelopeUrl(dsn: string): URL | undefined {
   }
   const url = new URL(dsn)
   const projectId = PROJECT_ID_PATH.exec(url.pathname)?.[1]
-  if (url.username === '' || !projectId) {
+  const isHttp = url.protocol === 'https:' || url.protocol === 'http:'
+  if (!isHttp || url.username === '' || !projectId) {
     return undefined
   }
   return new URL(`/api/${projectId}/envelope/`, url.origin)

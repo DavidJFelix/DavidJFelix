@@ -56,6 +56,7 @@ test('a value that is not a Sentry DSN sends nothing', async () => {
     'not a url',
     'https://o1.ingest.us.sentry.io/42',
     'https://key@host/x/42',
+    'custom://key@host/42',
   ]
   const results = await Promise.all(
     notSentryDsnValues.map((value) => sendSentryEvent({dsn: value, event, fetch})),

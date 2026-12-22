@@ -20,7 +20,7 @@ impl std::fmt::Display for Error {
         match self {
             Self::Io(error) => write!(f, "could not read the program: {error}"),
             Self::UnknownColor(ch) => write!(f, "unknown waypoint color: {ch}"),
-            Self::Overflow => write!(f, "the travelled distance overflowed u64"),
+            Self::Overflow => write!(f, "the traveled distance overflowed u64"),
         }
     }
 }
@@ -150,6 +150,8 @@ fn main() -> std::process::ExitCode {
     }
 }
 
+// cspell:disable
+
 #[cfg(test)]
 mod tests {
     use super::{Error, ranked_walk, walk};
@@ -214,3 +216,5 @@ mod tests {
         );
     }
 }
+
+// cspell:enable

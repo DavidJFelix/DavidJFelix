@@ -109,7 +109,7 @@ fn parse(input: &str) -> Result<Vec<WaypointColor>> {
         })
 }
 
-fn calc_distance_travelled(initial_position: WaypointColor, instructions: &[WaypointColor]) -> u64 {
+fn calc_distance_traveled(initial_position: WaypointColor, instructions: &[WaypointColor]) -> u64 {
     iter::once(initial_position)
         .chain(instructions.iter().copied())
         .zip(instructions.iter().copied())
@@ -118,7 +118,7 @@ fn calc_distance_travelled(initial_position: WaypointColor, instructions: &[Wayp
 }
 
 fn part_one(input: &str) -> Result<u64> {
-    parse(input).map(|instructions| calc_distance_travelled(INITIAL_POSITION, &instructions))
+    parse(input).map(|instructions| calc_distance_traveled(INITIAL_POSITION, &instructions))
 }
 
 fn part_two(_input: &str) -> Result<u64> {
@@ -139,7 +139,7 @@ mod tests {
     use test_case::test_case;
 
     use super::{
-        WaypointColor, calc_distance_travelled, parse, part_one, part_two, waypoint_color_parser,
+        WaypointColor, calc_distance_traveled, parse, part_one, part_two, waypoint_color_parser,
     };
 
     const EXAMPLE: &str = "";
@@ -235,13 +235,13 @@ mod tests {
     #[test_case(WaypointColor::Red, &[WaypointColor::Violet, WaypointColor::Red], 6; "5 then 1 past violet")]
     #[test_case(WaypointColor::Red, &[WaypointColor::Blue, WaypointColor::Orange, WaypointColor::Yellow], 8; "4 then 3 then 1")]
     #[test_case(WaypointColor::Red, &WAYPOINT_COLORS, 11; "6 then five single steps")]
-    fn calc_distance_travelled_sums_each_step(
+    fn calc_distance_traveled_sums_each_step(
         initial_position: WaypointColor,
         instructions: &[WaypointColor],
         expected: u64,
     ) {
         assert_eq!(
-            calc_distance_travelled(initial_position, instructions),
+            calc_distance_traveled(initial_position, instructions),
             expected,
             "distance from {initial_position:?} through {instructions:?}"
         );

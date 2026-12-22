@@ -28,8 +28,8 @@ the Router plugin.
    `useQuery({queryKey: ['a'], queryFn: () => undefined})`.
 3. Run `oxlint` on it. If `no-void-query-fn` reports the probe, the types work. Delete the probe.
 
-tsrs, the Rust port of the TypeScript compiler, can replace tsgolint for oxlint's built-in
-type-aware rules. It does not give JS plugins types (checked 2026-12-21).
+tsrs, the Rust port of the TypeScript compiler, replaced tsgolint for oxlint's built-in type-aware
+rules on 2026-12-22. It does not give JS plugins types (checked 2026-12-21).
 
 ## Related
 

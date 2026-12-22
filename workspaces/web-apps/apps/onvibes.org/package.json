@@ -64,7 +64,7 @@
     "@vitest/coverage-v8": "catalog:",
     "cf": "catalog:",
     "jsdom": "catalog:",
-    "oxlint-tsgolint": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:typescript-7",
     "vite": "catalog:",
     "vitest": "catalog:",

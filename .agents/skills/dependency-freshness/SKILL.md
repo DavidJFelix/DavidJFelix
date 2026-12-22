@@ -9,7 +9,7 @@ This skill keeps the repo's packages and tools current. It runs locally, through
 
 ## Ecosystems covered
 
-1. **npm** — every `package.json` outside `node_modules` (see Discovery below). The repo root is the one bun workspace, with one `bun.lock`. Its `package.json` pins the npm CLIs the repo runs as tools: biome, oxlint and oxlint-tsgolint, oxfmt, prettier, cspell, pi, turbo, and typescript (with `@types/bun`) for the repo scripts. Its `workspaces.catalog` pins the dev tooling that members share, so bump the catalog entry, not the `catalog:` references. Each harness under `workspaces/harnesses/` is its own install root with its own `bun.lock`.
+1. **npm** — every `package.json` outside `node_modules` (see Discovery below). The repo root is the one bun workspace, with one `bun.lock`. Its `package.json` pins the npm CLIs the repo runs as tools: biome, oxlint and tsrs, oxfmt, prettier, cspell, pi, turbo, and typescript (with `@types/bun`) for the repo scripts. Its `workspaces.catalog` pins the dev tooling that members share, so bump the catalog entry, not the `catalog:` references. Each harness under `workspaces/harnesses/` is its own install root with its own `bun.lock`.
 2. **mise** — runtimes and non-npm CLIs in `.config/mise.toml` (`mise.lock` is the source of truth for resolved versions).
 3. **Cargo** — one Rust workspace at the repo root, with one `Cargo.lock`. Every crate in the repo is a member: the `members` list in the root `Cargo.toml` is the full list (`crates/`, `Exercism/rust/`, the Advent of Code Rust days, and `workspaces/battleground`).
 

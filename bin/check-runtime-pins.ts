@@ -11,9 +11,9 @@
 //
 // Entry point: `mise run check:runtime-pins`.
 
-import {$} from 'bun'
 import {readFileSync, writeFileSync} from 'node:fs'
 import {basename, dirname, join, resolve} from 'node:path'
+import {$} from 'bun'
 import * as z from 'zod'
 
 export const COMPATIBILITY_DATE = '2026-12-01'

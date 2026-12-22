@@ -11,6 +11,27 @@
   "bracketSameLine": false,
   "bracketSpacing": false,
   "singleAttributePerLine": false,
+  "sortImports": {
+    "customGroups": [
+      { "groupName": "protocol", "elementNamePattern": ["*:*", "*:*/**"] },
+      { "groupName": "hash-alias", "elementNamePattern": ["#*", "#*/**"] },
+      { "groupName": "at-alias", "elementNamePattern": ["@/**"] },
+      { "groupName": "dollar-alias", "elementNamePattern": ["$*", "$*/**"] },
+      { "groupName": "tilde-alias", "elementNamePattern": ["~*", "~*/**"] }
+    ],
+    "groups": [
+      "protocol",
+      ["builtin", "external"],
+      "hash-alias",
+      "at-alias",
+      "dollar-alias",
+      "tilde-alias",
+      "parent",
+      ["index", "sibling"]
+    ],
+    "newlinesBetween": false,
+    "partitionByNewline": true
+  },
   "sortPackageJson": false,
   "svelte": true,
   "ignorePatterns": ["**/coverage/**", "**/routeTree.gen.ts"],

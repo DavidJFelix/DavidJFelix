@@ -4,8 +4,8 @@
 // file. Then `wrangler deploy` uploads the page, its scripts, and the Worker.
 // Needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
 
-import {$, Glob} from 'bun'
 import {join} from 'node:path'
+import {$, Glob} from 'bun'
 import {cacheControl, gameFilePatterns, isGameFile} from './game-files'
 
 // Must match `r2_buckets` in wrangler.jsonc.

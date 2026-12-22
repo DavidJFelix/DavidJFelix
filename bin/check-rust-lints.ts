@@ -13,9 +13,9 @@
 //
 // Entry point: `mise run check:rust-lints`.
 
-import {$} from 'bun'
 import {readFileSync} from 'node:fs'
 import {join, relative, resolve} from 'node:path'
+import {$} from 'bun'
 import * as z from 'zod'
 
 // An attribute that lowers a lint level: #[allow(, #![expect(, #[warn(, and

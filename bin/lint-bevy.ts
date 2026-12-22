@@ -10,9 +10,9 @@
 //
 // Entry point: `mise run lint:bevy`.
 
-import {$, spawn} from 'bun'
 import {existsSync} from 'node:fs'
 import {join} from 'node:path'
+import {$, spawn} from 'bun'
 import * as z from 'zod'
 import {report} from './lint-rust'
 

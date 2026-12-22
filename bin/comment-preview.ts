@@ -11,8 +11,8 @@
 // hides the URL needed to investigate it. Uses the Actions-provided
 // GITHUB_TOKEN (needs `pull-requests: write`).
 
-import type {GhClient} from './github-api'
 import * as z from 'zod'
+import type {GhClient} from './github-api'
 import {ghError, isOk, listAll, makeGhClient} from './github-api'
 
 export interface CommentBodyParams {

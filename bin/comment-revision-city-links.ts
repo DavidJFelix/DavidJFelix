@@ -11,8 +11,8 @@
 // is listed instead. Uses the Actions-provided GITHUB_TOKEN (needs
 // `pull-requests: write`).
 
-import type {GhClient} from './github-api'
 import * as z from 'zod'
+import type {GhClient} from './github-api'
 import {ghError, listAll, makeGhClient, paginate} from './github-api'
 
 export const REVISION_CITY_DIFFS = 'https://revision.city/diffs'

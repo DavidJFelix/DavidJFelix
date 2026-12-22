@@ -37,6 +37,10 @@ function canBeArrow(node: ESTree.Function) {
   )
 }
 
+function hasThisParameter({params: [first]}: ESTree.Function) {
+  return first?.type === 'Identifier' && first.name === 'this'
+}
+
 export const noFunctionExpression = {
   meta: {
     type: 'suggestion',
@@ -47,6 +51,10 @@ export const noFunctionExpression = {
 
     function enter() {
       ownContextStack.push({isUsed: false})
+    }
+    function readsArguments(node: ESTree.Function) {
+      const variable = context.sourceCode.getScope(node).set.get('arguments')
+      return variable !== undefined && variable.references.length > 0
     }
     function markUsed() {
       const current = ownContextStack.at(-1)
@@ -62,7 +70,9 @@ export const noFunctionExpression = {
         ownContextStack.pop()
       },
       'FunctionExpression:exit'(node) {
-        if (!ownContextStack.pop()?.isUsed && canBeArrow(node) && !isCallback(node)) {
+        const isContextUsed =
+          ownContextStack.pop()?.isUsed || hasThisParameter(node) || readsArguments(node)
+        if (!isContextUsed && canBeArrow(node) && !isCallback(node)) {
           context.report({
             node,
             message: 'This function does not use its own `this`. Use an arrow function.',
@@ -72,11 +82,6 @@ export const noFunctionExpression = {
       ThisExpression: markUsed,
       Super: markUsed,
       MetaProperty: markUsed,
-      Identifier({name}) {
-        if (name === 'arguments' || name === 'this') {
-          markUsed()
-        }
-      },
     }
   },
 } satisfies Rule

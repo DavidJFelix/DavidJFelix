@@ -1,5 +1,9 @@
 import {ogSite, ogTags} from '@davidjfelix/og'
-import {createThemeBootstrapScript, type ThemeColorPair} from '@davidjfelix/theme/bootstrap'
+import {
+  createThemeBootstrapScript,
+  type ThemeBootstrapOptions,
+  type ThemeColorPair,
+} from '@davidjfelix/theme/bootstrap'
 import {ThemeProvider} from '@davidjfelix/theme/react'
 import {TanStackDevtools} from '@tanstack/react-devtools'
 import {
@@ -26,12 +30,14 @@ import appCss from '../styles.css?url'
 // panda.config.ts.
 const THEME_COLORS: ThemeColorPair = {light: '#f7f9fa', dark: '#141a21'}
 
-const themeBootstrapScript = createThemeBootstrapScript({
-  storageKey: 'theme',
-  themeColors: THEME_COLORS,
-})
+const THEME_OPTIONS: ThemeBootstrapOptions = {storageKey: 'theme', themeColors: THEME_COLORS}
+
+const themeBootstrapScript = createThemeBootstrapScript(THEME_OPTIONS)
 
 export const Route = createRootRoute({
+  // Re-runs on every navigation, keeping the header badge in sync with cart
+  // mutations (which all end in router.invalidate()).
+  loader: () => fetchCartQuantity(),
   // The leaf match carries the requested path, so og:url and the canonical
   // link name the page being shared rather than the site root.
   head: ({matches}) => {
@@ -55,9 +61,6 @@ export const Route = createRootRoute({
       ],
     }
   },
-  // Re-runs on every navigation, keeping the header badge in sync with cart
-  // mutations (which all end in router.invalidate()).
-  loader: () => fetchCartQuantity(),
   component: RootLayout,
   notFoundComponent: NotFound,
   shellComponent: RootDocument,
@@ -109,6 +112,10 @@ function NotFound() {
   )
 }
 
+const DEVTOOLS_CONFIG = {position: 'bottom-right'} as const
+
+const DEVTOOLS_PLUGINS = [{name: 'Tanstack Router', render: <TanStackRouterDevtoolsPanel />}]
+
 function RootDocument({children}: {children: React.ReactNode}) {
   return (
     <html lang="en" suppressHydrationWarning>
@@ -128,16 +135,8 @@ function RootDocument({children}: {children: React.ReactNode}) {
         {/* Resolves the persisted (or OS) color scheme before first paint so
             the page never flashes the wrong scheme. */}
         <ScriptOnce>{themeBootstrapScript}</ScriptOnce>
-        <ThemeProvider themeColors={THEME_COLORS}>{children}</ThemeProvider>
-        <TanStackDevtools
-          config={{position: 'bottom-right'}}
-          plugins={[
-            {
-              name: 'Tanstack Router',
-              render: <TanStackRouterDevtoolsPanel />,
-            },
-          ]}
-        />
+        <ThemeProvider {...THEME_OPTIONS}>{children}</ThemeProvider>
+        <TanStackDevtools config={DEVTOOLS_CONFIG} plugins={DEVTOOLS_PLUGINS} />
         <Scripts />
       </body>
     </html>

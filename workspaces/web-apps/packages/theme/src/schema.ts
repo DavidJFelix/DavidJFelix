@@ -7,17 +7,16 @@ import * as z from 'zod/mini'
 
 // The storage schema: the `theme` localStorage key holds one of these raw
 // strings -- never JSON, because the pre-paint bootstrap must read it without
-// parsing -- and anything else (absent, cleared, garbage) parses to system.
-// zod/mini keeps the client bundle cost to the schema used. The bootstrap's
-// self-contained literal check in bootstrap.ts is this schema's compiled
-// twin; keep the two in agreement.
-const themeModeEnum = z.enum(['light', 'dark', 'system'])
-export const themeModeSchema = z.catch(themeModeEnum, 'system')
+// parsing. A value outside it is a parse error for the reader to handle (see
+// storage.ts). zod/mini keeps the client bundle cost to the schema used. The
+// bootstrap's self-contained literal check in bootstrap.ts is this schema's
+// compiled twin; keep the two in agreement.
+export const themeModeSchema = z.enum(['light', 'dark', 'system'])
 
-export type ThemeMode = z.infer<typeof themeModeEnum>
+export type ThemeMode = z.infer<typeof themeModeSchema>
 export type ResolvedColorScheme = 'light' | 'dark'
 
-export const THEME_MODES: ThemeMode[] = [...themeModeEnum.options]
+export const THEME_MODES: ThemeMode[] = [...themeModeSchema.options]
 
 // Toggle cycle order: each press moves to the next mode, so all three states
 // stay reachable from a single button (system is never a dead end).

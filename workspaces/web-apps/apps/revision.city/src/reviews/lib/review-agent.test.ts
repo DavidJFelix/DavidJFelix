@@ -97,6 +97,8 @@ test('createReviewAgentAsk sends the tools and submit_answer with a callback and
     tools: [...tools.definitions, SUBMIT_ANSWER_TOOL],
     runTool: expect.any(Function),
     maxSteps: 16,
+    answerTool: {name: 'submit_answer', note: ANSWER_NOW},
+    answerDeadlineMs: 240_000,
   })
   expect(result).toEqual({text: findings, usage, reads: [{path: 'a.ts', sha: 'sha-a.ts'}]})
 })
@@ -111,6 +113,8 @@ test('createReviewAgentAsk sends only submit_answer for an ask without tools, an
     tools: [SUBMIT_ANSWER_TOOL],
     runTool: expect.any(Function),
     maxSteps: 16,
+    answerTool: {name: 'submit_answer', note: ANSWER_NOW},
+    answerDeadlineMs: 240_000,
   })
   expect(results).toEqual([[NOT_RUN_OVER_BUDGET], [ANSWER_IN]])
   expect(result).toEqual({text: findings, usage, reads: []})
@@ -591,6 +595,9 @@ test('createReviewAgentAsk logs one agent call event with the run, the review, t
     refusedSteps: 0,
     budgetEnded: false,
     answerOnly: false,
+    answerCallWithoutReasoning: false,
+    deadlineCut: false,
+    emptyStopCut: false,
     toolCalls: 2,
     agentModel: 'vendor/agent-model',
     inputTokens: 100,
@@ -599,6 +606,119 @@ test('createReviewAgentAsk logs one agent call event with the run, the review, t
     cachedInputTokens: 30,
     costUsd: 0.001,
   })
+})
+
+test('createReviewAgentAsk logs an answer from the answer call without reasoning of the harness', async () => {
+  const log = vi.fn<LogWideEvent>()
+  const {agent} = runningSteps([[submitCall(findings)]], {answerCallWithoutReasoning: true})
+
+  const result = await ask(agent, log)({...params, tools: fakeTools()})
+
+  expect(result).toMatchObject({text: findings})
+  expect(log).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      outcome: 'success',
+      answerSource: 'submit',
+      answerCallWithoutReasoning: true,
+    }),
+  )
+})
+
+test.each([
+  [90_000, 30_000],
+  [1, 0],
+])(
+  'createReviewAgentAsk with a time limit of %i ms sends the answer deadline %i ms',
+  async (timeoutMs, answerDeadlineMs) => {
+    const agent = answering()
+
+    await createReviewAgentAsk({agent, log: vi.fn<LogWideEvent>(), sharedFields, timeoutMs})(params)
+
+    expect(agent.ask).toHaveBeenCalledWith(expect.objectContaining({answerDeadlineMs}))
+  },
+)
+
+test('createReviewAgentAsk logs a model call that the harness cut at the answer deadline', async () => {
+  const log = vi.fn<LogWideEvent>()
+  const {agent} = runningSteps([[readCall('a.ts')], [submitCall(findings)]], {
+    answerCallWithoutReasoning: true,
+    deadlineCut: true,
+  })
+
+  const result = await ask(agent, log)({...params, tools: fakeTools()})
+
+  expect(result).toMatchObject({text: findings})
+  expect(log).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      outcome: 'success',
+      endedBy: 'answer',
+      answerCallWithoutReasoning: true,
+      deadlineCut: true,
+    }),
+  )
+})
+
+test('createReviewAgentAsk logs an answer call after an empty stop that gave no answer either', async () => {
+  const log = vi.fn<LogWideEvent>()
+  const reason =
+    'The answer call without reasoning gave no answer (finish reason stop, no text and no tool call, 3 output tokens).'
+  const agent = answering({
+    ...answer,
+    status: 'unanswered',
+    text: '',
+    reason,
+    answerCallWithoutReasoning: true,
+    emptyStopCut: true,
+  })
+
+  const result = await ask(agent, log)({...params, tools: fakeTools()})
+
+  assert('error' in result)
+  expect(String(result.error)).toContain(`The review agent did not answer: ${reason}`)
+  expect(log).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      outcome: 'unanswered',
+      endedBy: 'harness',
+      answerCallWithoutReasoning: true,
+      deadlineCut: false,
+      emptyStopCut: true,
+    }),
+  )
+})
+
+test('createReviewAgentAsk logs the marks of the harness on a tool call when the time limit passes after it', async () => {
+  const released = Promise.withResolvers<undefined>()
+  const agent = {
+    ask: vi.fn<ReviewAgent['ask']>(async ({runTool}) => {
+      assert.isDefined(runTool)
+      await runTool({
+        ...submitCall(findings),
+        step: 3,
+        answerCallWithoutReasoning: true,
+        deadlineCut: true,
+        emptyStopCut: true,
+      })
+      await released.promise
+      return answer
+    }),
+  }
+  const log = vi.fn<LogWideEvent>()
+
+  const result = await createReviewAgentAsk({agent, log, sharedFields, timeoutMs: 1})({
+    ...params,
+    tools: fakeTools(),
+  })
+  released.resolve(undefined)
+
+  expect(result).toMatchObject({text: findings})
+  expect(log).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      endedBy: 'time-limit',
+      answerCallWithoutReasoning: true,
+      deadlineCut: true,
+      emptyStopCut: true,
+    }),
+  )
 })
 
 test('createReviewAgentAsk fails when the final text has no JSON answer, and logs the start of that text', async () => {

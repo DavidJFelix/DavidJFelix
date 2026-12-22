@@ -1,3 +1,5 @@
+import {streamChunks} from '@/lib/stream-chunks'
+
 import {COMMIT_HASH_METADATA_PATTERN} from './git-patch-metadata'
 import {isNullish} from './nullish'
 
@@ -6,45 +8,37 @@ const GIT_FILE_BOUNDARY_WITH_NEWLINE = `\n${GIT_FILE_BOUNDARY}`
 const GIT_FILE_BOUNDARY_SCAN_OVERLAP = GIT_FILE_BOUNDARY_WITH_NEWLINE.length - 1
 const NON_WHITESPACE_PATTERN = /\S/
 
-export async function streamGitPatchFiles(
+export type GitPatchStreamItem =
+  | {kind: 'file'; fileText: string}
+  | {kind: 'fallback'; patchContent: string}
+
+// Yields each file of the patch once the next file start (or the end) shows it is complete,
+// then the whole patch text when the stream holds no file boundary at all.
+export async function* streamGitPatchFiles(
   body: ReadableStream<Uint8Array>,
-  onFileText: (fileText: string) => Promise<void>,
-): Promise<string | undefined> {
-  const reader = body.getReader()
+): AsyncGenerator<GitPatchStreamItem> {
   const decoder = new TextDecoder()
   const parser = createGitPatchFileStreamParser()
 
-  try {
-    for (;;) {
-      const result = await reader.read()
-      if (result.done) {
-        break
-      }
-      if (result.value.byteLength > 0) {
-        parser.push(decoder.decode(result.value, {stream: true}))
-        await consumeAvailableStreamedFiles(parser, onFileText)
-      }
+  for await (const chunk of streamChunks(body)) {
+    if (chunk.byteLength > 0) {
+      parser.push(decoder.decode(chunk, {stream: true}))
+      yield* availableFiles(parser)
     }
+  }
 
-    const finalText = decoder.decode()
-    if (finalText.length > 0) {
-      parser.push(finalText)
-      await consumeAvailableStreamedFiles(parser, onFileText)
-    }
-    const result = parser.finish()
-    if (!isNullish(result.fileText)) {
-      await onFileText(result.fileText)
-    }
-    for (;;) {
-      const fileText = parser.takeAvailableFile()
-      if (isNullish(fileText)) {
-        break
-      }
-      await onFileText(fileText)
-    }
-    return result.fallbackPatchContent
-  } finally {
-    reader.releaseLock()
+  const finalText = decoder.decode()
+  if (finalText.length > 0) {
+    parser.push(finalText)
+    yield* availableFiles(parser)
+  }
+  const result = parser.finish()
+  if (!isNullish(result.fileText)) {
+    yield {kind: 'file', fileText: result.fileText}
+  }
+  yield* availableFiles(parser)
+  if (!isNullish(result.fallbackPatchContent)) {
+    yield {kind: 'fallback', patchContent: result.fallbackPatchContent}
   }
 }
 
@@ -69,16 +63,13 @@ interface GitPatchFileStreamParser {
   takeAvailableFile(): string | undefined
 }
 
-async function consumeAvailableStreamedFiles(
-  parser: GitPatchFileStreamParser,
-  onFileText: (fileText: string) => Promise<void>,
-): Promise<void> {
-  for (;;) {
-    const fileText = parser.takeAvailableFile()
-    if (isNullish(fileText)) {
-      break
-    }
-    await onFileText(fileText)
+function* availableFiles(parser: GitPatchFileStreamParser): Generator<GitPatchStreamItem> {
+  for (
+    let fileText = parser.takeAvailableFile();
+    !isNullish(fileText);
+    fileText = parser.takeAvailableFile()
+  ) {
+    yield {kind: 'file', fileText}
   }
 }
 

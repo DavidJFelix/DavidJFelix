@@ -7,10 +7,10 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react'
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react'
 import {type Atom, createAtom, useAtom} from '@xstate/store-react'
 import type {ComponentProps} from 'react'
-import {expect, onTestFinished, test, vi} from 'vitest'
+import {expect, test, vi} from 'vitest'
 
 import type {GitHubSession} from '@/diffs/components/hooks/use-github-session'
 import type {InboxItemsState} from '@/inbox/components/hooks/use-inbox-items'
@@ -74,7 +74,6 @@ async function renderInbox(props: ComponentProps<typeof InboxView>): Promise<Ren
     history: createMemoryHistory({initialEntries: ['/inbox']}),
   })
   render(<RouterProvider router={router} />)
-  onTestFinished(cleanup)
   await screen.findByRole('heading', {level: 1, name: 'Inbox'})
   return {router, inboxAtom}
 }
@@ -228,26 +227,34 @@ function search(query: string): void {
 }
 
 async function hideDrafts(): Promise<void> {
-  await act(async () => {
-    screen.getByText('Hide drafts').click()
+  const toggle = screen.getByRole('checkbox', {name: 'Hide drafts'})
+  fireEvent.click(toggle)
+  await waitFor(() => {
+    expect(toggle).toBeChecked()
   })
 }
 
 async function togglePick(control: string, value: string): Promise<void> {
   const trigger = screen.getByRole('button', {name: new RegExp(`^${control}`, 'u')})
   if (trigger.getAttribute('aria-expanded') !== 'true') {
-    await act(async () => {
-      fireEvent.click(trigger)
-    })
+    fireEvent.click(trigger)
   }
-  await act(async () => {
-    screen.getByRole('menuitemcheckbox', {name: new RegExp(`^${value}`, 'u')}).click()
+  const name = new RegExp(`^${value}`, 'u')
+  const option = await screen.findByRole('menuitemcheckbox', {name})
+  const wasPicked = option.getAttribute('aria-checked') === 'true'
+  fireEvent.click(option)
+  // A value that leaves the list can come back as a new item, so query again.
+  await waitFor(() => {
+    expect(
+      screen.queryByRole('menuitemcheckbox', {name, checked: wasPicked}),
+    ).not.toBeInTheDocument()
   })
 }
 
 async function closeMenu(): Promise<void> {
-  await act(async () => {
-    fireEvent.keyDown(screen.getByRole('menu'), {key: 'Escape'})
+  fireEvent.keyDown(screen.getByRole('menu'), {key: 'Escape'})
+  await waitFor(() => {
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 }
 

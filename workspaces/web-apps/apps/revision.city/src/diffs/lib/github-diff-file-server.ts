@@ -72,7 +72,10 @@ interface CacheEntry<T> {
 const refsCache = new Map<string, CacheEntry<GitHubDiffRefs>>()
 const fileCache = new Map<string, CacheEntry<FileContents>>()
 
-type GitHubDiffFiles = {oldFile: FileContents | null; newFile: FileContents | null}
+interface GitHubDiffFiles {
+  oldFile: FileContents | null
+  newFile: FileContents | null
+}
 
 type GitHubFileReader = (file: Omit<GitHubDiffFileRequest, 'path'>) => Promise<GitHubDiffFiles>
 
@@ -197,6 +200,8 @@ async function readGitHubDiffFiles({
       })
       return {oldFile: null, newFile}
     }
+    default:
+      return request.type satisfies never
   }
 }
 
@@ -383,6 +388,8 @@ async function resolveGitHubDiffRefs(
       return resolveGitHubCommitRefs({repo: source.repo, sha: source.sha, fetcher, options})
     case 'compare':
       return resolveGitHubCompareRefs({repo: source.repo, range: source.range, fetcher, options})
+    default:
+      return source satisfies never
   }
 }
 

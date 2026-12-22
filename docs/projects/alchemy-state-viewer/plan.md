@@ -31,6 +31,8 @@ sections).
       [alchemy-state-viewer-previews](../alchemy-state-viewer-previews/plan.md) (parked -- needs a
       minimal Playwright suite first, and preview versions inherit the worker's secrets and Access
       posture).
+- [ ] Backlog (2026-12-17): add a sign-in check in the app. Cloudflare Access is the only guard, so
+      a removed Access rule would make the viewer public.
 - [ ] Possible niceties once real state is browsable: filter/search over FQNs, surfacing
       `getReplacedResources` cleanup backlog, linking downstream FQNs across stages.
 

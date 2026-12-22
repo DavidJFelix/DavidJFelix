@@ -1,11 +1,16 @@
 import {EventType, type StreamChunk} from '@tanstack/ai/client'
 import {expect, test, vi} from 'vitest'
 import {render} from 'vitest-browser-react'
+import * as z from 'zod'
 
 import {type Conversation, createConversation} from '@/lib/conversations'
 import {ActiveConversation, CHAT_ENDPOINT, type MessagesChange} from './active-conversation'
 
 const NOW = 1_700_000_000_000
+
+function noop() {}
+
+const FRAME_STYLE = {height: 480}
 
 // A hanging reply parks here forever, until the client cancels the stream.
 const forever = new Promise<never>(() => {})
@@ -52,10 +57,12 @@ function encode(chunk: StreamChunk): string {
   return `data: ${JSON.stringify(chunk)}\n\n`
 }
 
-interface WireRequest {
-  threadId?: string
-  messages: Array<{role: string; content?: unknown}>
-}
+const wireRequestSchema = z.object({
+  threadId: z.string().optional(),
+  messages: z.array(z.object({role: z.string(), content: z.json().optional()})),
+})
+
+type WireRequest = z.infer<typeof wireRequestSchema>
 
 // Stands in for the worker: answers each POST with the next response in turn
 // (the last one repeats) and keeps every request body for the assertions.
@@ -67,7 +74,9 @@ function stubChat(...responses: Array<() => Response>) {
       expect(input).toBe(CHAT_ENDPOINT)
       expect(init?.method).toBe('POST')
       expect(typeof init?.body).toBe('string')
-      requests.push(JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as WireRequest)
+      requests.push(
+        wireRequestSchema.parse(JSON.parse(typeof init?.body === 'string' ? init.body : '{}')),
+      )
       const respond = responses[Math.min(requests.length, responses.length) - 1]
       if (respond === undefined) {
         throw new Error('no response staged')
@@ -82,11 +91,11 @@ function stubChat(...responses: Array<() => Response>) {
 async function renderActive(conversation = createConversation({id: 'thread', now: NOW})) {
   const onMessagesChange = vi.fn<(change: MessagesChange) => void>()
   const screen = await render(
-    <div style={{height: 480}}>
+    <div style={FRAME_STYLE}>
       <ActiveConversation
         conversation={conversation}
         onMessagesChange={onMessagesChange}
-        onOpenSidebar={() => {}}
+        onOpenSidebar={noop}
       />
     </div>,
   )

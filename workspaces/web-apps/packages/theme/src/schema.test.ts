@@ -7,13 +7,8 @@ test('parses the three contract modes verbatim', () => {
   }
 })
 
-test('anything outside the contract parses to system', () => {
-  // A missing dataset entry is the toggle binding's real absent-value shape.
-  const {missing} = document.documentElement.dataset
-  expect(themeModeSchema.parse(null)).toBe('system')
-  expect(themeModeSchema.parse(missing)).toBe('system')
-  expect(themeModeSchema.parse('blue')).toBe('system')
-  expect(themeModeSchema.parse('')).toBe('system')
+test.each([null, undefined, 'blue', '', 'Dark'])('%j is outside the contract', (value) => {
+  expect(themeModeSchema.safeParse(value).success).toBe(false)
 })
 
 test('the cycle order visits every mode before repeating', () => {

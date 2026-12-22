@@ -13,9 +13,10 @@
 //
 // Entry point: `mise run check:rust-lints`.
 
-import {$} from 'bun'
 import {readFileSync} from 'node:fs'
 import {join, relative, resolve} from 'node:path'
+import {$} from 'bun'
+import * as z from 'zod'
 
 // An attribute that lowers a lint level: #[allow(, #![expect(, #[warn(, and
 // the same inside #[cfg_attr(<predicate>, ...)], also across lines.
@@ -49,6 +50,11 @@ export interface CheckManifestParams {
   text: string
 }
 
+const crateManifestSchema = z.object({
+  lints: z.object({workspace: z.json().optional()}).optional(),
+  workspace: z.json().optional(),
+})
+
 export function checkManifest({file, text}: CheckManifestParams): string[] {
   let data: unknown
   try {
@@ -56,7 +62,7 @@ export function checkManifest({file, text}: CheckManifestParams): string[] {
   } catch (error) {
     return [`${file}: not valid TOML -- ${String(error)}`]
   }
-  const manifest = data as {lints?: {workspace?: unknown}; workspace?: unknown}
+  const manifest = crateManifestSchema.parse(data)
   const findings: string[] = []
   if (manifest.workspace !== undefined) {
     findings.push(`${file}: declares its own [workspace] -- join the root workspace instead`)
@@ -88,9 +94,9 @@ if (import.meta.main) {
   const tracked = (await $`git ls-files -- '*.rs' '*Cargo.toml'`.cwd(repoRoot).text()).split('\n')
   const sources = tracked.filter((file) => file.endsWith('.rs'))
   const manifests = tracked.filter((file) => file.endsWith('Cargo.toml') && file !== 'Cargo.toml')
-  const metadata = (await $`cargo metadata --no-deps --format-version 1 --locked`
-    .cwd(repoRoot)
-    .json()) as {packages: {manifest_path: string}[]}
+  const metadata = z
+    .object({packages: z.array(z.object({manifest_path: z.string()}))})
+    .parse(await $`cargo metadata --no-deps --format-version 1 --locked`.cwd(repoRoot).json())
   const members = metadata.packages.map((pkg) => relative(repoRoot, pkg.manifest_path))
   const read = (file: string): string => readFileSync(join(repoRoot, file), 'utf8')
   const findings = [

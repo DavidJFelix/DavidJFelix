@@ -11,7 +11,7 @@ function GuessResults({guesses, answer}) {
     <div className="guess-results">
       {guessSlots.map((guessSlot) => {
         const guess = guesses[guessSlot]
-        const guessStatus = checkGuess(guess, answer) ?? []
+        const guessStatus = checkGuess(guess, answer) ?? undefined
         console.log(guess, answer, guessStatus)
         return <Guess key={guessSlot} guess={guess} guessStatus={guessStatus} />
       })}

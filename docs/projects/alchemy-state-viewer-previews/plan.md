@@ -26,8 +26,8 @@ revision.city uses.
       `depends = ["build"]`, matching the other apps.
 - [ ] `cd-preview-alchemy-state-viewer.yml` calling `preview-wrangler` with
       `worker-name: alchemy-state-viewer`, path-filtered to the app + the action + `bin/**`.
-- [ ] A snapshot-update bot workflow (`bot-update-snapshots-*`, path-scoped like djf.io's and
-      forzamonica.com's) once baselines exist and start churning.
+- [ ] `snapshots: 'matrix'` in the app's entry in `bin/plan-affected-apps.ts` once baselines exist,
+      so that the shared refresh bot (`bot-update-snapshots.yml`) covers it.
 
 ## Design note: previews inherit the worker's secrets and Access posture
 

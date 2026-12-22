@@ -1,9 +1,15 @@
 // cSpell:ignore revisioncity -- the GitHub App's slug
 import {expect, test} from 'vitest'
-import {z} from 'zod'
+import * as z from 'zod'
 import type {Finding} from './findings'
 import {GitHubApiError, type GitHubRequest} from './github-api'
-import {createCheckRun, postReview, removeLabel, updateCheckRun} from './publish-review'
+import {
+  createCheckRun,
+  findRunCheckRun,
+  postReview,
+  removeLabel,
+  updateCheckRun,
+} from './publish-review'
 import {fingerprintFinding, formatFindingComment} from './review-markdown'
 
 const repository = {owner: 'acme', name: 'repo'}
@@ -36,15 +42,54 @@ const finding = (changes: Partial<Finding> = {}): Finding => ({
   ...changes,
 })
 
-test('createCheckRun starts an in-progress check run on the head', async () => {
+const runId = 'review-run'
+
+test('createCheckRun starts an in-progress check run of the review run on the head', async () => {
   const github = fakeGitHub(() => ({id: 31}))
 
-  expect(await createCheckRun({request: github.request, repository, headSha: 'abc'})).toBe(31)
+  expect(await createCheckRun({request: github.request, repository, headSha: 'abc', runId})).toBe(
+    31,
+  )
   expect(github.calls).toEqual([
     {
       method: 'POST',
       path: '/repos/acme/repo/check-runs',
-      body: {name: 'Revision City', head_sha: 'abc', status: 'in_progress'},
+      body: {name: 'Revision City', head_sha: 'abc', status: 'in_progress', external_id: runId},
+    },
+  ])
+})
+
+const listedCheckRun = (id: number, status: string, externalId: string | null) => ({
+  id,
+  status,
+  external_id: externalId,
+})
+
+test.each([
+  {
+    case: 'an in-progress check run of the review run',
+    listed: [listedCheckRun(30, 'in_progress', 'other-run'), listedCheckRun(31, 'queued', runId)],
+    expected: 31,
+  },
+  {
+    case: 'no in-progress check run of the review run',
+    listed: [
+      listedCheckRun(30, 'in_progress', null),
+      listedCheckRun(31, 'completed', runId),
+      listedCheckRun(32, 'in_progress', 'failed'),
+    ],
+    expected: undefined,
+  },
+])('findRunCheckRun finds $case', async ({listed, expected}) => {
+  const github = fakeGitHub(() => ({total_count: listed.length, check_runs: listed}))
+
+  expect(await findRunCheckRun({request: github.request, repository, headSha: 'abc', runId})).toBe(
+    expected,
+  )
+  expect(github.calls).toEqual([
+    {
+      method: 'GET',
+      path: '/repos/acme/repo/commits/abc/check-runs?check_name=Revision%20City&filter=all&per_page=100',
     },
   ])
 })
@@ -140,8 +185,9 @@ test('postReview posts each new finding as an inline comment on the head', async
   ).toBe(true)
 })
 
-const sentComments = (body: unknown) =>
-  z.object({comments: z.array(z.object({body: z.string()}))}).parse(body).comments
+const sentCommentsSchema = z.object({comments: z.array(z.object({body: z.string()}))})
+
+const sentComments = (body: unknown) => sentCommentsSchema.parse(body).comments
 
 const OLD_FINGERPRINT = '0123456789abcdef'
 
@@ -248,6 +294,8 @@ test('postReview gives an earlier comment to one finding only', async () => {
   ])
 })
 
+const sentCommentLinesSchema = z.object({comments: z.array(z.object({line: z.number()}))})
+
 test('postReview posts the 50 most severe findings in one review', async () => {
   const github = fakeGitHub(({path}) => (path === COMMENTS_PATH ? [] : {id: 1}))
   const findings = [
@@ -266,9 +314,7 @@ test('postReview posts the 50 most severe findings in one review', async () => {
       findings,
     }),
   ).toMatchObject({count: 50, inline: true})
-  const {comments} = z
-    .object({comments: z.array(z.object({line: z.number()}))})
-    .parse(github.calls[1].body)
+  const {comments} = sentCommentLinesSchema.parse(github.calls[1].body)
   expect(comments).toHaveLength(50)
   expect(comments[0].line).toBe(99)
 })

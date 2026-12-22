@@ -27,25 +27,25 @@ export const EFFECT_WORDS: Readonly<Record<Effect, string>> = {
   compatible: 'Compatible',
 }
 
-type BadgeStyle = CSSProperties & {readonly '--badge-tint': string}
+type BadgeStyle = CSSProperties & {readonly '--colors-diffs-badge-tint': string}
 
 // The text keeps the foreground color of the code theme, so it reads on every theme.
 const EFFECT_BADGE_STYLES: Readonly<Record<Effect, BadgeStyle>> = {
-  breaking: {'--badge-tint': 'var(--diffs-comment-del-fg, oklch(0.645 0.246 16.439))'},
-  unknown: {'--badge-tint': 'oklch(0.769 0.188 70.08)'},
-  additive: {'--badge-tint': 'var(--diffs-comment-add-fg, oklch(0.696 0.17 162.48))'},
-  compatible: {'--badge-tint': 'var(--muted-foreground)'},
+  breaking: {'--colors-diffs-badge-tint': 'var(--diffs-comment-del-fg, oklch(0.645 0.246 16.439))'},
+  unknown: {'--colors-diffs-badge-tint': 'oklch(0.769 0.188 70.08)'},
+  additive: {'--colors-diffs-badge-tint': 'var(--diffs-comment-add-fg, oklch(0.696 0.17 162.48))'},
+  compatible: {'--colors-diffs-badge-tint': 'var(--muted-foreground)'},
 }
 
-const CHANGE_BADGE_STYLE: BadgeStyle = {'--badge-tint': 'var(--muted-foreground)'}
+const CHANGE_BADGE_STYLE: BadgeStyle = {'--colors-diffs-badge-tint': 'var(--muted-foreground)'}
 
 const BADGE_CLASS = css({
   flexShrink: '0',
   color: 'diffs.foreground',
   rounded: 'full',
   borderWidth: '1px',
-  borderColor: '[color-mix(in oklab, var(--badge-tint) 45%, transparent)]',
-  bg: '[color-mix(in oklab, var(--badge-tint) 16%, transparent)]',
+  borderColor: 'diffs.badgeTint/45',
+  bg: 'diffs.badgeTint/16',
   px: '1.5',
   py: '0.5',
   fontSize: '[10px]',

@@ -89,8 +89,8 @@ test('DiffThemeInput: diff override types require names on ThemeLike object inpu
   })
 })
 
-test('diffThemeSelectionFromInput: nameless ThemeLike inputs still fail with a clear runtime error', () => {
-  expect(() =>
-    diffThemeSelectionFromInput({type: 'dark', colors: {}} as DiffThemeInput, 'dark'),
-  ).toThrow('ThemeInput ThemeLike values used by diff wrappers')
+test('diffThemeSelectionFromInput: ThemeLike inputs with an empty name still fail with a clear runtime error', () => {
+  expect(() => diffThemeSelectionFromInput({name: '', type: 'dark', colors: {}}, 'dark')).toThrow(
+    'ThemeInput ThemeLike values used by diff wrappers',
+  )
 })

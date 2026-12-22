@@ -1,20 +1,18 @@
+import {startBrowserObservability} from '@davidjfelix/observability-tanstack-start/browser'
 import {createRouter as createTanStackRouter} from '@tanstack/react-router'
-import {initClientObservability} from './observability/client'
 import {routeTree} from './routeTree.gen'
-
-// Client-side error monitoring + analytics. This module is shared by the
-// browser and the build-time shell prerender, so the guard keeps the init
-// browser-only. Each integration stays dark until its VITE_PUBLIC_* var is set
-// at build; both ride the same-origin relay served by src/routes/{bugs,diag}.
-if (typeof document !== 'undefined') {
-  initClientObservability()
-}
 
 export function getRouter() {
   const router = createTanStackRouter({
     routeTree,
     defaultPreload: 'intent',
   })
+
+  // The browser and the build-time shell prerender share this module, so the
+  // guard starts the tools in the browser only.
+  if (typeof document !== 'undefined') {
+    startBrowserObservability({router})
+  }
 
   return router
 }

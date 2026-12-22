@@ -7,7 +7,8 @@
 - **No `describe` blocks**. Flatten tests to top-level -- see
   https://kentcdodds.com/blog/avoid-nesting-when-youre-testing. Do not add `describe` even for
   "grouping". If a test needs context, put it in the test name. Enforced by oxlint
-  `vitest/max-nested-describe` (max 0) and `vitest/no-hooks` in the root `.oxlintrc.jsonc`.
+  `vitest/max-nested-describe` (max 0) and `vitest/no-hooks` in the root `.oxlintrc.jsonc`, and by
+  their `playwright/` versions in `*.e2e.test.ts` files.
 - **Avoid `beforeEach`/`beforeAll`/`afterEach`/`afterAll`** unless a framework requires it. Prefer
   top-level setup (top-level `await` for async), inline setup inside each test, or a small named
   helper called from each test. Hooks hide control flow and make tests harder to read.
@@ -29,21 +30,23 @@
 
 Build-time checks (typecheck, lint, unit, build) can't catch an app that builds green but is broken
 at runtime (f311x shipped that way on 2026-06-11). Every **deployed** app gets a canonical runtime
-gate -- a `smoke` script (run through turbo, never cached), or a Playwright e2e suite that subsumes
-it (`djf.io`):
+gate -- a `smoke` script, run through turbo and never cached:
 
 - **Contract**: `mise run smoke` (declares `depends = ["build"]`) boots the app's _production build_
   locally and asserts the critical path serves -- each key route returns 200 as a complete document
-  whose hashed client assets also serve; an app with a backend also exercises it (f311x POSTs the
-  chat endpoint and requires the echo stream). Deterministic and secret-free, so it runs on every
-  PR.
-- **Boot per stack** (reference scripts live in each app's `bin/smoke-local.ts`, bun): static Astro
-  -> `astro preview`; Vite SPA -> `vite preview`; Cloudflare Worker / SSR -> `vite preview` or
-  `astro preview` too, because the Cloudflare plugins make them serve the built worker in workerd
-  from `.cloudflare/output` (`astro preview` also takes `--ignore-lock`, so it stays in the
-  foreground under an agent); Nitro and Alchemy apps -> `wrangler dev` on the built worker. Spawn
-  the preview **binary directly** (`node_modules/.bin/...`), not via `bun run` -- killing the runner
-  wrapper doesn't cascade to the server, so it outlives teardown and holds the port.
+  with no dev-mode entry, and every JS and CSS file it names serves as a file; an app with a backend
+  also exercises it (f311x POSTs the chat endpoint and requires the echo stream). Deterministic and
+  secret-free, so it runs on every PR. The contract and the runner live in
+  [`@davidjfelix/smoke`](../../workspaces/web-apps/packages/smoke/README.md); each app's
+  `bin/smoke-local.ts` only calls `runLocalSmoke` with its port, routes, boot, and extra checks.
+- **Boot per stack** (`vitePreview`, `astroPreview`, `wranglerDev` in `@davidjfelix/smoke/local`):
+  static Astro -> `astro preview`; Vite SPA -> `vite preview`; Cloudflare Worker / SSR ->
+  `vite preview` or `astro preview` too, because the Cloudflare plugins make them serve the built
+  worker in workerd from `.cloudflare/output` (`astro preview` also takes `--ignore-lock`, so it
+  stays in the foreground under an agent); Nitro and Alchemy apps -> `wrangler dev` on the built
+  worker. A boot runs the preview **binary directly** (`node_modules/.bin/...`), not via `bun run`
+  -- killing the runner wrapper doesn't cascade to the server, so it outlives teardown and holds the
+  port.
 - **Knobs**: `SMOKE_*` env vars (URLs / routes / port) keep the same checks pointable at a local
   boot now and a per-PR preview deploy later.
 - **CI**: a `smoke` job per deployed app, mirroring the `vitest` job.
@@ -67,6 +70,9 @@ it (`djf.io`):
   calendar-visualizer and forzamonica.com follow the same recipe. (Under Astro's `getViteConfig` the
   per-file `text` table renders empty -- cosmetic; `text-summary` and threshold enforcement work.)
 - **`mise run test` / `mise run check` at the repo root** fan the task out to every workspace member
-  (`turbo run`), for a one-command "verify the whole monorepo" -- complementing the per-app,
-  path-filtered CI. They run each app with `CI=true` so tools behave CI-faithfully (no watch modes
-  or TTY prompts).
+  (`turbo run`) -- complementing the per-app, path-filtered CI. They run each app with `CI=true` so
+  tools behave CI-faithfully (no watch modes or TTY prompts).
+- **`mise run check:all`** is the one command that verifies the whole repository. It runs
+  `mise run check`, the harness checks (each harness keeps its own install root, so turbo does not
+  reach it), and the repo-root, Markdown, spelling, and Rust checks. The web-app smoke
+  (`mise run smoke`) and the e2e suites stay separate commands.

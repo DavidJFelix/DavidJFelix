@@ -14,6 +14,7 @@ import { Route as BugsRouteImport } from './routes/bugs'
 import { Route as DiffsRouteRouteImport } from './routes/diffs/route'
 import { Route as FlagsRouteImport } from './routes/flags'
 import { Route as InboxRouteImport } from './routes/inbox'
+import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ApiInboxRouteImport } from './routes/api/inbox'
 import { Route as DiagSplatRouteImport } from './routes/diag/$'
 import { Route as DiffsIndexRouteImport } from './routes/diffs/index'
@@ -31,6 +32,7 @@ import { Route as ApiAuthGithubConfigRouteImport } from './routes/api/auth/githu
 import { Route as ApiAuthGithubInstallationsRouteImport } from './routes/api/auth/github/installations'
 import { Route as ApiAuthGithubLoginRouteImport } from './routes/api/auth/github/login'
 import { Route as ApiAuthGithubLogoutRouteImport } from './routes/api/auth/github/logout'
+import { Route as ApiAuthGithubLogoutEverywhereRouteImport } from './routes/api/auth/github/logout-everywhere'
 import { Route as ApiAuthGithubSessionRouteImport } from './routes/api/auth/github/session'
 
 const IndexRoute = IndexRouteImport.update({
@@ -56,6 +58,11 @@ const FlagsRoute = FlagsRouteImport.update({
 const InboxRoute = InboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiInboxRoute = ApiInboxRouteImport.update({
@@ -146,6 +153,12 @@ const ApiAuthGithubLogoutRoute = ApiAuthGithubLogoutRouteImport.update({
   path: '/api/auth/github/logout',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthGithubLogoutEverywhereRoute =
+  ApiAuthGithubLogoutEverywhereRouteImport.update({
+    id: '/api/auth/github/logout-everywhere',
+    path: '/api/auth/github/logout-everywhere',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiAuthGithubSessionRoute = ApiAuthGithubSessionRouteImport.update({
   id: '/api/auth/github/session',
   path: '/api/auth/github/session',
@@ -158,6 +171,7 @@ export interface FileRoutesByFullPath {
   '/bugs': typeof BugsRoute
   '/flags': typeof FlagsRoute
   '/inbox': typeof InboxRoute
+  '/settings': typeof SettingsRoute
   '/api/inbox': typeof ApiInboxRoute
   '/diag/$': typeof DiagSplatRoute
   '/diffs/$': typeof DiffsSplatRoute
@@ -175,6 +189,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/github/installations': typeof ApiAuthGithubInstallationsRoute
   '/api/auth/github/login': typeof ApiAuthGithubLoginRoute
   '/api/auth/github/logout': typeof ApiAuthGithubLogoutRoute
+  '/api/auth/github/logout-everywhere': typeof ApiAuthGithubLogoutEverywhereRoute
   '/api/auth/github/session': typeof ApiAuthGithubSessionRoute
 }
 export interface FileRoutesByTo {
@@ -182,6 +197,7 @@ export interface FileRoutesByTo {
   '/bugs': typeof BugsRoute
   '/flags': typeof FlagsRoute
   '/inbox': typeof InboxRoute
+  '/settings': typeof SettingsRoute
   '/api/inbox': typeof ApiInboxRoute
   '/diag/$': typeof DiagSplatRoute
   '/diffs/$': typeof DiffsSplatRoute
@@ -199,6 +215,7 @@ export interface FileRoutesByTo {
   '/api/auth/github/installations': typeof ApiAuthGithubInstallationsRoute
   '/api/auth/github/login': typeof ApiAuthGithubLoginRoute
   '/api/auth/github/logout': typeof ApiAuthGithubLogoutRoute
+  '/api/auth/github/logout-everywhere': typeof ApiAuthGithubLogoutEverywhereRoute
   '/api/auth/github/session': typeof ApiAuthGithubSessionRoute
 }
 export interface FileRoutesById {
@@ -208,6 +225,7 @@ export interface FileRoutesById {
   '/bugs': typeof BugsRoute
   '/flags': typeof FlagsRoute
   '/inbox': typeof InboxRoute
+  '/settings': typeof SettingsRoute
   '/api/inbox': typeof ApiInboxRoute
   '/diag/$': typeof DiagSplatRoute
   '/diffs/$': typeof DiffsSplatRoute
@@ -225,6 +243,7 @@ export interface FileRoutesById {
   '/api/auth/github/installations': typeof ApiAuthGithubInstallationsRoute
   '/api/auth/github/login': typeof ApiAuthGithubLoginRoute
   '/api/auth/github/logout': typeof ApiAuthGithubLogoutRoute
+  '/api/auth/github/logout-everywhere': typeof ApiAuthGithubLogoutEverywhereRoute
   '/api/auth/github/session': typeof ApiAuthGithubSessionRoute
 }
 export interface FileRouteTypes {
@@ -235,6 +254,7 @@ export interface FileRouteTypes {
     | '/bugs'
     | '/flags'
     | '/inbox'
+    | '/settings'
     | '/api/inbox'
     | '/diag/$'
     | '/diffs/$'
@@ -252,6 +272,7 @@ export interface FileRouteTypes {
     | '/api/auth/github/installations'
     | '/api/auth/github/login'
     | '/api/auth/github/logout'
+    | '/api/auth/github/logout-everywhere'
     | '/api/auth/github/session'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -259,6 +280,7 @@ export interface FileRouteTypes {
     | '/bugs'
     | '/flags'
     | '/inbox'
+    | '/settings'
     | '/api/inbox'
     | '/diag/$'
     | '/diffs/$'
@@ -276,6 +298,7 @@ export interface FileRouteTypes {
     | '/api/auth/github/installations'
     | '/api/auth/github/login'
     | '/api/auth/github/logout'
+    | '/api/auth/github/logout-everywhere'
     | '/api/auth/github/session'
   id:
     | '__root__'
@@ -284,6 +307,7 @@ export interface FileRouteTypes {
     | '/bugs'
     | '/flags'
     | '/inbox'
+    | '/settings'
     | '/api/inbox'
     | '/diag/$'
     | '/diffs/$'
@@ -301,6 +325,7 @@ export interface FileRouteTypes {
     | '/api/auth/github/installations'
     | '/api/auth/github/login'
     | '/api/auth/github/logout'
+    | '/api/auth/github/logout-everywhere'
     | '/api/auth/github/session'
   fileRoutesById: FileRoutesById
 }
@@ -310,6 +335,7 @@ export interface RootRouteChildren {
   BugsRoute: typeof BugsRoute
   FlagsRoute: typeof FlagsRoute
   InboxRoute: typeof InboxRoute
+  SettingsRoute: typeof SettingsRoute
   ApiInboxRoute: typeof ApiInboxRoute
   DiagSplatRoute: typeof DiagSplatRoute
   OgDefaultDotpngRoute: typeof OgDefaultDotpngRoute
@@ -325,6 +351,7 @@ export interface RootRouteChildren {
   ApiAuthGithubInstallationsRoute: typeof ApiAuthGithubInstallationsRoute
   ApiAuthGithubLoginRoute: typeof ApiAuthGithubLoginRoute
   ApiAuthGithubLogoutRoute: typeof ApiAuthGithubLogoutRoute
+  ApiAuthGithubLogoutEverywhereRoute: typeof ApiAuthGithubLogoutEverywhereRoute
   ApiAuthGithubSessionRoute: typeof ApiAuthGithubSessionRoute
 }
 
@@ -363,6 +390,13 @@ declare module '@tanstack/react-router' {
       path: '/inbox'
       fullPath: '/inbox'
       preLoaderRoute: typeof InboxRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/inbox': {
@@ -484,6 +518,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthGithubLogoutRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/github/logout-everywhere': {
+      id: '/api/auth/github/logout-everywhere'
+      path: '/api/auth/github/logout-everywhere'
+      fullPath: '/api/auth/github/logout-everywhere'
+      preLoaderRoute: typeof ApiAuthGithubLogoutEverywhereRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/github/session': {
       id: '/api/auth/github/session'
       path: '/api/auth/github/session'
@@ -514,6 +555,7 @@ const rootRouteChildren: RootRouteChildren = {
   BugsRoute: BugsRoute,
   FlagsRoute: FlagsRoute,
   InboxRoute: InboxRoute,
+  SettingsRoute: SettingsRoute,
   ApiInboxRoute: ApiInboxRoute,
   DiagSplatRoute: DiagSplatRoute,
   OgDefaultDotpngRoute: OgDefaultDotpngRoute,
@@ -529,6 +571,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthGithubInstallationsRoute: ApiAuthGithubInstallationsRoute,
   ApiAuthGithubLoginRoute: ApiAuthGithubLoginRoute,
   ApiAuthGithubLogoutRoute: ApiAuthGithubLogoutRoute,
+  ApiAuthGithubLogoutEverywhereRoute: ApiAuthGithubLogoutEverywhereRoute,
   ApiAuthGithubSessionRoute: ApiAuthGithubSessionRoute,
 }
 export const routeTree = rootRouteImport

@@ -1,4 +1,5 @@
 import type {Page} from '@playwright/test'
+import * as z from 'zod'
 
 // Shared by the Playwright specs (not a spec itself: importing one spec from
 // another would register its tests twice). openApp lands on the shell once it
@@ -20,14 +21,13 @@ function sse(events: ReadonlyArray<Record<string, unknown>>): string {
   return events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('')
 }
 
+const runIdsSchema = z.object({threadId: z.string().optional(), runId: z.string().optional()})
+
 // Streams `text` the way the worker streams a reply: one assistant message in
 // a few deltas, correlated to the run the client opened.
 export async function mockReply(page: Page, text: string) {
   await page.route('**/api/chat', async (route) => {
-    const {threadId, runId} = route.request().postDataJSON() as {
-      threadId?: string
-      runId?: string
-    }
+    const {threadId, runId} = runIdsSchema.parse(route.request().postDataJSON())
     const ids = {threadId: threadId ?? 'thread', runId: runId ?? 'run'}
     await route.fulfill({
       status: 200,

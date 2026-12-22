@@ -6,7 +6,8 @@
 # solutions use or discuss; camino and maplit are crates that Advent of Code
 # 2022 solutions use, and multispace is the name of their nom whitespace parser.
 # winit is the windowing crate of the battleground game. A newtype is a
-# one-field struct that wraps a type.
+# one-field struct that wraps a type. Zcargo is from -Zcargo-lints, the
+# nightly cargo flag that bin/lint-bevy.ts passes.
 camino
 chumsky
 clippy
@@ -19,3 +20,4 @@ rustdoc
 sccache
 thiserror
 winit
+Zcargo

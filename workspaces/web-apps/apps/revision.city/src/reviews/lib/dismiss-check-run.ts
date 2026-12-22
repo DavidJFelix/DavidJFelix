@@ -1,4 +1,4 @@
-import {z} from 'zod'
+import * as z from 'zod'
 import {checkRunLogic, decodeCheckRun} from '../state/check-run-store'
 import {type GitHubRepository, type GitHubRequest, repositoryPath} from './github-api'
 import {APP_SLUG, updateCheckRun} from './publish-review'

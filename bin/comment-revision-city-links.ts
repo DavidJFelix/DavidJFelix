@@ -11,6 +11,10 @@
 // is listed instead. Uses the Actions-provided GITHUB_TOKEN (needs
 // `pull-requests: write`).
 
+import * as z from 'zod'
+import type {GhClient} from './github-api'
+import {ghError, listAll, makeGhClient, paginate} from './github-api'
+
 export const REVISION_CITY_DIFFS = 'https://revision.city/diffs'
 
 export interface CommitLink {
@@ -53,74 +57,12 @@ export function buildCommentBody(params: CommentBodyParams): string {
   return lines.join('\n')
 }
 
-export interface GhResponse {
-  readonly status: number
-  readonly body: unknown
-}
+const apiCommitSchema = z.object({sha: z.string(), commit: z.object({message: z.string()})})
+type ApiCommit = z.infer<typeof apiCommitSchema>
 
-export type GhClient = (method: string, path: string, payload?: unknown) => Promise<GhResponse>
+const apiCommitPageSchema = z.array(apiCommitSchema)
 
-function makeGhClient(token: string): GhClient {
-  return async (method, path, payload) => {
-    const res = await fetch(`https://api.github.com${path}`, {
-      method,
-      headers: {
-        authorization: `Bearer ${token}`,
-        accept: 'application/vnd.github+json',
-        'user-agent': 'revision-city-links',
-      },
-      ...(payload === undefined ? {} : {body: JSON.stringify(payload)}),
-    })
-    // Error bodies are text; keep them readable in the failure message.
-    const body = res.ok ? await res.json() : await res.text()
-    return {status: res.status, body}
-  }
-}
-
-const PAGE_SIZE = 100
-
-interface Page<T> {
-  readonly status: number
-  readonly items: readonly T[]
-  // GitHub's error body when `status` is not 200; empty otherwise.
-  readonly error: string
-}
-
-interface PaginateParams<T> {
-  readonly gh: GhClient
-  readonly path: string
-  readonly items: (body: unknown) => readonly T[]
-}
-
-// Walks every page of a list endpoint. A non-200 first page is reported to the
-// caller rather than thrown, because one caller (the compare) treats a missing
-// `before` as a signal, not a failure.
-async function paginate<T>(params: PaginateParams<T>): Promise<Page<T>> {
-  const {gh, path, items} = params
-  const all: T[] = []
-  for (let page = 1; ; page++) {
-    const res = await gh('GET', `${path}?per_page=${PAGE_SIZE}&page=${page}`)
-    if (res.status !== 200) {
-      if (page === 1) {
-        return {status: res.status, items: [], error: String(res.body)}
-      }
-      throw new Error(
-        `GitHub API GET ${path} page ${page} -> HTTP ${res.status} ${String(res.body)}`,
-      )
-    }
-    const batch = items(res.body)
-    all.push(...batch)
-    if (batch.length < PAGE_SIZE) {
-      break
-    }
-  }
-  return {status: 200, items: all, error: ''}
-}
-
-interface ApiCommit {
-  readonly sha: string
-  readonly commit: {readonly message: string}
-}
+const comparisonSchema = z.object({commits: apiCommitPageSchema})
 
 const toCommitLinks = (commits: readonly ApiCommit[]): CommitLink[] =>
   commits.map(({sha, commit}) => ({sha, title: commitTitle(commit.message)}))
@@ -134,12 +76,12 @@ interface PullParams {
 // Every commit in the PR, oldest first (GitHub caps this list at 250).
 async function listPullCommits(params: PullParams): Promise<CommitLink[]> {
   const {gh, repo, prNumber} = params
-  const path = `/repos/${repo}/pulls/${prNumber}/commits`
-  const page = await paginate({gh, path, items: (body) => body as ApiCommit[]})
-  if (page.status !== 200) {
-    throw new Error(`GitHub API GET ${path} -> HTTP ${page.status} ${page.error}`)
-  }
-  return toCommitLinks(page.items)
+  const commits = await listAll({
+    gh,
+    path: `/repos/${repo}/pulls/${prNumber}/commits`,
+    items: (body) => apiCommitPageSchema.parse(body),
+  })
+  return toCommitLinks(commits)
 }
 
 interface CompareParams {
@@ -159,15 +101,15 @@ async function listPushedShas(params: CompareParams): Promise<Set<string> | unde
   const page = await paginate({
     gh,
     path,
-    items: (body) => (body as {commits: ApiCommit[]}).commits,
+    items: (body) => comparisonSchema.parse(body).commits,
   })
-  if (page.status === 404 || page.status === 422) {
+  if (page.ok) {
+    return new Set(page.items.map(({sha}) => sha))
+  }
+  if (page.failure.status === 404 || page.failure.status === 422) {
     return undefined
   }
-  if (page.status !== 200) {
-    throw new Error(`GitHub API GET ${path} -> HTTP ${page.status} ${page.error}`)
-  }
-  return new Set(page.items.map(({sha}) => sha))
+  throw ghError('GET', path, page.failure)
 }
 
 export interface ChangedCommitsParams {
@@ -218,7 +160,7 @@ async function main(): Promise<void> {
     process.exit(1)
   }
 
-  const gh = makeGhClient(token)
+  const gh = makeGhClient({token, userAgent: 'revision-city-links'})
   const commits = await resolveChangedCommits({
     gh,
     repo,
@@ -232,7 +174,7 @@ async function main(): Promise<void> {
   const path = `/repos/${repo}/issues/${prNumber}/comments`
   const res = await gh('POST', path, {body})
   if (res.status !== 201) {
-    throw new Error(`GitHub API POST ${path} -> HTTP ${res.status} ${String(res.body)}`)
+    throw ghError('POST', path, res)
   }
   console.log(
     `revision.city links comment posted (${commits.length} commit${commits.length === 1 ? '' : 's'})`,

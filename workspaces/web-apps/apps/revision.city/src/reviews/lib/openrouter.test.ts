@@ -1,5 +1,5 @@
 import {expect, test, vi} from 'vitest'
-import {z} from 'zod'
+import * as z from 'zod'
 import {
   addUsage,
   type ChatRequest,
@@ -11,7 +11,7 @@ import {
   OpenRouterError,
 } from './openrouter'
 
-const answerSchema = z.looseObject({findings: z.array(z.unknown())})
+const answerSchema = z.looseObject({findings: z.array(z.json())})
 
 const request: ChatRequest = {
   model: 'vendor/model',

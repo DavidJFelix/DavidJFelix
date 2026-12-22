@@ -30,15 +30,13 @@ function ButtonGroup({
   children,
   ...props
 }: ButtonGroupProps) {
+  const contextValue = React.useMemo(
+    () => ({selectedValue: value, onValueChange, variant, size}),
+    [value, onValueChange, variant, size],
+  )
+
   return (
-    <ButtonGroupContext.Provider
-      value={{
-        selectedValue: value,
-        onValueChange,
-        variant,
-        size,
-      }}
-    >
+    <ButtonGroupContext.Provider value={contextValue}>
       <fieldset
         className={cx(
           css({
@@ -71,10 +69,14 @@ function ButtonGroupItem({className, value, children, onClick, ...props}: Button
   const context = React.useContext(ButtonGroupContext)
   const isSelected = context.selectedValue === value
 
-  const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
-    context.onValueChange?.(value)
-    onClick?.(event)
-  }
+  const {onValueChange} = context
+  const handleClick = React.useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      onValueChange?.(value)
+      onClick?.(event)
+    },
+    [onValueChange, value, onClick],
+  )
 
   return (
     <Button
@@ -131,9 +133,7 @@ function ButtonGroupProvider({children}: {children: React.ReactNode}) {
 
         // Children.toArray assigns every element a stable key, so use it
         // instead of the array index.
-        const key = React.isValidElement(child)
-          ? (child.key ?? String(position))
-          : JSON.stringify(child)
+        const key = React.isValidElement(child) ? (child.key ?? position) : JSON.stringify(child)
         return (
           <ButtonGroupPositionContext.Provider key={key} value={position}>
             {child}

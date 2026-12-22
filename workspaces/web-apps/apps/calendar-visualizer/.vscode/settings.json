@@ -52,8 +52,7 @@
     "source.fixAll.ts": "explicit",
     "source.fixAll.eslint": "explicit",
     "source.fixAll.oxc": "explicit",
-    "source.fixAll.biome": "explicit",
-    "source.organizeImports.biome": "explicit"
+    "source.fixAll.biome": "explicit"
   },
   "debug.closeReadonlyTabsOnEnd": false,
   "mise.checkForNewMiseVersion": false,

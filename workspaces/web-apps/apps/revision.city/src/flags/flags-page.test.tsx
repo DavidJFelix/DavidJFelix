@@ -1,25 +1,22 @@
-import {act, cleanup, render, within} from '@testing-library/react'
-import type {ReactElement} from 'react'
-import {expect, onTestFinished, test, vi} from 'vitest'
+import '@testing-library/jest-dom/vitest'
+import {act, fireEvent, render, screen, within} from '@testing-library/react'
+import {expect, test, vi} from 'vitest'
 import {FLAG_NAMES, FLAGS} from './flags'
 import {FlagsProvider} from './flags-context'
 import {type FlagChange, FlagsPage, FlagsView} from './flags-page'
 
-function renderPage(page: ReactElement) {
-  onTestFinished(cleanup)
-  return render(page)
-}
-
-function rowOf(checkbox: HTMLElement): HTMLElement {
-  const row = checkbox.closest('li')
-  if (row === null) {
+function rowOf(name: string): HTMLElement {
+  const row = screen
+    .getAllByRole('listitem')
+    .find((item) => within(item).queryByRole('checkbox', {name}) !== null)
+  if (row === undefined) {
     throw new Error('The switch is not in a row')
   }
   return row
 }
 
 test('FlagsView shows each flag with its description and its default in this environment', () => {
-  const view = renderPage(
+  render(
     <FlagsView
       environment="production"
       hasSaveFailed={false}
@@ -28,17 +25,19 @@ test('FlagsView shows each flag with its description and its default in this env
   )
 
   for (const name of FLAG_NAMES) {
-    const checkbox = view.getByRole('checkbox', {name})
-    const row = within(rowOf(checkbox))
+    const checkbox = screen.getByRole('checkbox', {name})
+    const row = within(rowOf(name))
     const isOnByDefault = FLAGS[name].defaults.production
-    expect(checkbox).toHaveProperty('checked', false)
-    expect(row.getByText(FLAGS[name].description)).toBeDefined()
-    expect(row.getByText(`${isOnByDefault ? 'On' : 'Off'} by default in production.`)).toBeDefined()
+    expect(checkbox).not.toBeChecked()
+    expect(row.getByText(FLAGS[name].description)).toBeInTheDocument()
+    expect(
+      row.getByText(`${isOnByDefault ? 'On' : 'Off'} by default in production.`),
+    ).toBeInTheDocument()
   }
 })
 
 test('FlagsView says which flags this browser turned on', () => {
-  const view = renderPage(
+  render(
     <FlagsProvider on={FLAG_NAMES}>
       <FlagsView
         environment="production"
@@ -49,30 +48,28 @@ test('FlagsView says which flags this browser turned on', () => {
   )
 
   for (const name of FLAG_NAMES) {
-    const checkbox = view.getByRole('checkbox', {name})
-    const row = within(rowOf(checkbox))
-    expect(checkbox).toHaveProperty('checked', true)
+    const checkbox = screen.getByRole('checkbox', {name})
+    const row = within(rowOf(name))
+    expect(checkbox).toBeChecked()
     expect(
       row.getByText(
         FLAGS[name].defaults.production
           ? 'On by default in production.'
           : 'Off by default in production. Turned on in this browser.',
       ),
-    ).toBeDefined()
+    ).toBeInTheDocument()
   }
 })
 
 test('FlagsView asks to flip a flag when its switch changes', async () => {
   const onFlagChange = vi.fn<(change: FlagChange) => void>()
-  const view = renderPage(
-    <FlagsView environment="local" hasSaveFailed={false} onFlagChange={onFlagChange} />,
-  )
+  render(<FlagsView environment="local" hasSaveFailed={false} onFlagChange={onFlagChange} />)
   // The Ark switch finds its parts one animation frame after it mounts.
   await act(() => new Promise((resolve) => requestAnimationFrame(resolve)))
 
   await act(async () => {
     for (const name of FLAG_NAMES) {
-      view.getByRole('checkbox', {name}).closest('label')?.click()
+      fireEvent.click(screen.getByRole('checkbox', {name}))
     }
   })
 
@@ -83,15 +80,13 @@ test('FlagsPage says so when this browser refuses to save a flag', async () => {
   vi.stubGlobal('cookieStore', {
     get: vi.fn<() => Promise<null>>(() => Promise.reject(new Error('Cookies are blocked'))),
   })
-  const view = renderPage(<FlagsPage />)
+  render(<FlagsPage />)
   await act(() => new Promise((resolve) => requestAnimationFrame(resolve)))
 
-  expect(view.queryByRole('alert')).toBeNull()
-  await act(async () => {
-    view.getByRole('checkbox', {name: FLAG_NAMES[0]}).closest('label')?.click()
-  })
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('checkbox', {name: FLAG_NAMES[0]}))
 
-  expect(view.getByRole('alert').textContent).toBe(
+  expect(await screen.findByRole('alert')).toHaveTextContent(
     'Couldn’t save the flag in this browser. Allow cookies for this site, then try again.',
   )
 })

@@ -69,7 +69,7 @@ export function createCodebergPatchURL(source: CodebergDiffSource): string {
       return `${CODEBERG_API_ROOT}/repos/${repoPath}/pulls/${encodeURLSegment(source.number)}.diff`
     case 'commit':
       return `${CODEBERG_API_ROOT}/repos/${repoPath}/git/commits/${encodeURLSegment(source.sha)}.diff`
-    case 'compare':
+    default:
       return `https://${CODEBERG_HOST}/${repoPath}/compare/${encodeURLSegment(source.range)}.diff`
   }
 }
@@ -81,7 +81,7 @@ export function createCodebergPageURL(source: CodebergDiffSource): string {
       return `${repoPath}/pulls/${encodeURLSegment(source.number)}`
     case 'commit':
       return `${repoPath}/commit/${encodeURLSegment(source.sha)}`
-    case 'compare':
+    default:
       return `${repoPath}/compare/${encodeURLSegment(source.range)}`
   }
 }

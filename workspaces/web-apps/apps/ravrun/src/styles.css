@@ -2,6 +2,10 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@theme {
+  --grid-template-columns-week: auto repeat(7, minmax(0, 1fr));
+}
+
 /* Base look formerly provided by the Tailwind Play CDN's inline
    `<style type="text/tailwindcss">`. Expressed with v4 theme variables to avoid
    `@apply`-with-variant quirks. Dark mode follows the `.dark` class the theme

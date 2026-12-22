@@ -1,5 +1,5 @@
 import {createFileRoute} from '@tanstack/react-router'
-import {useCallback, useId, useState} from 'react'
+import {useCallback, useId, useMemo, useState} from 'react'
 
 import {ActiveConversation, type MessagesChange} from '@/components/active-conversation'
 import {AppShell} from '@/components/app-shell'
@@ -30,19 +30,20 @@ function Home() {
   const [activeId, setActiveId] = useState(firstId)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const closeSidebar = useCallback(() => setSidebarOpen(false), [])
+  const openSidebar = useCallback(() => setSidebarOpen(true), [])
 
   const active = conversations.find((c) => c.id === activeId) ?? conversations[0]
 
-  const select = (id: string) => {
+  const select = useCallback((id: string) => {
     setActiveId(id)
     setSidebarOpen(false)
-  }
+  }, [])
 
-  const startNew = () => {
+  const startNew = useCallback(() => {
     const fresh = createConversation({id: crypto.randomUUID(), now: Date.now()})
-    setConversations([fresh, ...conversations])
+    setConversations((current) => [fresh, ...current])
     select(fresh.id)
-  }
+  }, [select])
 
   // Stable identity: ActiveConversation re-syncs whenever this changes.
   const handleMessagesChange = useCallback(({id, messages}: MessagesChange) => {
@@ -58,26 +59,28 @@ function Home() {
     })
   }, [])
 
+  const activeSidebarId = active?.id ?? null
+  const sidebar = useMemo(
+    () => (
+      <Sidebar
+        conversations={conversations}
+        activeId={activeSidebarId}
+        onSelect={select}
+        onNew={startNew}
+        onClose={closeSidebar}
+      />
+    ),
+    [conversations, activeSidebarId, select, startNew, closeSidebar],
+  )
+
   return (
-    <AppShell
-      sidebarOpen={sidebarOpen}
-      onSidebarClose={closeSidebar}
-      sidebar={
-        <Sidebar
-          conversations={conversations}
-          activeId={active?.id ?? null}
-          onSelect={select}
-          onNew={startNew}
-          onClose={closeSidebar}
-        />
-      }
-    >
+    <AppShell sidebarOpen={sidebarOpen} onSidebarClose={closeSidebar} sidebar={sidebar}>
       {active === undefined ? null : (
         <ActiveConversation
           key={active.id}
           conversation={active}
           onMessagesChange={handleMessagesChange}
-          onOpenSidebar={() => setSidebarOpen(true)}
+          onOpenSidebar={openSidebar}
         />
       )}
     </AppShell>

@@ -1,0 +1,43 @@
+{
+  "name": "@davidjfelix/observability-astro",
+  "private": true,
+  "license": "(MIT OR Apache-2.0)",
+  "type": "module",
+  "sideEffects": [
+    "./src/sentry-client-init.ts"
+  ],
+  "exports": {
+    ".": "./src/integration.ts",
+    "./browser": "./src/browser-start.ts",
+    "./sentry-relay-route": "./src/sentry-relay-route.ts",
+    "./posthog-relay-route": "./src/posthog-relay-route.ts"
+  },
+  "scripts": {
+    "lint": "biome check . && oxlint",
+    "lint:fix": "biome check --write . && oxlint --fix",
+    "format": "oxfmt --check . && prettier --check --no-error-on-unmatched-pattern \"**/*.md\"",
+    "format:fix": "oxfmt . && prettier --write --no-error-on-unmatched-pattern \"**/*.md\"",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --coverage",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@davidjfelix/observability": "workspace:*"
+  },
+  "peerDependencies": {
+    "@sentry/astro": "catalog:",
+    "astro": "catalog:",
+    "posthog-js": "catalog:"
+  },
+  "devDependencies": {
+    "@davidjfelix/tsconfig": "workspace:*",
+    "@sentry/astro": "catalog:",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "astro": "catalog:",
+    "posthog-js": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:typescript-7",
+    "vitest": "catalog:"
+  }
+}

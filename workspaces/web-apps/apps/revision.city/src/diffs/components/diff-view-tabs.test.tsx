@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest'
-import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react'
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react'
 import {useCallback, useState} from 'react'
-import {expect, onTestFinished, test, vi} from 'vitest'
+import {expect, test, vi} from 'vitest'
 
 import type {DiffView} from '@/diffs/state/diff-view-store'
 import {DiffViewPanel, DiffViewTabs} from './diff-view-tabs'
@@ -30,7 +30,6 @@ function TabsHarness({onViewOpened}: TabsHarnessProps) {
 function renderTabs() {
   const onViewOpened = vi.fn<(view: DiffView) => void>()
   render(<TabsHarness onViewOpened={onViewOpened} />)
-  onTestFinished(cleanup)
   return {onViewOpened}
 }
 

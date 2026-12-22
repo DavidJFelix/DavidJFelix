@@ -1,5 +1,5 @@
 import {IconBraces} from '@pierre/icons'
-import {memo, type ReactNode} from 'react'
+import {memo, type ReactNode, useCallback, useMemo} from 'react'
 
 import {css, cx} from 'styled-system/css'
 import {isNullish} from '@/diffs/lib/nullish'
@@ -36,6 +36,11 @@ export const SymbolChangesList = memo(function SymbolChangesList({
   onSelectSymbol,
   supported,
 }: SymbolChangesListProps) {
+  const sections = useMemo(
+    () => entries.filter((entry) => (entry.diff?.changes.length ?? 0) > 0),
+    [entries],
+  )
+
   if (!supported) {
     return (
       <EmptyState title="No symbols for this diff">
@@ -47,7 +52,6 @@ export const SymbolChangesList = memo(function SymbolChangesList({
     )
   }
 
-  const sections = entries.filter((entry) => (entry.diff?.changes.length ?? 0) > 0)
   const pendingCount = entries.filter(
     (entry) => entry.status === 'pending' || entry.status === 'loading',
   ).length
@@ -235,7 +239,7 @@ function ChangeSummary({sections}: {sections: readonly SymbolDiffEntry[]}) {
       })}
     >
       {buckets.map(({type, count}) => (
-        <span key={type} style={{color: CHANGE_STYLES[type].color}}>
+        <span key={type} style={CHANGE_STYLES[type].textStyle}>
           {count} {CHANGE_STYLES[type].label}
         </span>
       ))}
@@ -258,6 +262,8 @@ const FileSection = memo(function FileSection({
   onSelectSymbol,
 }: FileSectionProps) {
   const changes = entry.diff?.changes ?? []
+  const {itemId} = entry
+  const handleClick = useCallback(() => onSelectItem?.(itemId), [onSelectItem, itemId])
   return (
     <section>
       <button
@@ -280,7 +286,7 @@ const FileSection = memo(function FileSection({
           outline: 'none',
           _focusVisible: {boxShadow: '[0 0 0 2px var(--ring)]'},
         })}
-        onClick={() => onSelectItem?.(entry.itemId)}
+        onClick={handleClick}
       >
         {entry.name}
       </button>
@@ -319,6 +325,11 @@ function SymbolRow({change, itemId, onSelectSymbol}: SymbolRowProps) {
   const side = change.type === 'deleted' ? 'deletions' : 'additions'
   const lineNumber =
     change.type === 'deleted' ? change.oldRange?.startLine : change.newRange?.startLine
+  const handleClick = useCallback(() => {
+    if (lineNumber !== undefined) {
+      onSelectSymbol?.({itemId, lineNumber, side})
+    }
+  }, [onSelectSymbol, itemId, lineNumber, side])
 
   return (
     // The border and background live on the wrapper so element-edit rows can be
@@ -352,11 +363,7 @@ function SymbolRow({change, itemId, onSelectSymbol}: SymbolRowProps) {
           _disabled: {cursor: 'default', _hover: {bg: 'transparent'}},
           _focusVisible: {boxShadow: '[inset 0 0 0 2px var(--ring)]'},
         })}
-        onClick={() => {
-          if (lineNumber !== undefined) {
-            onSelectSymbol?.({itemId, lineNumber, side})
-          }
-        }}
+        onClick={handleClick}
       >
         <span
           aria-hidden="true"
@@ -369,7 +376,7 @@ function SymbolRow({change, itemId, onSelectSymbol}: SymbolRowProps) {
             lineHeight: '[1rem]',
             fontWeight: 'semibold',
           })}
-          style={{color: style.color}}
+          style={style.textStyle}
         >
           {style.sigil}
         </span>
@@ -395,7 +402,7 @@ function SymbolRow({change, itemId, onSelectSymbol}: SymbolRowProps) {
               lineHeight: '[1rem]',
             })}
           >
-            <span style={{color: style.color}}>{style.label}</span> {KIND_LABELS[change.kind]}
+            <span style={style.textStyle}>{style.label}</span> {KIND_LABELS[change.kind]}
             {!isNullish(change.previousQualifiedName) && ` · was ${change.previousQualifiedName}`}
             {change.bodyChanged === true && ' · body edited'}
             {!isNullish(change.detail) &&

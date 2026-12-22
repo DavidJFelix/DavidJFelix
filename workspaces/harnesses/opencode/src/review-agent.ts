@@ -12,6 +12,8 @@ import {
 } from './lib/caller-tools'
 import {
   countToolCalls,
+  cutReason,
+  emptyStopReason,
   type ReviewAgentAnswer,
   runError,
   summarizeUsage,
@@ -50,8 +52,9 @@ export class ReviewAgent extends DurableObject<ReviewAgentEnv> {
 
   private readonly harness = new OpenCodeHarness({
     opencode: async ({storage}) => {
-      // OpenCode is most of the bundle. A static import runs all of it when the
-      // Worker starts: about 250 ms of the 1 second that Cloudflare allows.
+      // OpenCode is most of the Worker. The build puts it in modules of its own.
+      // They compile at this first import, not at Worker start, where
+      // Cloudflare allows 1 second.
       const {OpenCodeWorkerd} = await import('@opencode/sdk/workerd')
       return OpenCodeWorkerd.create({
         storage,
@@ -116,13 +119,26 @@ export class ReviewAgent extends DurableObject<ReviewAgentEnv> {
         await session.setModel({providerID: PROVIDER_ID, id: model})
       }
       const {status, text, reason, messages} = await session.prompt(request.prompt)
-      const isTurnEnded = this.requests.get(session.id)?.isTurnEnded === true
+      const ended = this.requests.get(session.id)
+      const isAnswerCall = ended?.answerCallWithoutReasoning === true
       return {
-        ...(isTurnEnded
+        ...(ended?.isTurnEnded === true
           ? {status: 'done', reason: ENDED_BY_CALLER}
-          : {status, text, reason: runError(messages) ?? reason}),
+          : ended?.answerCallEmptyStop === true
+            ? {status: 'unanswered', text, reason: emptyStopReason(messages)}
+            : {
+                status,
+                text,
+                reason:
+                  ended?.endedByCut === true
+                    ? cutReason({messages, isAnswerCall})
+                    : (runError(messages) ?? reason),
+              }),
         model,
         toolCalls: countToolCalls(messages),
+        answerCallWithoutReasoning: isAnswerCall,
+        deadlineCut: ended?.deadlineCut === true,
+        emptyStopCut: ended?.emptyStopCut === true,
         ...summarizeUsage(messages),
       }
     } finally {

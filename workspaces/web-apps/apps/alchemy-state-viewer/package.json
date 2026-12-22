@@ -27,7 +27,9 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@davidjfelix/smoke": "workspace:*",
     "@pandacss/dev": "catalog:",
+    "@pandacss/eslint-plugin": "catalog:",
     "@pandacss/preset-base": "catalog:",
     "@pandacss/preset-panda": "catalog:",
     "@sveltejs/adapter-cloudflare": "catalog:",
@@ -37,9 +39,9 @@
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "cf": "catalog:",
-    "oxlint-tsgolint": "catalog:",
     "svelte": "catalog:",
     "svelte-check": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:typescript-6",
     "vite": "catalog:",
     "vitest": "catalog:"
@@ -47,6 +49,7 @@
   "dependencies": {
     "@ark-ui/svelte": "^5.25.1",
     "@davidjfelix/og": "workspace:*",
-    "mode-watcher": "catalog:"
+    "mode-watcher": "catalog:",
+    "zod": "catalog:"
   }
 }

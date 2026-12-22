@@ -1,18 +1,19 @@
 import {createStoreLogic, type InferSchemaPayloadMap, type TriggerObject} from '@xstate/store'
 import * as z from 'zod/mini'
 
-import type {SymbolDiff} from '@/symbols/lib/code-symbol'
 import {
   MAX_FILES_PER_REQUEST,
   type SymbolDiffRequest,
-  type SymbolDiffStreamResult,
   streamSymbolDiffs,
 } from '@/symbols/lib/symbol-diff-client'
-
-const symbolDiffRequestSchema = z.custom<SymbolDiffRequest>()
+import {
+  symbolDiffRequestSchema,
+  symbolDiffSchema,
+  symbolDiffStreamResultSchema,
+} from '@/symbols/lib/symbol-diff-schemas'
 
 const symbolDiffEntryShape = {
-  diff: z.optional(z.custom<SymbolDiff>()),
+  diff: z.optional(symbolDiffSchema),
   error: z.optional(z.string()),
   itemId: z.string(),
   name: z.string(),
@@ -64,7 +65,7 @@ const symbolDiffsContextSchema = z.readonly(
 const symbolDiffsEventSchemas = {
   requestsChanged: z.object({requests: z.readonly(z.array(symbolDiffRequestSchema))}),
   batchStarted: z.object({}),
-  resultArrived: z.object({batchId: z.number(), result: z.custom<SymbolDiffStreamResult>()}),
+  resultArrived: z.object({batchId: z.number(), result: symbolDiffStreamResultSchema}),
   streamEnded: z.object({batchId: z.number()}),
   batchFailed: z.object({batchId: z.number(), error: z.string()}),
   aborted: z.object({}),
@@ -121,8 +122,8 @@ export const symbolDiffsLogic = createStoreLogic({
         unanswered: files,
       }
       const {domain, sourcePath} = context
-      enqueue.effect(({trigger}) => {
-        readBatch({batch, domain, sourcePath, trigger})
+      enqueue.effect(async ({trigger}) => {
+        await readBatch({batch, domain, sourcePath, trigger})
       })
       return {...context, batch, batchCount: batch.id, status: 'reading'}
     },
@@ -221,25 +222,24 @@ export function listEntries(context: SymbolDiffsContext): readonly SymbolDiffEnt
   })
 }
 
-function readBatch({batch, domain, sourcePath, trigger}: ReadBatchParams): void {
+async function readBatch({batch, domain, sourcePath, trigger}: ReadBatchParams): Promise<void> {
   const batchId = batch.id
-  void streamSymbolDiffs({
-    domain,
-    files: batch.unanswered,
-    signal: batch.controller.signal,
-    sourcePath,
-    onResult: (result) => {
-      trigger.resultArrived({batchId, result})
-    },
-  }).then(
-    () => {
-      trigger.streamEnded({batchId})
-    },
-    (error: unknown) => {
-      const message = error instanceof Error ? error.message : 'Symbol lookup failed.'
-      trigger.batchFailed({batchId, error: message})
-    },
-  )
+  try {
+    await streamSymbolDiffs({
+      domain,
+      files: batch.unanswered,
+      signal: batch.controller.signal,
+      sourcePath,
+      onResult: (result) => {
+        trigger.resultArrived({batchId, result})
+      },
+    })
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Symbol lookup failed.'
+    trigger.batchFailed({batchId, error: message})
+    return
+  }
+  trigger.streamEnded({batchId})
 }
 
 function pendingRequests(context: SymbolDiffsContext): readonly SymbolDiffRequest[] {

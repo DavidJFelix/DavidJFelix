@@ -12,7 +12,6 @@ import schibstedLatinWoff2 from '@fontsource-variable/schibsted-grotesk/files/sc
 import type {IconDefinition} from '@fortawesome/free-brands-svg-icons'
 import {faGithub, faXTwitter} from '@fortawesome/free-brands-svg-icons'
 import {css} from 'styled-system/css'
-import Analytics from '../components/Analytics.astro'
 import Search from '../components/Search.astro'
 import ThemeToggle from '../components/ThemeToggle.astro'
 import {publicationUri} from '../lib/standard-site'
@@ -68,11 +67,6 @@ const socialTags = ogTags({
 const jsonLdPayloads = (Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : []).map((item) =>
   JSON.stringify(item).replaceAll('<', '\\u003c'),
 )
-
-// Only ship analytics on builds that carry the key (production deploy). The
-// component guards on the key at runtime too; gating the render here keeps it
-// out of local/CI/preview output entirely.
-const posthogEnabled = Boolean(import.meta.env.PUBLIC_POSTHOG_KEY)
 
 // Stringified at build time into the pre-paint inline script -- the only code
 // that can run before first paint.
@@ -166,7 +160,9 @@ const iconMenuOpen = css({display: 'none', '#nav-toggle[aria-expanded=true] &': 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{title} | djf.io</title>
     {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
-    {socialTags.map((tag) => <meta {...tag} />)}
+    {socialTags.map((tag) => (
+      <meta {...tag} />
+    ))}
     <link
       rel="alternate"
       type="application/rss+xml"
@@ -175,7 +171,6 @@ const iconMenuOpen = css({display: 'none', '#nav-toggle[aria-expanded=true] &': 
     />
     <link rel="sitemap" href="/sitemap-index.xml" />
     <link rel="site.standard.publication" href={publicationUri()} />
-    {posthogEnabled && <Analytics />}
     {jsonLdPayloads.map((payload) => (
       <script is:inline type="application/ld+json" set:html={payload} />
     ))}
@@ -243,7 +238,9 @@ const iconMenuOpen = css({display: 'none', '#nav-toggle[aria-expanded=true] &': 
                     </svg>
                   </a>
                 ) : (
-                  <a href={href} class={navLink}>{label}</a>
+                  <a href={href} class={navLink}>
+                    {label}
+                  </a>
                 ),
               )}
             </div>
@@ -294,14 +291,18 @@ const iconMenuOpen = css({display: 'none', '#nav-toggle[aria-expanded=true] &': 
         </div>
         <div id="nav-menu" class={menuPanel}>
           {navLinks.map(({href, label}) => (
-            <a href={href} class={navLink}>{label}</a>
+            <a href={href} class={navLink}>
+              {label}
+            </a>
           ))}
         </div>
         {/* The panel ships open so the links stay reachable without JavaScript;
             with it, collapse before first paint and let the toggle take over. */}
         <script is:inline>
           const navMenu = document.querySelector('#nav-menu')
-          if (navMenu) {navMenu.hidden = true}
+          if (navMenu) {
+            navMenu.hidden = true
+          }
         </script>
       </nav>
     </header>
@@ -350,7 +351,9 @@ const iconMenuOpen = css({display: 'none', '#nav-toggle[aria-expanded=true] &': 
         }
         toggle.addEventListener('click', () => setOpen(Boolean(menu.hidden)))
         window.addEventListener('keydown', (event) => {
-          if (event.key === 'Escape' && !menu.hidden) {setOpen(false)}
+          if (event.key === 'Escape' && !menu.hidden) {
+            setOpen(false)
+          }
         })
       }
     </script>

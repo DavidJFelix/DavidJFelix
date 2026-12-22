@@ -5,7 +5,7 @@ import {
   type WorkflowStepConfig,
 } from 'cloudflare:workers'
 import {drizzle} from 'drizzle-orm/d1'
-import {z} from 'zod'
+import * as z from 'zod'
 import {REVIEW_ENGINE_SETTINGS} from './lib/ask-model'
 import {createSqliteChunkReviewStore} from './lib/chunk-review-store'
 import {createGitHubRequest} from './lib/github-api'
@@ -15,7 +15,7 @@ import type {ReviewAgent} from './lib/review-agent'
 import {createSqliteReviewRunStore} from './lib/review-run-store'
 import {runReview} from './lib/run-review'
 import {createSqliteSummaryCommentLock} from './lib/summary-comment-lock'
-import type {ReviewRunParams} from './lib/webhook'
+import type {CheckRunWorkParams, ReviewRunParams, WorkflowBinding} from './lib/webhook'
 import {createRunStep} from './lib/workflow-step'
 
 // The generated type of the binding does not have the methods of a class in
@@ -32,8 +32,17 @@ const isObject = (value: unknown) => typeof value === 'object' && value !== null
 const PROBE_AGENT_NAME = 'probe'
 
 const reviewWorkflowEnvSchema = z.object({
-  DB: z.custom<D1Database>(isObject),
-  REVIEW_AGENT: z.custom<ReviewAgentNamespace>(isObject).optional(),
+  DB: z.custom<D1Database>(isObject, 'DB must be a D1 binding'),
+  CHECK_RUN_WORKFLOW: z.custom<WorkflowBinding<CheckRunWorkParams>>(
+    isObject,
+    'CHECK_RUN_WORKFLOW must be a Workflow binding',
+  ),
+  REVIEW_AGENT: z
+    .custom<ReviewAgentNamespace>(
+      isObject,
+      'REVIEW_AGENT must be a Durable Object namespace binding',
+    )
+    .optional(),
   GITHUB_APP_CLIENT_ID: z.string().min(1),
   GITHUB_APP_PRIVATE_KEY: z.string().min(1),
   OPENROUTER_API_KEY: z.string().min(1),
@@ -71,6 +80,7 @@ export class ReviewWorkflow extends WorkflowEntrypoint<Env, ReviewRunParams> {
       store: createSqliteChunkReviewStore(db),
       summaryCommentLock: createSqliteSummaryCommentLock(db),
       reviewRunStore: createSqliteReviewRunStore(db),
+      checkRunWorkflow: env.CHECK_RUN_WORKFLOW,
       model: env.REVIEW_MODEL,
       engine: env.REVIEW_ENGINE,
       reviewAgent: env.REVIEW_AGENT?.getByName(

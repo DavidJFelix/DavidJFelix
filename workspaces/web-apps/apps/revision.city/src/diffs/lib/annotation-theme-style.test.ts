@@ -22,7 +22,7 @@ test('buildAnnotationThemeStyle: scopes inline comment theming without changing 
     '--diffs-annotation-hover-border': 'color-mix(in srgb, #f8fafc 28%, #101010)',
     '--diffs-annotation-shadow': '0 18px 44px color-mix(in srgb, #101010 72%, transparent)',
     '--diffs-popover-muted-fg': '#cbd5e1',
-  } as CSSProperties & Record<string, string>
+  } satisfies CSSProperties & Record<string, string>
   const annotationStyle = buildAnnotationThemeStyle(themeChromeStyle)
 
   expect(annotationStyle).toMatchObject({

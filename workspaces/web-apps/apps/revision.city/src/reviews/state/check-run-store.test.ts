@@ -159,8 +159,8 @@ function updated(before: GitHubCheckRun, fields: CheckRunFields): GitHubCheckRun
   }
 }
 
-test('decodeCheckRun reads back each state that encodeCheckRun writes', () => {
-  assert(
+test('decodeCheckRun reads back each state that encodeCheckRun writes', async () => {
+  await assert(
     property(states, (state) => {
       expect(decodeCheckRun(updated(newCheckRun, encodeCheckRun(state)))).toEqual(state)
     }),

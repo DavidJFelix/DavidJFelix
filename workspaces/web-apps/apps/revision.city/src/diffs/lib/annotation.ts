@@ -19,7 +19,7 @@ export const annotationCardBase = css({
 
 // All available reviewer personas. Purely local identities used to give draft
 // and saved comments a stable name/color; no avatar images are shipped.
-const PERSONA_NAMES = [
+export const PERSONA_NAMES = [
   'ada',
   'bay',
   'cam',
@@ -91,8 +91,6 @@ export function getRandomPersona(): Persona {
 // that persona directly so draft and saved annotations stay in sync. Otherwise
 // falls back to a djb2 hash to spread arbitrary comment keys across the list.
 export function getCommentPersona(seed: string): Persona {
-  if (PERSONA_NAMES.includes(seed as AvatarName)) {
-    return buildPersona(seed as AvatarName)
-  }
-  return buildPersona(PERSONA_NAMES[djb2Hash(seed) % PERSONA_NAMES.length])
+  const name = PERSONA_NAMES.find((personaName) => personaName === seed)
+  return buildPersona(name ?? PERSONA_NAMES[djb2Hash(seed) % PERSONA_NAMES.length])
 }

@@ -1,5 +1,5 @@
 import {Plus, X} from 'lucide-react'
-import {useEffect, useState} from 'react'
+import {useCallback, useEffect, useState} from 'react'
 import {css} from 'styled-system/css'
 import {IconButton} from '@/components/icon-button'
 import {type Conversation, formatRelativeTime, previewOf} from '@/lib/conversations'
@@ -34,15 +34,16 @@ interface ConversationRowProps {
   conversation: Conversation
   active: boolean
   now: number
-  onSelect: () => void
+  onSelect: (id: string) => void
 }
 
 function ConversationRow({conversation, active, now, onSelect}: ConversationRowProps) {
+  const handleClick = useCallback(() => onSelect(conversation.id), [onSelect, conversation.id])
   return (
     <li>
       <button
         type="button"
-        onClick={onSelect}
+        onClick={handleClick}
         aria-current={active ? 'true' : undefined}
         className={rowClass}
       >
@@ -150,7 +151,7 @@ export function Sidebar({conversations, activeId, onSelect, onNew, onClose}: Sid
               conversation={conversation}
               active={conversation.id === activeId}
               now={now}
-              onSelect={() => onSelect(conversation.id)}
+              onSelect={onSelect}
             />
           ))}
         </ul>

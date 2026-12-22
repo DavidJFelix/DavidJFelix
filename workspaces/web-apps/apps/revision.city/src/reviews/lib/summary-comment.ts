@@ -1,4 +1,4 @@
-import {z} from 'zod'
+import * as z from 'zod'
 import {listAllPages, type PullRequestParams, repositoryPath} from './github-api'
 import {APP_BOT_LOGIN} from './publish-review'
 import type {SummaryCommentLock} from './summary-comment-lock'
@@ -227,7 +227,9 @@ const issueCommentSchema = z.object({
   user: z.object({login: z.string()}).nullable(),
 })
 
-const ignoredResponse = z.unknown()
+const issueCommentPageSchema = z.array(issueCommentSchema)
+
+const ignoredResponseSchema = z.json()
 
 export interface UpdateSummaryCommentParams extends PullRequestParams {
   section: RunSection
@@ -252,7 +254,7 @@ export async function updateSummaryComment({
         method: 'POST',
         path: issuePath,
         body: {body: formatSummaryComment([section], {resolved})},
-        schema: ignoredResponse,
+        schema: ignoredResponseSchema,
       })
       return
     }
@@ -332,7 +334,7 @@ async function editWithLock(
     const comments = await listAllPages({
       request: params.request,
       path: issuePath,
-      schema: issueCommentSchema,
+      pageSchema: issueCommentPageSchema,
       maxPages: MAX_COMMENT_PAGES,
     })
     const existing = comments.find(
@@ -365,6 +367,6 @@ async function patchComment({
     method: 'PATCH',
     path: `${repositoryPath(repository)}/issues/comments/${existing.id}`,
     body: {body: formatSummaryComment(sections, {resolved, older: readOlderRuns(existing.body)})},
-    schema: ignoredResponse,
+    schema: ignoredResponseSchema,
   })
 }

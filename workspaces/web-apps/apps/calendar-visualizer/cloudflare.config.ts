@@ -4,8 +4,8 @@ export default defineConfig({
   worker: {
     name: 'calendar-visualizer',
     // The worker entry of the @astrojs/cloudflare adapter. Only the on-demand
-    // routes (src/pages/bugs.ts, src/pages/diag) run in the worker. The assets
-    // serve the prerendered pages without the worker.
+    // relays at /bugs and /diag run in the worker. The assets serve the
+    // prerendered pages without the worker.
     entrypoint: '@astrojs/cloudflare/entrypoints/server',
     compatibilityDate: '2026-12-01',
     compatibilityFlags: ['nodejs_compat'],

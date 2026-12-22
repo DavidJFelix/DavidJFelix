@@ -1,11 +1,11 @@
-import fs from 'fs'
+import fs from 'node:fs'
 import _ from 'lodash'
 
 const input: [string, number][] = fs
   .readFileSync('./input.txt', 'utf8')
   .split('\n')
   .map((instruction) => instruction.split(' '))
-  .map(([operation, value]) => [operation, parseInt(value)])
+  .map(([operation, value]) => [operation, Number.parseInt(value)])
 
 interface ProgramResult {
   didTerminate: boolean
@@ -44,25 +44,17 @@ const {accumulator} = runProgram(input)
 // Part 1
 console.log(accumulator)
 
-const {accumulator: accumulator2} = input
+const accumulator2 = input
   .map(([operation, value], index, program) =>
     operation === 'nop'
-      ? [
-          ...program.slice(0, index),
-          ['jmp', value] as [string, number],
-          ...program.slice(index + 1),
-        ]
+      ? program.with(index, ['jmp', value])
       : operation === 'jmp'
-        ? [
-            ...program.slice(0, index),
-            ['nop', value] as [string, number],
-            ...program.slice(index + 1),
-          ]
+        ? program.with(index, ['nop', value])
         : [],
   )
   .filter((program) => !_.isEmpty(program))
   .map((program) => runProgram(program))
-  .find(({didTerminate}) => didTerminate) as ProgramResult
+  .find(({didTerminate}) => didTerminate)?.accumulator
 
 // Part 2
 console.log(accumulator2)

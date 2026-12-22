@@ -20,7 +20,7 @@ function makeResolver(
         return Promise.reject(new Error(`no theme ${name}`))
       }
       warm.set(name, theme)
-      return Promise.resolve(theme as never)
+      return Promise.resolve(theme)
     },
     getResolvedOrResolveTheme(name) {
       const cached = warm.get(name)

@@ -1,5 +1,11 @@
 import {expect, test, vi} from 'vitest'
-import {type Chat, type ChatReply, OpenRouterError, type ToolCall} from './openrouter'
+import {
+  type Chat,
+  type ChatReply,
+  MAX_ANSWER_TOKENS,
+  OpenRouterError,
+  type ToolCall,
+} from './openrouter'
 import type {ReviewToolCall, ReviewTools, ToolOutput} from './review-tools'
 import {createToolLoop, MAX_TOOL_ROUNDS, SUBMIT_ANSWER_TOOL} from './tool-loop'
 
@@ -506,6 +512,45 @@ test('the tool loop asks again without reasoning when the token limit cuts a sub
   expect(chat).toHaveBeenCalledTimes(2)
   expect(chat.mock.calls[1][0].reasoning).toBe('off')
   expect(result).toMatchObject({text: '{"findings": []}'})
+})
+
+test('the tool loop asks again without reasoning when a reply at the token cap has finish reason tool_calls', async () => {
+  const cutOnPullRequest1330 = submitAnswer(
+    '1',
+    '{"findings": "[{\\"severity\\": \\"low\\", \\"title\\": \\"Client-supplied X-"}',
+  )
+  const chat = vi
+    .fn<Chat>()
+    .mockResolvedValueOnce({
+      ...callTools(cutOnPullRequest1330),
+      finishReason: 'tool_calls',
+      usage: {...usage, completionTokens: MAX_ANSWER_TOKENS},
+    })
+    .mockResolvedValueOnce(callTools(submitAnswer('2', '{"findings": []}')))
+
+  const result = await createToolLoop({chat})({...params, tools: fakeTools()})
+
+  expect(chat).toHaveBeenCalledTimes(2)
+  expect(chat.mock.calls[1][0]).toMatchObject({reasoning: 'off', toolChoice: 'required'})
+  expect(result).toMatchObject({text: '{"findings": []}'})
+})
+
+test('the tool loop fails an answer without reasoning that also reaches the token cap', async () => {
+  const chat = vi.fn<Chat>(async () => ({
+    ...callTools(submitAnswer('1', '{"findings": [')),
+    finishReason: 'tool_calls',
+    usage: {...usage, completionTokens: MAX_ANSWER_TOKENS},
+  }))
+
+  const result = await createToolLoop({chat})({...params, tools: fakeTools()})
+
+  expect(chat).toHaveBeenCalledTimes(2)
+  expect(result).toMatchObject({
+    error: new OpenRouterError(
+      `Answer cut at the output token limit: ${MAX_ANSWER_TOKENS} output tokens`,
+      false,
+    ),
+  })
 })
 
 test('the tool loop fails a submit_answer call that the token limit also cuts without reasoning', async () => {

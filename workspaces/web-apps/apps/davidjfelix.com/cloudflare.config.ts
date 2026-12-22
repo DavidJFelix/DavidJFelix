@@ -4,7 +4,7 @@ export default defineConfig({
   worker: {
     name: 'davidjfelix-com',
     // The worker entry of the @astrojs/cloudflare adapter. Only the on-demand
-    // routes (src/pages/bugs.ts, src/pages/diag, src/pages/og) run in the
+    // routes (the relays at /bugs and /diag, and src/pages/og) run in the
     // worker. The assets serve the prerendered pages without the worker.
     entrypoint: '@astrojs/cloudflare/entrypoints/server',
     compatibilityDate: '2026-12-01',
@@ -17,6 +17,8 @@ export default defineConfig({
     // The adapter reads the assets through this binding.
     env: {
       ASSETS: bindings.assets(),
+      // The deployed version's id, for the share card route.
+      CF_VERSION_METADATA: bindings.versionMetadata(),
     },
     // Logs and traces go to Grafana Cloud through the observability
     // destinations that the account sets in the dashboard.

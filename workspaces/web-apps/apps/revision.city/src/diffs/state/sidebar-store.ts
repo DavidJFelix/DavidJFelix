@@ -2,7 +2,14 @@ import type {GitStatus} from '@pierre/trees'
 import {createStoreLogic, type StoreFromStoreLogicCreator} from '@xstate/store'
 import * as z from 'zod/mini'
 
-const gitStatusSchema = z.custom<GitStatus>()
+const gitStatusSchema = z.enum([
+  'added',
+  'deleted',
+  'ignored',
+  'modified',
+  'renamed',
+  'untracked',
+]) satisfies z.ZodMiniType<GitStatus>
 
 const sidebarTabSchema = z.enum(['files', 'comments', 'symbols'])
 

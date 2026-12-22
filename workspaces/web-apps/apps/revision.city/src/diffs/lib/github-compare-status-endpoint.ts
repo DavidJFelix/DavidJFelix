@@ -3,11 +3,14 @@ import {loadGitHubCompareBehindBy} from './github-diff-file-server'
 import {getLoaderErrorStatus} from './loader-error'
 import {isNullish} from './nullish'
 
-type GitHubCompareStatusRequestOptions = Pick<GitHubAuthOptions, 'credentials' | 'fetch'>
+type GitHubCompareStatusRequestOptions = Pick<
+  GitHubAuthOptions,
+  'credentials' | 'fetch' | 'readAccounts'
+>
 
 // Tells the viewer how many commits a compare's base branch gained after the
 // merge base. Like file expansion, it requires a signed-in GitHub session, and
-// the token comes from the HttpOnly session cookie.
+// the token comes from the account session that the HttpOnly cookie names.
 export async function handleGitHubCompareStatusRequest(
   request: Request,
   options: GitHubCompareStatusRequestOptions = {},

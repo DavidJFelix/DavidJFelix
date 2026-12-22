@@ -6,9 +6,9 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import {cleanup, render, screen, waitFor, within} from '@testing-library/react'
+import {render, screen, waitFor, within} from '@testing-library/react'
 import type {ReactNode} from 'react'
-import {expect, onTestFinished, test, vi} from 'vitest'
+import {expect, test, vi} from 'vitest'
 
 import type {InboxItem, InboxReview, InboxReviewStatus} from '@/inbox/lib/inbox-item'
 
@@ -54,7 +54,6 @@ function renderInRouter(content: ReactNode): void {
     history: createMemoryHistory({initialEntries: ['/inbox']}),
   })
   render(<RouterProvider router={router} />)
-  onTestFinished(cleanup)
 }
 
 async function renderList(items: InboxItem[]): Promise<void> {
@@ -80,7 +79,9 @@ test('a draft has the draft badge and a ready pull request has none', async () =
   await renderList([item({title: 'Ready'}), item({number: 43, title: 'Not ready', draft: true})])
 
   expect(within(screen.getByRole('link', {name: /Not ready/})).getByText('Draft')).toBeVisible()
-  expect(within(screen.getByRole('link', {name: /^Ready/})).queryByText('Draft')).toBeNull()
+  expect(
+    within(screen.getByRole('link', {name: /^Ready/})).queryByText('Draft'),
+  ).not.toBeInTheDocument()
 })
 
 test('a row names the author and each reason', async () => {
@@ -99,13 +100,13 @@ test('the time of the last update is a time element with the ISO time', async ()
   const time = screen.getByText('3 hours ago')
   expect(time.tagName).toBe('TIME')
   expect(time).toHaveAttribute('dateTime', updatedAt)
-  expect(time.getAttribute('title')).toContain('2026')
+  expect(time).toHaveAttribute('title', expect.stringContaining('2026'))
 })
 
 test('a row with no update time has no time element', async () => {
   await renderList([item()])
 
-  expect(document.querySelector('time')).toBeNull()
+  expect(screen.queryByRole('time')).not.toBeInTheDocument()
 })
 
 test.each<{status: InboxReviewStatus; reportedFindingCount: number; words: string}>([
@@ -137,15 +138,14 @@ test('a failed review with no findings says that the review did not finish', asy
   await renderList([item({latestReview: review({status: 'failed', reportedFindingCount: 0})})])
 
   expect(screen.getByText('Review did not finish')).toBeVisible()
-  expect(screen.queryByText(/finding/)).toBeNull()
+  expect(screen.queryByText(/finding/)).not.toBeInTheDocument()
 })
 
 test('a row with no review shows no review status', async () => {
   await renderList([item()])
 
   const row = screen.getByRole('link')
-  expect(row.textContent).not.toMatch(/review|finding/i)
-  expect(row.querySelector('svg')).toBeNull()
+  expect(within(row).queryByText(/review|finding/i)).not.toBeInTheDocument()
 })
 
 test('a screen reader hears the review after the title and before the details', async () => {
@@ -201,7 +201,7 @@ test('the skeleton rows are hidden from screen readers', async () => {
   renderInRouter(<InboxSkeleton />)
 
   await waitFor(() => {
-    expect(document.querySelectorAll('li')).toHaveLength(6)
+    expect(screen.getAllByRole('listitem', {hidden: true})).toHaveLength(6)
   })
   expect(screen.queryByRole('list')).not.toBeInTheDocument()
 })

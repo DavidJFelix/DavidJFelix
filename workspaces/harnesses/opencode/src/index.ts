@@ -5,9 +5,18 @@ import type {ReviewAgent, ReviewAgentEnv} from './review-agent'
 export {ReviewAgent} from './review-agent'
 
 interface Env extends ReviewAgentEnv {
-  REVIEW_AGENT: DurableObjectNamespace<ReviewAgent>
   // Only the smoke test sets this (bin/smoke.ts).
   SMOKE_TEST?: string
+}
+
+// Gives `ctx.exports.ReviewAgent` the type of the Durable Object class.
+declare global {
+  namespace Cloudflare {
+    interface GlobalProps {
+      mainModule: {ReviewAgent: typeof ReviewAgent}
+      durableNamespaces: 'ReviewAgent'
+    }
+  }
 }
 
 const SMOKE_PROMPT = 'Reply with the one word: ready'
@@ -28,7 +37,43 @@ const STEPS_SYSTEM = 'You answer the smoke test. Call two tools at once.'
 
 const ONLY_TOOL_SYSTEM = 'You answer the smoke test. Read, then submit.'
 
+// The local model server cuts the first reply of the first request and the
+// first tool call of the second, and every reply of the third.
+const ANSWER_CALL_SYSTEMS = [
+  'You answer the smoke test. The cap cuts your first reply.',
+  'You answer the smoke test. The cap cuts your first tool call.',
+  'You answer the smoke test with an answer tool. The cap cuts your reply.',
+]
+
+// The local model server ends the first reply of the first request with
+// reasoning only and finish reason `stop`, and every reply of the third. The
+// second request gets a text answer.
+const EMPTY_STOP_SYSTEMS = [
+  'You answer the smoke test. Your first reply is empty.',
+  'You answer the smoke test. Your reply is text.',
+  'You answer the smoke test. Your replies are empty.',
+]
+
+const ANSWER_TOOL = {
+  name: 'submit_answer',
+  note: 'The other tools are off now. Call submit_answer.',
+}
+
 const CONCURRENT_REQUESTS = 10
+
+const ANSWER_DEADLINE_MS = 3_000
+
+const LATE_MS = 100
+
+// The local model server keeps the stream of the forced call of the first
+// request open, and the stream of the first model call of the second, in the
+// middle of a read_file call. The tool callback of the third answers after the
+// deadline.
+const DEADLINE_SYSTEMS = [
+  'You answer the smoke test. Your forced call does not end.',
+  'You answer the smoke test. Your first tool call does not end.',
+  'You answer the smoke test. Your read ends late.',
+] as const
 
 // Each case is one request with one tool, and all of them run at the same time
 // in one Durable Object. The callback of the case without content fails, as the
@@ -164,13 +209,67 @@ async function askWithOnlyTool(agent: Agent) {
   return {system: ONLY_TOOL_SYSTEM, calls, answer}
 }
 
+// Each request gets at most one answer call.
+const askWithAnswerTool = (agent: Agent, systems: readonly string[]) =>
+  Promise.all(
+    systems.map((system) =>
+      askAndRecordCalls({
+        agent,
+        request: {
+          prompt: 'Read a file, then submit the answer.',
+          system,
+          tools: [smokeTool('read_file'), smokeTool('submit_answer')],
+          maxSteps: 4,
+          answerTool: ANSWER_TOOL,
+        },
+        content: 'The answer is in.',
+        endTurn: true,
+      }).then((result) => ({...result, note: ANSWER_TOOL.note})),
+    ),
+  )
+
+async function askWithDeadline(agent: Agent, system: string) {
+  const calls: ToolCall[] = []
+  const startedAt = Date.now()
+  const answer = await agent.ask({
+    prompt: 'Read a file, then submit the answer.',
+    system,
+    tools: [smokeTool('read_file'), smokeTool('submit_answer')],
+    maxSteps: 4,
+    answerTool: ANSWER_TOOL,
+    answerDeadlineMs: ANSWER_DEADLINE_MS,
+    runTool: async (call) => {
+      calls.push(call)
+      if (call.name === 'submit_answer') {
+        return {content: 'The answer is in.', endTurn: true}
+      }
+      if (system === DEADLINE_SYSTEMS[2]) {
+        await scheduler.wait(startedAt + ANSWER_DEADLINE_MS + LATE_MS - Date.now())
+        return {content: 'L1 export {}'}
+      }
+      return {content: 'L1 export {}', onlyTool: 'submit_answer'}
+    },
+  })
+  return {
+    system,
+    note: ANSWER_TOOL.note,
+    calls,
+    answer,
+    deadlineMs: ANSWER_DEADLINE_MS,
+    durationMs: Date.now() - startedAt,
+  }
+}
+
+const askWithDeadlines = (agent: Agent) =>
+  Promise.all(DEADLINE_SYSTEMS.map((system) => askWithDeadline(agent, system)))
+
 // The Worker has no public host, so only the smoke test reaches this handler.
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (env.SMOKE_TEST !== 'true') {
       return new Response('Not found', {status: 404})
     }
-    const agent = env.REVIEW_AGENT.getByName('smoke')
+    const agent = ctx.exports.ReviewAgent.getByName('smoke')
     switch (new URL(request.url).pathname) {
       case '/smoke':
         return Response.json(await askWithoutTools(agent))
@@ -180,6 +279,12 @@ export default {
         return Response.json(await askWithModels(agent))
       case '/smoke/tools':
         return Response.json(await askWithTools(agent))
+      case '/smoke/answer-call':
+        return Response.json(await askWithAnswerTool(agent, ANSWER_CALL_SYSTEMS))
+      case '/smoke/empty-stop':
+        return Response.json(await askWithAnswerTool(agent, EMPTY_STOP_SYSTEMS))
+      case '/smoke/deadline':
+        return Response.json(await askWithDeadlines(agent))
       case '/smoke/only-tool':
         return Response.json(await askWithOnlyTool(agent))
       case '/smoke/steps':

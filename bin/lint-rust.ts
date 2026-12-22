@@ -8,23 +8,30 @@
 // Entry point: `mise run lint:rust`.
 
 import {spawn} from 'bun'
+import * as z from 'zod'
 
-interface Span {
-  file_name: string
-  line_start: number
-  line_end: number
-  column_start: number
-  column_end: number
-  is_primary: boolean
-}
+const spanSchema = z.object({
+  file_name: z.string(),
+  line_start: z.number(),
+  line_end: z.number(),
+  column_start: z.number(),
+  column_end: z.number(),
+  is_primary: z.boolean(),
+})
 
-export interface Diagnostic {
-  level: string
-  message: string
-  code: {code: string} | null
-  spans: Span[]
-  rendered: string | null
-}
+const diagnosticSchema = z.object({
+  level: z.string(),
+  message: z.string(),
+  code: z.object({code: z.string()}).nullable(),
+  spans: z.array(spanSchema),
+  rendered: z.string().nullable(),
+})
+export type Diagnostic = z.infer<typeof diagnosticSchema>
+
+const cargoMessageSchema = z.object({
+  reason: z.string().optional(),
+  message: diagnosticSchema.optional(),
+})
 
 // Workflow command data and property values need these escapes:
 // https://github.com/actions/toolkit/blob/main/packages/core/src/command.ts
@@ -62,8 +69,8 @@ export function report({lines, annotate}: ReportParams): string[] {
   const output: string[] = []
   for (const line of lines) {
     const parsed = line.startsWith('{')
-      ? (JSON.parse(line) as {reason?: string; message?: Diagnostic})
-      : null
+      ? cargoMessageSchema.safeParse(JSON.parse(line)).data
+      : undefined
     const diagnostic = parsed?.reason === 'compiler-message' ? parsed.message : undefined
     if (diagnostic?.rendered && !seen.has(diagnostic.rendered)) {
       seen.add(diagnostic.rendered)

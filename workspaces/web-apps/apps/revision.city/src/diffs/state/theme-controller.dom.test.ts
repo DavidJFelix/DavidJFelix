@@ -78,6 +78,21 @@ test('a stored theme name outside the catalog falls back to the default', async 
   expect(themeController.getState().darkThemeName).toBe(docsThemeCatalog.defaultDarkThemeName)
 })
 
+test('an invalid stored mode beside a saved theme name is removed and reads as system', async () => {
+  // given
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const storedEntries = {theme: 'blue', 'diffs-light-theme': 'retired-light'}
+
+  // when
+  const {themeController} = await setup({storedEntries})
+
+  // then
+  expect(themeController.getState().mode).toBe('system')
+  expect(localStorage.getItem('theme')).toBeNull()
+  expect(warn).toHaveBeenCalledOnce()
+  warn.mockRestore()
+})
+
 test('a cleared store resets to the defaults', async () => {
   const {docsThemeCatalog, themeController} = await setup()
   themeController.setColorMode('dark')

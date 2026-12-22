@@ -28,10 +28,9 @@ Two tiers decide any formatting question:
    - **100-column lines**, LF endings, trailing commas in multiline literals
 
 For JS/TS the house defaults are already encoded in the root `.oxfmtrc.json` (`singleQuote: true`,
-`semi: false`, `bracketSpacing: false`, `tabWidth: 2`, `printWidth: 100`; Biome's `biome.jsonc`
-mirrors them for the `.astro`/`.svelte` files it still formats) -- run `mise run format` and you get
-them for free. Rust and Go use their stock formatters unmodified; their defaults are the language
-norms.
+`semi: false`, `bracketSpacing: false`, `tabWidth: 2`, `printWidth: 100`) -- run `mise run format`
+and you get them for free. Rust and Go use their stock formatters unmodified; their defaults are the
+language norms.
 
 ## Shape: functional and data-centric
 
@@ -90,8 +89,8 @@ position-independent arguments. `move(3, 7)` is unreviewable; `move({x: 3, y: 7}
   ```ts
   type Prettify<T> = {[K in keyof T]: T[K]} & {}
   ```
-- **Type-only imports use `import type`** (or inline `type` specifiers); Biome's organize-imports
-  keeps them sorted.
+- **Type-only imports use `import type`** (or inline `type` specifiers); oxfmt's `sortImports` keeps
+  them sorted.
 - **Named exports.** Default exports only where a framework requires them (Astro pages, config
   files).
 - **No `any`, and no `as` to silence the checker.** Fix the type. In tests, prefer

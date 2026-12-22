@@ -3,12 +3,15 @@
 // the callback runs each tool call on the side of the caller.
 
 import {
-  CUT_REPLY_REASON,
+  answerCallOptions,
   capModelCall,
-  continuesCutReply,
+  type HookMessage,
+  latestReplyCut,
   type ModelCallOptions,
   requireToolCall,
+  withAnswerNote,
 } from './model-call'
+import {watchReply} from './watch-reply'
 
 type JsonSchema = Readonly<Record<string, unknown>>
 
@@ -24,6 +27,12 @@ export interface ToolCall {
   arguments: string
   // The model call that made the tool call, from 1.
   step: number
+  // Set on the tool calls of the answer call without reasoning.
+  answerCallWithoutReasoning?: true
+  // Set after the harness cut a model call at the answer deadline.
+  deadlineCut?: true
+  // Set after the harness read an empty stop as a cut reply.
+  emptyStopCut?: true
 }
 
 export interface ToolResult {
@@ -50,13 +59,42 @@ export interface ReviewAgentRequest {
   runTool?: (call: ToolCall) => Promise<ToolResult>
   // The most model calls in one request.
   maxSteps?: number
+  // A cut reply with no tool call, or a cut inside a call of this tool, makes the
+  // next model call the one answer call. It has no reasoning, only this tool, and
+  // a required tool call. Except in the answer call, a reply that ends with
+  // finish reason `stop` and has no text and no tool call is a cut reply.
+  // The request ends at a second cut or when the answer call does not end the turn.
+  answerTool?: AnswerTool
+  // Milliseconds from the start of the request, for a request with an answer
+  // tool. At this time the harness cuts the model call that runs, except the
+  // answer call. The next model call is the answer call, also when no model
+  // call runs.
+  answerDeadlineMs?: number
+}
+
+export interface AnswerTool {
+  name: string
+  // The user message of the answer call.
+  note: string
 }
 
 // A request while its caller waits for the answer.
 export type LiveRequest = Omit<ReviewAgentRequest, 'prompt' | 'model'> & {
+  // Epoch milliseconds.
+  startedAt: number
   modelCalls: number
   isTurnEnded?: true
   onlyTool?: string
+  answerCallWithoutReasoning?: true
+  // The hook ended the request at a cut reply, so the answer names the tokens of the cut.
+  endedByCut?: true
+  // OpenRouter sends the usage at the end of the stream, so the usage of the
+  // answer leaves out the cut call.
+  deadlineCut?: true
+  // The harness read an empty stop as a cut reply.
+  emptyStopCut?: true
+  // The answer call ended with an empty stop, so the request has no answer.
+  answerCallEmptyStop?: true
 }
 
 interface ToolSet {
@@ -68,12 +106,47 @@ export const REVIEW_AGENT_ID = 'review'
 
 export const ENDED_BY_CALLER = 'ended by the caller'
 
+// The answer of the request names the output tokens of the cut in place of this.
+export const CUT_REPLY_REASON = 'The provider cut the model reply (finish reason length).'
+
+export const NO_ANSWER_REASON = 'The answer call without reasoning did not end the turn.'
+
 // Throws when the harness cannot run the request.
-export function toLiveRequest({system, tools, runTool, maxSteps}: ReviewAgentRequest): LiveRequest {
+export function toLiveRequest({
+  system,
+  tools,
+  runTool,
+  maxSteps,
+  answerTool,
+  answerDeadlineMs,
+}: ReviewAgentRequest): LiveRequest {
   if ((tools?.length ?? 0) > 0 && runTool === undefined) {
     throw new Error('The request has tools but no runTool, so the harness cannot run a tool call.')
   }
-  return {system, tools, runTool, maxSteps, modelCalls: 0}
+  return {
+    system,
+    tools,
+    runTool,
+    maxSteps,
+    answerTool,
+    answerDeadlineMs,
+    startedAt: Date.now(),
+    modelCalls: 0,
+  }
+}
+
+// The answer call itself has no deadline.
+function answerDeadline({
+  answerTool,
+  answerDeadlineMs,
+  startedAt,
+  answerCallWithoutReasoning,
+}: LiveRequest): number | undefined {
+  return answerTool === undefined ||
+    answerDeadlineMs === undefined ||
+    answerCallWithoutReasoning === true
+    ? undefined
+    : startedAt + answerDeadlineMs
 }
 
 // OpenCode sets up one instance for each key, and the sessions with the same
@@ -104,7 +177,7 @@ interface AgentEditor {
 export interface ContextEvent {
   readonly sessionID: string
   system: {type: 'text'; text: string}[]
-  messages: readonly {role: string}[]
+  messages: readonly HookMessage[]
   options: ModelCallOptions
   tools: Record<string, {description: string; input: unknown}>
 }
@@ -114,9 +187,15 @@ export interface HttpRequestEvent {
   request: Request
 }
 
+export interface HttpResponseEvent {
+  readonly sessionID: string
+  response: Response
+}
+
 export interface SessionHookEvents {
   context: ContextEvent
   'http.request': HttpRequestEvent
+  'http.response': HttpResponseEvent
 }
 
 // The part of the plugin context of OpenCode that the plugin uses.
@@ -140,7 +219,9 @@ export interface CallerToolsPluginParams {
   toolSetKey: string
   // The live requests by session id. The plugin counts the model calls of each
   // request, removes the request of a session whose callback fails, and marks
-  // the request whose callback ends the turn or names the only tool.
+  // the request whose callback ends the turn or names the only tool. It also
+  // marks the answer call, the end at a cut, the cut at the deadline, and an
+  // empty stop.
   requests: Map<string, LiveRequest>
 }
 
@@ -164,6 +245,11 @@ export function callerToolsPlugin({
           name,
           arguments: JSON.stringify(input),
           step: request.modelCalls,
+          ...(request.answerCallWithoutReasoning === true
+            ? {answerCallWithoutReasoning: true}
+            : {}),
+          ...(request.deadlineCut === true ? {deadlineCut: true} : {}),
+          ...(request.emptyStopCut === true ? {emptyStopCut: true} : {}),
         })
         // A tool call at the same time can fail and remove the request.
         const live = requests.get(sessionID)
@@ -210,13 +296,34 @@ export function callerToolsPlugin({
         if (request.isTurnEnded === true) {
           throw new Error(`The caller ended the turn of session ${event.sessionID}.`)
         }
-        if (continuesCutReply(event.messages)) {
+        const isCut = latestReplyCut(event.messages, request.answerTool?.name)
+        if (
+          isCut &&
+          (request.answerTool === undefined || request.answerCallWithoutReasoning === true)
+        ) {
+          requests.set(event.sessionID, {...request, endedByCut: true})
           throw new Error(CUT_REPLY_REASON)
         }
-        requests.set(event.sessionID, {...request, modelCalls: request.modelCalls + 1})
+        if (request.answerCallWithoutReasoning === true) {
+          throw new Error(NO_ANSWER_REASON)
+        }
+        const deadline = answerDeadline(request)
+        const isLate = deadline !== undefined && Date.now() >= deadline
+        const answerTool = isCut || isLate ? request.answerTool : undefined
+        requests.set(event.sessionID, {
+          ...request,
+          modelCalls: request.modelCalls + 1,
+          ...(answerTool === undefined
+            ? {}
+            : {answerCallWithoutReasoning: true, onlyTool: answerTool.name}),
+        })
         event.system = [{type: 'text', text: request.system}]
-        event.options = capModelCall(event.options)
-        const {onlyTool} = request
+        event.options =
+          answerTool === undefined ? capModelCall(event.options) : answerCallOptions(event.options)
+        if (answerTool !== undefined) {
+          event.messages = withAnswerNote(event.messages, answerTool.note)
+        }
+        const onlyTool = answerTool?.name ?? request.onlyTool
         if (onlyTool !== undefined) {
           event.tools = Object.fromEntries(
             Object.entries(event.tools).filter(([name]) => name === onlyTool),
@@ -227,6 +334,26 @@ export function callerToolsPlugin({
         if (requests.get(event.sessionID)?.onlyTool !== undefined) {
           event.request = await requireToolCall(event.request)
         }
+      })
+      await session.hook('http.response', (event) => {
+        const request = requests.get(event.sessionID)
+        if (request?.answerTool === undefined) {
+          return
+        }
+        const mark = (fields: Partial<LiveRequest>) => () => {
+          const live = requests.get(event.sessionID)
+          if (live !== undefined) {
+            requests.set(event.sessionID, {...live, ...fields})
+          }
+        }
+        const isAnswerCall = request.answerCallWithoutReasoning === true
+        event.response = watchReply({
+          response: event.response,
+          endsAt: answerDeadline(request),
+          onCut: mark({deadlineCut: true}),
+          isCut: !isAnswerCall,
+          onEmptyStop: mark(isAnswerCall ? {answerCallEmptyStop: true} : {emptyStopCut: true}),
+        })
       })
     },
   }

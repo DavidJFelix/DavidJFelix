@@ -42,7 +42,7 @@ test('january 2025 pads three spacers before Wednesday the 1st', () => {
   ])
   const fourth = january.slottedDays[3]
   expect(fourth.type).toBe('day')
-  expect((fourth as GridDay).date.getDate()).toBe(1)
+  expect(fourth.type === 'day' && fourth.date.getDate()).toBe(1)
 })
 
 test('january 2025 contains all 31 days in order', () => {

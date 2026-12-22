@@ -87,8 +87,10 @@ test('401 maps to a token hint with the status attached', async () => {
     .listStacks()
     .catch((cause: unknown) => cause)
   expect(failure).toBeInstanceOf(StateApiError)
-  expect((failure as StateApiError).status).toBe(401)
-  expect((failure as StateApiError).message).toContain('ALCHEMY_STATE_TOKEN')
+  expect(failure).toMatchObject({
+    status: 401,
+    message: expect.stringContaining('ALCHEMY_STATE_TOKEN'),
+  })
 })
 
 test('a 500 maps to a StateApiError carrying the status', async () => {
@@ -96,7 +98,7 @@ test('a 500 maps to a StateApiError carrying the status', async () => {
     .listStacks()
     .catch((cause: unknown) => cause)
   expect(failure).toBeInstanceOf(StateApiError)
-  expect((failure as StateApiError).status).toBe(500)
+  expect(failure).toMatchObject({status: 500})
 })
 
 test('a network failure maps to an unreachable error', async () => {

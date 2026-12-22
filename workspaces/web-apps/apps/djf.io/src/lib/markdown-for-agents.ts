@@ -130,14 +130,23 @@ export function htmlPageToMarkdown(html: string): MarkdownPage {
   return {markdown, tokens: Math.ceil(markdown.length / CHARS_PER_TOKEN)}
 }
 
-// Convert an HTML page response to markdown when the request asked for it;
-// hand every other response back untouched. Only successful GETs of HTML are
-// converted -- errors, redirects, and non-HTML assets pass through.
-export async function negotiateMarkdown(request: Request, response: Response): Promise<Response> {
-  if (request.method !== 'GET') {
-    return response
+function varyOnAccept(headers: Headers): Headers {
+  const varied = new Headers(headers)
+  const fieldNames = new Set(
+    (headers.get('vary') ?? '').split(',').map((name) => name.trim().toLowerCase()),
+  )
+  // `Vary: *` already covers Accept.
+  if (!fieldNames.has('accept') && !fieldNames.has('*')) {
+    varied.append('vary', 'accept')
   }
-  if (!prefersMarkdown(request.headers.get('accept'))) {
+  return varied
+}
+
+// Convert an HTML page response to markdown when the request asked for it.
+// Only successful GETs of HTML are converted -- errors, redirects, and
+// non-HTML assets pass through.
+export async function negotiateMarkdown(request: Request, response: Response): Promise<Response> {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
     return response
   }
   if (!response.ok) {
@@ -148,19 +157,28 @@ export async function negotiateMarkdown(request: Request, response: Response): P
     return response
   }
 
+  // Both forms vary on Accept, or a cache can give the HTML to a Markdown request.
+  // HEAD gets the Vary of GET (RFC 9110, sections 12.5.5 and 9.3.2).
+  const headers = varyOnAccept(response.headers)
+  const isMarkdownRequest =
+    request.method === 'GET' && prefersMarkdown(request.headers.get('accept'))
+  if (!isMarkdownRequest) {
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    })
+  }
+
   const {markdown, tokens} = htmlPageToMarkdown(await response.text())
   // Carry the page's headers through -- caching policy and anything upstream
   // middleware adds apply to the markdown rendition too -- but drop the ones
   // that describe the HTML bytes (ETag, Content-Length, Content-Encoding):
   // reusing those would let a cache serve one representation as the other.
-  // Vary (appended, in case the page already varies) tells caches the same
-  // URL splits on Accept.
-  const headers = new Headers(response.headers)
   headers.delete('content-length')
   headers.delete('content-encoding')
   headers.delete('etag')
   headers.set('content-type', `${MARKDOWN_TYPE}; charset=utf-8`)
   headers.set('x-markdown-tokens', String(tokens))
-  headers.append('vary', 'accept')
   return new Response(markdown, {status: response.status, headers})
 }

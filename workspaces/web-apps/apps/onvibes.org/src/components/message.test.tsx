@@ -1,8 +1,14 @@
+import {type CSSProperties, createRef} from 'react'
 import {expect, test} from 'vitest'
 import {render} from 'vitest-browser-react'
 
 import type {Message} from '@/lib/conversations'
 import {MessageBubble} from './message'
+
+const COLUMN_STYLE: CSSProperties = {display: 'flex', flexDirection: 'column', width: 600}
+const USER_MESSAGE: Message = {id: 'u', role: 'user', text: 'Make it purple'}
+const ASSISTANT_MESSAGE: Message = {id: 'a', role: 'assistant', text: 'Purple it is'}
+const REF_MESSAGE: Message = {id: 'u', role: 'user', text: 'Ref me'}
 
 async function renderBubble(message: Message) {
   const screen = await render(<MessageBubble message={message} />)
@@ -15,7 +21,7 @@ async function renderBubble(message: Message) {
 
 test('a user message is a bubble marked with its role and no mark', async () => {
   // given
-  const bubble = await renderBubble({id: 'u', role: 'user', text: 'Make it purple'})
+  const bubble = await renderBubble(USER_MESSAGE)
 
   // then
   expect(bubble.getAttribute('data-role')).toBe('user')
@@ -24,7 +30,7 @@ test('a user message is a bubble marked with its role and no mark', async () => 
 
 test('an assistant message carries a decorative mark and its role', async () => {
   // given
-  const bubble = await renderBubble({id: 'a', role: 'assistant', text: 'Purple it is'})
+  const bubble = await renderBubble(ASSISTANT_MESSAGE)
 
   // then
   expect(bubble.getAttribute('data-role')).toBe('assistant')
@@ -34,9 +40,9 @@ test('an assistant message carries a decorative mark and its role', async () => 
 test('the two voices sit on opposite edges of the column', async () => {
   // given
   const screen = await render(
-    <div style={{display: 'flex', flexDirection: 'column', width: 600}}>
-      <MessageBubble message={{id: 'u', role: 'user', text: 'Make it purple'}} />
-      <MessageBubble message={{id: 'a', role: 'assistant', text: 'Purple it is'}} />
+    <div style={COLUMN_STYLE}>
+      <MessageBubble message={USER_MESSAGE} />
+      <MessageBubble message={ASSISTANT_MESSAGE} />
     </div>,
   )
   const column = screen.container.firstElementChild
@@ -59,14 +65,11 @@ test('the two voices sit on opposite edges of the column', async () => {
 
 test('the ref lands on the bubble element', async () => {
   // given
-  const seen: Array<HTMLDivElement | null> = []
-  const ref = (el: HTMLDivElement | null) => {
-    seen.push(el)
-  }
+  const ref = createRef<HTMLDivElement>()
 
   // when
-  await render(<MessageBubble message={{id: 'u', role: 'user', text: 'Ref me'}} ref={ref} />)
+  await render(<MessageBubble message={REF_MESSAGE} ref={ref} />)
 
   // then
-  expect(seen[0]?.getAttribute('data-role')).toBe('user')
+  expect(ref.current?.getAttribute('data-role')).toBe('user')
 })

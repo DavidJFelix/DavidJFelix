@@ -6,6 +6,8 @@ import {expect, test} from 'vitest'
 import type {SavedCommentMetadata} from '@/diffs/lib/types'
 import {ExampleAnnotation} from './example-annotation'
 
+function noop() {}
+
 const annotation: DiffLineAnnotation<SavedCommentMetadata> = {
   side: 'additions',
   lineNumber: 1,
@@ -23,8 +25,8 @@ test('a saved comment is named by its author and message', () => {
     <ExampleAnnotation
       annotation={annotation}
       itemId="file-1"
-      onDelete={() => {}}
-      onToggleSelection={() => {}}
+      onDelete={noop}
+      onToggleSelection={noop}
     />,
   )
 

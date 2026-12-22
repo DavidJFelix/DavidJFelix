@@ -1,5 +1,5 @@
 import {createFileRoute} from '@tanstack/react-router'
-import {useState} from 'react'
+import {type FormEvent, useCallback, useState} from 'react'
 
 import {css, cx} from 'styled-system/css'
 import {field} from 'styled-system/recipes'
@@ -107,6 +107,18 @@ type SignupStatus = 'idle' | 'sending' | 'subscribed' | 'error'
 function NewsletterSignup() {
   const [status, setStatus] = useState<SignupStatus>('idle')
   const fieldClasses = field()
+  const handleSubmit = useCallback((event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const email = new FormData(event.currentTarget).get('email')
+    if (typeof email !== 'string' || email === '') {
+      return
+    }
+    setStatus('sending')
+    void subscribeToNewsletter({data: {email}}).then(
+      (subscribed) => setStatus(subscribed ? 'subscribed' : 'error'),
+      () => setStatus('error'),
+    )
+  }, [])
 
   return (
     <div
@@ -132,18 +144,7 @@ function NewsletterSignup() {
       ) : (
         <form
           className={css({display: 'flex', flexDirection: 'column', gap: '2.5', width: 'full'})}
-          onSubmit={(event) => {
-            event.preventDefault()
-            const email = new FormData(event.currentTarget).get('email')
-            if (typeof email !== 'string' || email === '') {
-              return
-            }
-            setStatus('sending')
-            void subscribeToNewsletter({data: {email}}).then(
-              (subscribed) => setStatus(subscribed ? 'subscribed' : 'error'),
-              () => setStatus('error'),
-            )
-          }}
+          onSubmit={handleSubmit}
         >
           <div
             className={css({

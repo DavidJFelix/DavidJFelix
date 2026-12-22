@@ -24,15 +24,15 @@ const diffLineBadge = css.raw({
 })
 
 const deletedBadgeClass = css(diffLineBadge, {
-  bg: '[rgb(255 103 98 / 0.15)]',
-  color: '[#ff2e3f]',
-  _dark: {bg: '[rgb(255 103 98 / 0.1)]', color: '[#ff6762]'},
+  bg: 'diffs.deleted/15',
+  color: 'diffs.deleted.strong',
+  _dark: {bg: 'diffs.deleted/10', color: 'diffs.deleted'},
 })
 
 const addedBadgeClass = css(diffLineBadge, {
-  bg: '[rgb(7 196 128 / 0.15)]',
-  color: '[#18a46c]',
-  _dark: {bg: '[rgb(7 196 128 / 0.1)]', color: '[#07c480]'},
+  bg: 'diffs.added/15',
+  color: 'diffs.added.strong',
+  _dark: {bg: 'diffs.added/10', color: 'diffs.added'},
 })
 
 const EXAMPLE_URLS = [
@@ -40,6 +40,9 @@ const EXAMPLE_URLS = [
   'nodejs/node/pull/59805',
   'ghostty-org/ghostty/pull/12291',
 ] as const
+
+const EXAMPLE_LINKS = EXAMPLE_URLS.map((url) => ({url, params: {_splat: url}}))
+const LINUX_COMPARE_PARAMS = {_splat: 'torvalds/linux/compare/v6.0...v7.0'}
 
 function DiffsHomePage() {
   return (
@@ -105,7 +108,7 @@ function DiffsHomePage() {
           <code
             className={cx(
               'diffs-border-deleted',
-              css({roundedLeft: 'sm', fontWeight: 'normal', color: '[inherit]'}),
+              css({roundedLeft: 'sm', fontWeight: 'normal', color: 'inherit'}),
             )}
           >
             <span className={css({minW: '0', truncate: true})}>
@@ -118,9 +121,9 @@ function DiffsHomePage() {
               truncate: true,
               roundedLeft: 'sm',
               borderLeftWidth: '4px',
-              borderColor: '[#07c480]',
+              borderColor: 'diffs.added',
               fontWeight: 'normal',
-              color: '[inherit]',
+              color: 'inherit',
             })}
           >
             <code className={addedBadgeClass}>+ revision.city/diffs</code>
@@ -161,7 +164,7 @@ function DiffsHomePage() {
               lineHeight: '[1.25rem]',
             })}
           >
-            {EXAMPLE_URLS.map((url) => (
+            {EXAMPLE_LINKS.map(({url, params}) => (
               <li
                 key={url}
                 className={css({
@@ -175,7 +178,7 @@ function DiffsHomePage() {
                   className={css({mt: '0.5', flexShrink: '0', opacity: '0.5'})}
                 />
                 <div>
-                  <Link to="/diffs/$" params={{_splat: url}} className="inline-link">
+                  <Link to="/diffs/$" params={params} className="inline-link">
                     <span className={css({display: {base: 'none', md: 'inline'}})}>
                       https://github.com/
                     </span>
@@ -194,11 +197,7 @@ function DiffsHomePage() {
             })}
           >
             You can also compare millions of lines with ease, like{' '}
-            <Link
-              to="/diffs/$"
-              params={{_splat: 'torvalds/linux/compare/v6.0...v7.0'}}
-              className="inline-link"
-            >
+            <Link to="/diffs/$" params={LINUX_COMPARE_PARAMS} className="inline-link">
               v6...v7 of Linux
             </Link>
             . This sometimes crashes mobile browsers, and GitHub unreliably serves diffs over 100k

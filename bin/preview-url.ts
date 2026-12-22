@@ -9,13 +9,13 @@
 // answers that with the same token the upload uses. The URL is printed to
 // stdout and, in Actions, appended to $GITHUB_OUTPUT as `url=...`.
 //
-// bin/upload-preview.ts derives the same URL after the upload from wrangler's
-// output; the two agree because both apply the alias formula to the account's
-// one subdomain. A failed lookup is a warning, not a failure: the build then
-// falls back to the app's canonical origin, which is what previews did before
-// this script existed.
+// bin/upload-preview.ts builds the URL again after the upload with
+// `previewUrl`, from the subdomain in the CLI output. A failed lookup is a
+// warning, not a failure: the build then falls back to the app's canonical
+// origin, which is what previews did before this script existed.
 
 import {appendFileSync} from 'node:fs'
+import * as z from 'zod'
 
 export interface PreviewUrlParams {
   prNumber: string
@@ -26,6 +26,12 @@ export interface PreviewUrlParams {
 export function previewUrl({prNumber, workerName, subdomain}: PreviewUrlParams): string {
   return `https://pr-${prNumber}-${workerName}.${subdomain}.workers.dev/`
 }
+
+const subdomainResponseSchema = z.object({
+  success: z.boolean().optional(),
+  result: z.object({subdomain: z.string().optional()}).nullish(),
+  errors: z.array(z.looseObject({code: z.number(), message: z.string()})).optional(),
+})
 
 export interface ResolveSubdomainParams {
   accountId: string
@@ -45,11 +51,7 @@ export async function resolveSubdomain({
     `https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/subdomain`,
     {headers: {authorization: `Bearer ${apiToken}`}},
   )
-  const body = (await response.json()) as {
-    success?: boolean
-    result?: {subdomain?: string}
-    errors?: unknown
-  }
+  const body = subdomainResponseSchema.parse(await response.json())
   if (!response.ok || !body.success || !body.result?.subdomain) {
     throw new Error(
       `Cloudflare API workers/subdomain -> HTTP ${response.status} ${JSON.stringify(body.errors ?? null)}`,

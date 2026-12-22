@@ -1,33 +1,26 @@
 import {expect, test, vi} from 'vitest'
 import {SEARCH_PAGE_SIZE} from '@/diffs/lib/github-pull-request-search'
+import {signInForTest} from '@/diffs/lib/test-sign-in'
 import {
   createMemoryReviewRunStore,
   type FinishReviewRunParams,
   type ReviewRun,
   type ReviewRunStore,
 } from '@/reviews/lib/review-run-store'
-
 import {INBOX_REASONS} from './inbox-item'
 import {handleInboxListRequest} from './inbox-list'
 
 const INBOX_URL = 'https://revision.city/api/inbox'
 const SEARCH_BASE_QUERY = 'is:pr is:open archived:false '
-const TOKEN_URL = 'https://github.com/login/oauth/access_token'
 
 // fetch by call signature only: lib.dom types `typeof fetch` with a required static `preconnect`,
 // which a plain stub cannot satisfy.
 type FetchLike = (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>
 
-const sessionCookie = (session: Record<string, unknown>): string =>
-  `diffs-github-auth=${encodeURIComponent(JSON.stringify({login: 'test-user', ...session}))}`
-
-// No expiry, so the sign-in check never asks GitHub for a new token.
-const SESSION_COOKIE = sessionCookie({accessToken: 'ghu_token'})
-const EXPIRED_SESSION_COOKIE = sessionCookie({
-  accessToken: 'ghu_old',
-  accessTokenExpiresAt: 0,
-  refreshToken: 'ghr_refresh',
-})
+const {cookie: SESSION_COOKIE, readAccounts} = await signInForTest({login: 'test-user'})
+const OLD_SESSION_COOKIE = `diffs-github-auth=${encodeURIComponent(
+  JSON.stringify({accessToken: 'ghu_old', login: 'test-user'}),
+)}`
 
 const searchItem = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
   number: 1,
@@ -92,9 +85,6 @@ const answerReviewRequests = (stub: GitHubStub, init: Parameters<FetchLike>[1]):
 const stubGitHubFetch = (stub: GitHubStub = {}) =>
   vi.fn<FetchLike>(async (input, init) => {
     const href = inputHref(input)
-    if (href === TOKEN_URL) {
-      return Response.json({access_token: 'ghu_new', expires_in: 28_800})
-    }
     const url = new URL(href)
     if (url.pathname === '/search/issues') {
       if (stub.searchStatus !== undefined) {
@@ -135,6 +125,7 @@ const requestInbox = (
 ): Promise<Response> =>
   handleInboxListRequest(new Request(url, {headers: {...headers, cookie}}), {
     credentials: {clientId: 'client-id', clientSecret: 'client-secret'},
+    readAccounts,
     fetch: fetchImpl,
     reviewRunStore,
   })
@@ -631,17 +622,18 @@ test('answers 401 to a signed-out visitor before a request to GitHub', async () 
 test.each<{stub: GitHubStub; status: number}>([
   {stub: {}, status: 200},
   {stub: {searchStatus: 500}, status: 502},
-])('the $status answer is not cached and carries the refreshed session', async (row) => {
+])('the $status answer is not cached and clears an old session cookie', async (row) => {
   const fetchImpl = stubGitHubFetch(row.stub)
 
-  const response = await requestInbox(fetchImpl, {cookie: EXPIRED_SESSION_COOKIE})
+  const response = await requestInbox(fetchImpl, {
+    cookie: `${SESSION_COOKIE}; ${OLD_SESSION_COOKIE}`,
+  })
 
   expect(response.status).toBe(row.status)
   expect(response.headers.get('Cache-Control')).toBe('no-store')
   expect(response.headers.get('Vary')).toBe('Cookie')
-  expect(response.headers.getSetCookie()).toEqual([expect.stringContaining('ghu_new')])
-  const searches = fetchImpl.mock.calls.filter(([input]) => inputHref(input) !== TOKEN_URL)
-  for (const [, init] of searches) {
-    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ghu_new')
+  expect(response.headers.getSetCookie()).toEqual([expect.stringMatching(/^diffs-github-auth=;/)])
+  for (const [, init] of fetchImpl.mock.calls) {
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ghu_token')
   }
 })

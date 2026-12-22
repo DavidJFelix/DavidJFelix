@@ -26,10 +26,10 @@ export const Route = createFileRoute('/monica')({
   component: GalleryPage,
 })
 
-const FILTERS: Array<{label: string; kind?: ProductKind}> = [
-  {label: 'All'},
-  {label: 'Print', kind: 'Print'},
-  {label: 'Original', kind: 'Original'},
+const FILTERS: Array<{label: string; kind?: ProductKind; search: GallerySearch}> = [
+  {label: 'All', search: {}},
+  {label: 'Print', kind: 'Print', search: {kind: 'Print'}},
+  {label: 'Original', kind: 'Original', search: {kind: 'Original'}},
 ]
 
 function GalleryPage() {
@@ -72,7 +72,7 @@ function GalleryPage() {
           <Link
             key={filter.label}
             to="/monica"
-            search={filter.kind ? {kind: filter.kind} : {}}
+            search={filter.search}
             className={cx(chip({selected: kind === filter.kind}))}
           >
             {filter.label}

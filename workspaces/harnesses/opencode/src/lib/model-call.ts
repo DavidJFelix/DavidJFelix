@@ -25,17 +25,68 @@ export const capModelCall = (options: ModelCallOptions): ModelCallOptions => ({
   maxTokens: Math.min(options.maxTokens ?? MAX_OUTPUT_TOKENS, MAX_OUTPUT_TOKENS),
 })
 
-export const CUT_REPLY_REASON = `The model reply reached the cap of ${MAX_OUTPUT_TOKENS} output tokens.`
-
-// The caller sends the only user message. After a reply that the cap cut,
-// OpenCode adds a user message that asks the model to go on, up to two times.
-export function continuesCutReply(messages: readonly {role: string}[]): boolean {
-  const firstReply = messages.findIndex(({role}) => role === 'assistant')
-  return firstReply !== -1 && messages.slice(firstReply).some(({role}) => role === 'user')
-}
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
+
+export const answerCallOptions = (options: ModelCallOptions): ModelCallOptions => ({
+  ...capModelCall(options),
+  reasoning: {effort: 'none'},
+})
+
+// The parts of a message in the `context` hook that the cut checks read.
+export interface HookMessage {
+  role: string
+  content?: readonly HookPart[]
+}
+
+interface HookPart {
+  type?: unknown
+  name?: unknown
+  result?: {type?: unknown; value?: unknown}
+}
+
+// OpenCode 2.5.1 gives this error to a tool call that the length limit cut, and
+// then goes on without a user message.
+const CUT_TOOL_INPUT = 'tool.input-incomplete'
+const LENGTH_STOP = '(stop reason: length)'
+
+function isCutCall({type, name, result}: HookPart, tool: string): boolean {
+  const error = result?.type === 'error' && isRecord(result.value) ? result.value.error : undefined
+  return (
+    type === 'tool-result' &&
+    name === tool &&
+    isRecord(error) &&
+    error.type === CUT_TOOL_INPUT &&
+    typeof error.message === 'string' &&
+    error.message.includes(LENGTH_STOP)
+  )
+}
+
+// After a reply that the length limit cut, OpenCode adds a user message that
+// asks the model to go on. As in the tool loop, of the cut tool calls only a
+// call of `answerTool` counts.
+export function latestReplyCut(messages: readonly HookMessage[], answerTool?: string): boolean {
+  const lastReply = messages.findLastIndex(({role}) => role === 'assistant')
+  return (
+    lastReply !== -1 &&
+    messages
+      .slice(lastReply + 1)
+      .some(
+        ({role, content = []}) =>
+          role === 'user' ||
+          (answerTool !== undefined && content.some((part) => isCutCall(part, answerTool))),
+      )
+  )
+}
+
+// The note takes the place of the user message in which OpenCode asks the model
+// to go on. After a cut tool call, OpenCode sends no such message.
+export function withAnswerNote(messages: readonly HookMessage[], note: string): HookMessage[] {
+  const message = {role: 'user', content: [{type: 'text', text: note}]}
+  return messages.at(-1)?.role === 'user'
+    ? [...messages.slice(0, -1), message]
+    : [...messages, message]
+}
 
 // OpenCode sets a tool choice only at its step limit, and the OpenRouter body
 // drops a `tool_choice` option of the `context` hook. So the tool choice goes

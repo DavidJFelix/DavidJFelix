@@ -48,8 +48,9 @@ export function uuidV7({timestampMs, random}: UuidV7Params): Uint8Array {
     bytes[index] = Number((timestamp >> shift) & 0xffn)
   }
   bytes.set(random.subarray(0, RANDOM_BYTES), TIMESTAMP_BYTES)
-  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x70
-  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80
+  const view = new DataView(bytes.buffer)
+  view.setUint8(6, (view.getUint8(6) & 0x0f) | 0x70)
+  view.setUint8(8, (view.getUint8(8) & 0x3f) | 0x80)
   return bytes
 }
 

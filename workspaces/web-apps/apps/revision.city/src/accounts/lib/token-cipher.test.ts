@@ -6,7 +6,9 @@ import {decodeBase64Url, encodeBase64Url} from '@/lib/base64'
 import {
   decryptToken,
   encryptToken,
+  openText,
   parseTokenKeyring,
+  sealText,
   type TokenKeyring,
   type TokenKeyringProblem,
   type TokenPlace,
@@ -95,6 +97,29 @@ test('decrypts a version 1 token after version 2 is added, and encrypts with ver
   expect(await decryptToken({keyring: rotated, ...stored, ...PLACE})).toEqual(READABLE)
   expect(fresh.keyVersion).toBe(2)
   expect(await decryptToken({keyring: rotated, ...fresh, ...PLACE})).toEqual(READABLE)
+})
+
+test('opens a token as text with the user id and field as its context', async () => {
+  expect(await openText({keyring, ...stored, context: [PLACE.userId, PLACE.field]})).toEqual({
+    isReadable: true,
+    text: TOKEN,
+  })
+})
+
+test('opens sealed text only with the context it was sealed with', async () => {
+  const context = ['oauth-state', 'revision.city']
+  const sealed = await sealText({keyring, text: 'synthetic-state', context})
+
+  expect(await openText({keyring, ...sealed, context})).toEqual({
+    isReadable: true,
+    text: 'synthetic-state',
+  })
+  expect(await openText({keyring, ...sealed, context: ['oauth-state', 'other.example']})).toEqual(
+    UNREADABLE,
+  )
+  expect(
+    await decryptToken({keyring, ...sealed, userId: 'oauth-state', field: 'accessToken'}),
+  ).toEqual(UNREADABLE)
 })
 
 test('does not decrypt a token whose key version was dropped', async () => {

@@ -19,8 +19,8 @@
     "deploy": "bun run build && cf deploy --prebuilt",
     "lint": "biome check . && oxlint",
     "lint:fix": "biome check --write . && oxlint --fix",
-    "format": "oxfmt --check . && biome format . && prettier --check --no-error-on-unmatched-pattern \"**/*.md\" \"**/*.mdx\"",
-    "format:fix": "oxfmt . && biome format --write . && prettier --write --no-error-on-unmatched-pattern \"**/*.md\" \"**/*.mdx\"",
+    "format": "oxfmt --check . && prettier --check --no-error-on-unmatched-pattern \"**/*.md\" \"**/*.mdx\"",
+    "format:fix": "oxfmt . && prettier --write --no-error-on-unmatched-pattern \"**/*.md\" \"**/*.mdx\"",
     "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "db:generate": "drizzle-kit generate",
     "test": "vitest run --coverage",
@@ -29,6 +29,7 @@
     "test:e2e:update": "playwright test --update-snapshots"
   },
   "dependencies": {
+    "@davidjfelix/observability-sveltekit": "workspace:*",
     "@davidjfelix/og": "workspace:*",
     "@sentry/browser": "catalog:",
     "drizzle-orm": "catalog:",
@@ -37,7 +38,9 @@
     "posthog-js": "catalog:"
   },
   "devDependencies": {
+    "@davidjfelix/smoke": "workspace:*",
     "@pandacss/dev": "catalog:",
+    "@pandacss/eslint-plugin": "catalog:",
     "@pandacss/preset-base": "catalog:",
     "@pandacss/preset-panda": "catalog:",
     "@playwright/test": "catalog:",
@@ -49,10 +52,11 @@
     "@vitest/coverage-v8": "catalog:",
     "cf": "catalog:",
     "drizzle-kit": "catalog:",
+    "eslint-plugin-drizzle": "catalog:",
     "fast-check": "catalog:",
-    "oxlint-tsgolint": "catalog:",
     "svelte": "catalog:",
     "svelte-check": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:typescript-6",
     "vite": "catalog:",
     "vitest": "catalog:",

@@ -128,7 +128,7 @@ anything.)
 What a `paths:` filter is still for is keeping a workflow from starting at all when it obviously
 cannot be affected -- a docs-only change should not boot a runner. So the workspace workflows carry
 **one coarse glob for each workspace tree**, plus the repo-root config that feeds their cache key
-(`turbo.json`, `bun.lock`, and the files `turbo.json` lists as `globalDependencies`):
+(`turbo.jsonc`, `bun.lock`, and the files `turbo.jsonc` lists as `globalDependencies`):
 
 ```yaml
 on:
@@ -141,8 +141,9 @@ on:
       - '.config/mise.lock'
       - 'package.json'
       - 'bun.lock'
+      - 'patches/**'
       - 'bunfig.toml'
-      - 'turbo.json'
+      - 'turbo.jsonc'
       - 'biome.jsonc'
       - '.oxlintrc.jsonc'
       - '.oxfmtrc.json'
@@ -191,10 +192,10 @@ of the app's Sentry/PostHog variables -- lives in one registry in `bin/plan-affe
 a test asserting the registry covers every app in the workspace. Adding an app means adding a
 registry entry, not a workflow file.
 
-An app whose lifecycle genuinely differs keeps its own workflow and opts out of the matrix
-(`preview: 'none'` / `deploy: 'none'`): f311x deploys through alchemy rather than wrangler, and
-onvibes.org's preview is a real worker with a teardown. That is the bar -- a genuinely different
-shape, not one extra step.
+An app whose lifecycle genuinely differs keeps its own workflow outside the matrix: f311x deploys
+through alchemy rather than wrangler. Its registry entry names that workflow in place of `'matrix'`,
+and a plan job in that workflow runs the same planner to decide if the app previews or deploys. That
+is the bar -- a genuinely different shape, not one extra step.
 
 ## Adding an app or package to the workspace
 

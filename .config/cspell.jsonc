@@ -30,6 +30,7 @@
     "macos",
     "people-names",
     "pierre",
+    "playwright",
     "vim",
     "web-platform",
     "wasm",
@@ -107,6 +108,11 @@
       "description": "Pierre ecosystem vocabulary (diffs viewer port provenance)",
     },
     {
+      "name": "playwright",
+      "path": "dictionaries/playwright.txt",
+      "description": "Playwright API tokens (e2e tests, lint rule names)",
+    },
+    {
       "name": "rust-extra",
       "path": "dictionaries/rust-extra.txt",
       "description": "Rust toolchain names the bundled rust dictionary lacks",
@@ -156,6 +162,7 @@
     "playwright-report",
     "test-results",
     ".turbo",
+    ".parcel-cache",
     // drizzle-kit's migration journal and schema snapshots (the .sql files
     // beside them are still checked).
     "**/drizzle/meta/**",
@@ -199,6 +206,7 @@
     "achievability",
     "actioned",
     "affordances",
+    "apng", // animated PNG image format
     "artmaking",
     "assed", // as in half-assed (blog voice)
     "backlinks",

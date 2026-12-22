@@ -12,8 +12,8 @@
     "typecheck": "astro check",
     "lint": "biome check . && oxlint",
     "lint:fix": "biome check --write . && oxlint --fix",
-    "format": "oxfmt --check . && biome format . && prettier --check --no-error-on-unmatched-pattern \"**/*.md\" \"**/*.mdx\"",
-    "format:fix": "oxfmt . && biome format --write . && prettier --write --no-error-on-unmatched-pattern \"**/*.md\" \"**/*.mdx\"",
+    "format": "oxfmt --check . && prettier --check --no-error-on-unmatched-pattern \"**/*.md\" \"**/*.mdx\"",
+    "format:fix": "oxfmt . && prettier --write --no-error-on-unmatched-pattern \"**/*.md\" \"**/*.mdx\"",
     "test": "vitest run --coverage",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
@@ -21,6 +21,8 @@
   },
   "dependencies": {
     "@astrojs/cloudflare": "catalog:",
+    "@davidjfelix/observability": "workspace:*",
+    "@davidjfelix/observability-astro": "workspace:*",
     "@davidjfelix/og": "workspace:*",
     "@davidjfelix/theme": "workspace:*",
     "@sentry/astro": "catalog:",
@@ -30,12 +32,13 @@
   },
   "devDependencies": {
     "@astrojs/check": "catalog:",
+    "@davidjfelix/smoke": "workspace:*",
     "@playwright/test": "catalog:",
     "@sentry/cloudflare": "catalog:",
     "@types/bun": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "cf": "catalog:",
-    "oxlint-tsgolint": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:typescript-6",
     "vitest": "catalog:"
   }

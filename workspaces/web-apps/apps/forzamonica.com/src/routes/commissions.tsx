@@ -1,6 +1,6 @@
 import {ogTags} from '@davidjfelix/og'
 import {createFileRoute} from '@tanstack/react-router'
-import {useId, useState} from 'react'
+import {type FormEvent, useCallback, useId, useState} from 'react'
 
 import {css, cx} from 'styled-system/css'
 import {card, field} from 'styled-system/recipes'
@@ -105,7 +105,7 @@ function CommissionsPage() {
               listStyle: 'none',
             })}
           >
-            {STEPS.map(([number, title, detail]) => (
+            {STEPS.map(([number, stepTitle, detail]) => (
               <li
                 key={number}
                 className={css({display: 'flex', gap: '3.5', alignItems: 'flex-start'})}
@@ -128,7 +128,7 @@ function CommissionsPage() {
                 </span>
                 <div>
                   <p className={css({fontSize: '[14px]', fontWeight: 'bold', color: 'ink'})}>
-                    {title}
+                    {stepTitle}
                   </p>
                   <p className={css({fontSize: '[13px]', color: 'ink.muted', mt: '0.5'})}>
                     {detail}
@@ -152,6 +152,11 @@ function CommissionForm() {
   const [sent, setSent] = useState(false)
   const fieldClasses = field()
   const ideaHintId = useId()
+  const handleSendAnother = useCallback(() => setSent(false), [])
+  const handleSubmit = useCallback((event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setSent(true)
+  }, [])
 
   if (sent) {
     return (
@@ -168,7 +173,7 @@ function CommissionForm() {
           Your note is in my inbox. I'll write back within 2 days — keep an eye out for an email
           from monica@forzamonica.art.
         </p>
-        <Button visual="secondary" size="sm" onClick={() => setSent(false)}>
+        <Button visual="secondary" size="sm" onClick={handleSendAnother}>
           Send another
         </Button>
       </div>
@@ -178,10 +183,7 @@ function CommissionForm() {
   return (
     <form
       className={css({display: 'flex', flexDirection: 'column', gap: '4.5'})}
-      onSubmit={(event) => {
-        event.preventDefault()
-        setSent(true)
-      }}
+      onSubmit={handleSubmit}
     >
       <div
         className={css({

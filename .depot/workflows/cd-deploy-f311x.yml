@@ -9,10 +9,24 @@ name: CD Deploy f311x
 on:
   push:
     branches: [main]
+    # A coarse gate: the plan job asks turbo whether the push concerns f311x.
     paths:
-      - 'workspaces/web-apps/apps/f311x/**'
-      - 'workspaces/web-apps/packages/theme/**'
+      - 'workspaces/web-apps/**'
+      - '.config/mise.toml'
+      - '.config/mise.lock'
+      - 'package.json'
+      - 'bun.lock'
+      - 'patches/**'
+      - 'bunfig.toml'
+      - 'turbo.jsonc'
+      - 'biome.jsonc'
+      - '.oxlintrc.jsonc'
+      - '.oxfmtrc.json'
+      - '.prettierrc.json'
+      - 'bin/**'
       - '.depot/workflows/cd-deploy-f311x.yml'
+      - '.depot/actions/setup-web-apps/**'
+      - '.depot/actions/setup-mise/**'
   workflow_dispatch:
     inputs:
       bootstrap:
@@ -24,8 +38,39 @@ defaults:
   run:
     working-directory: workspaces/web-apps/apps/f311x
 jobs:
+  plan:
+    name: plan affected apps
+    if: github.event_name == 'push'
+    runs-on: depot-ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      f311x: ${{ steps.plan.outputs.f311x }}
+    steps:
+      # Full history: turbo diffs this push against the commit it landed on,
+      # which a shallow clone would not contain.
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: mise
+        uses: ./.depot/actions/setup-mise
+      - name: plan-affected-apps
+        id: plan
+        working-directory: ${{ github.workspace }}
+        env:
+          TURBO_SCM_BASE: ${{ github.event.before }}
+          TURBO_SCM_HEAD: ${{ github.sha }}
+          TURBO_TELEMETRY_DISABLED: '1'
+        run: bun bin/plan-affected-apps.ts deploy
+
   deploy:
     name: alchemy deploy
+    needs: plan
+    # A manual run skips the plan and always deploys.
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.plan.outputs.f311x == 'true') }}
     runs-on: depot-ubuntu-latest # was: ubuntu-latest. Mapped standard GitHub runner to Depot equivalent.
     # Worst case: install (~1m) + manual bootstrap cap (3m) + deploy cap
     # (10m) + smoke retries (~5m), with headroom.

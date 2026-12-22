@@ -1,4 +1,5 @@
-import {NumberInput} from '@ark-ui/react/number-input'
+import {NumberInput, type NumberInputValueChangeDetails} from '@ark-ui/react/number-input'
+import {useCallback} from 'react'
 
 import {quantityField} from 'styled-system/recipes'
 
@@ -20,6 +21,14 @@ export function QuantityField({
   onValueChange,
 }: QuantityFieldProps) {
   const classes = quantityField()
+  const handleValueChange = useCallback(
+    (details: NumberInputValueChangeDetails) => {
+      if (!Number.isNaN(details.valueAsNumber)) {
+        onValueChange(Math.min(details.valueAsNumber, MAX_LINE_QUANTITY))
+      }
+    },
+    [onValueChange],
+  )
   return (
     <NumberInput.Root
       className={classes.root}
@@ -27,11 +36,7 @@ export function QuantityField({
       min={min}
       max={MAX_LINE_QUANTITY}
       disabled={disabled}
-      onValueChange={(details) => {
-        if (!Number.isNaN(details.valueAsNumber)) {
-          onValueChange(Math.min(details.valueAsNumber, MAX_LINE_QUANTITY))
-        }
-      }}
+      onValueChange={handleValueChange}
     >
       {label ? <NumberInput.Label className={classes.label}>{label}</NumberInput.Label> : null}
       <NumberInput.Control className={classes.control}>

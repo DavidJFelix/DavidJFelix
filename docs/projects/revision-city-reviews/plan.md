@@ -145,16 +145,18 @@ measures only the harness.
   planned, each in its own directory there, so that a harness does not move the versions of another
   harness or of the apps. The Worker has no public host. revision.city will call its `ReviewAgent`
   Durable Object through a binding.
-- **Not in the `revision-city` Worker.** The Workers runtime parses each module of a Worker when the
-  Worker starts, also a module that no code imports. OpenCode adds 23 MiB, and a dynamic import does
-  not prevent the parse. In a local measurement, the `revision-city` Worker with OpenCode parses for
-  about 555 ms at each start. Without OpenCode, it parses for about 190 ms.
+- **Not in the `revision-city` Worker.** On 2026-11-16, the Workers runtime parsed each module of a
+  Worker when the Worker started, also a module that no code imports. OpenCode adds 23 MiB. In a
+  local measurement, the `revision-city` Worker with OpenCode parsed for about 555 ms at each start,
+  and without OpenCode for about 190 ms. Since compatibility date 2026-12-01, a module compiles at
+  its first import, so a dynamic import now keeps OpenCode out of the start.
 - **The model provider is the one in OpenCode.** The provider in the Agents SDK
   (`agents/models/opencode`) needs a package that OpenCode included only until 2.2.0. Thus the
   Worker uses the OpenRouter provider of OpenCode with the `OPENROUTER_API_KEY` secret.
-- **OpenCode loads on the first prompt.** An import at the top of the module runs all of OpenCode
-  when the harness Worker starts: about 250 ms of the 1 second that Cloudflare allows. With the
-  dynamic import, the start runs about 20 ms of code.
+- **OpenCode loads on the first prompt.** The vite build puts OpenCode in modules of its own, which
+  the harness imports at the first prompt. Cloudflare counts the compile of the modules that load at
+  start, and it allows 1 second. The start modules are 206 KiB. Before, wrangler put OpenCode in the
+  one start module, and from 2026-12-14 to 2026-12-19 the start took a median of 390 ms.
 
 Steps, each a small PR:
 
@@ -204,3 +206,8 @@ Steps, each a small PR:
 
 - Whether the comments reviewer should read the repository's own comment style guide when one exists
   (this repository's `comment-review` skill is stricter than the generic reviewer).
+- Backlog (2026-12-18): decide the data retention and the database design for the review data. D1 is
+  a temporary home, and David intends to use more than one database later. Until that decision,
+  nothing deletes old rows of `chunk_reviews`. On 2026-12-17 the database held 14 MB and grew about
+  7 MB a month; D1 allows 10 GB on the paid plan. The summary lock, which writes its holder and then
+  reads it, is part of the same decision.

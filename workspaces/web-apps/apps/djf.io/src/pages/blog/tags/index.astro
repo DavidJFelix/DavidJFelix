@@ -19,29 +19,27 @@ const sortedTags = tagCountsDesc(await getCollection('blog'))
   </h1>
 
   <div class={css({display: 'flex', flexWrap: 'wrap', gap: '3'})}>
-    {
-      sortedTags.map(([tag, count]) => (
-        <a
-          href={`/blog/tags/${tag}`}
-          class={css({
-            bg: 'bg.subtle',
-            color: 'text.muted',
-            px: '4',
-            py: '2',
-            borderRadius: 'md',
-            borderWidth: '1px',
-            borderStyle: 'solid',
-            borderColor: 'border.subtle',
-            textDecoration: 'none',
-            fontSize: 'sm',
-            transition: '[border-color 0.2s]',
-            _hover: {borderColor: 'border', color: 'text'},
-          })}
-        >
-          {tag}
-          <span class={css({color: 'text.muted', ml: '2'})}>{count}</span>
-        </a>
-      ))
-    }
+    {sortedTags.map(([tag, count]) => (
+      <a
+        href={`/blog/tags/${tag}`}
+        class={css({
+          bg: 'bg.subtle',
+          color: 'text.muted',
+          px: '4',
+          py: '2',
+          borderRadius: 'md',
+          borderWidth: '1px',
+          borderStyle: 'solid',
+          borderColor: 'border.subtle',
+          textDecoration: 'none',
+          fontSize: 'sm',
+          transition: '[border-color 0.2s]',
+          _hover: {borderColor: 'border', color: 'text'},
+        })}
+      >
+        {tag}
+        <span class={css({color: 'text.muted', ml: '2'})}>{count}</span>
+      </a>
+    ))}
   </div>
 </BaseLayout>

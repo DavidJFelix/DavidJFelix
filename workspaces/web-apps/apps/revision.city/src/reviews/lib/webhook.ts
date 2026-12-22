@@ -1,10 +1,8 @@
 // cSpell:ignore rerequested -- the GitHub action of a Re-run click
 
-import {z} from 'zod'
-import type {DismissResult} from './dismiss-check-run'
+import * as z from 'zod'
 import {APP_BOT_LOGIN, APP_SLUG, DISMISS_ACTION} from './publish-review'
-import type {SyncResult} from './resolved-threads'
-import type {ReviewRunStore, SetReviewRunStatusParams} from './review-run-store'
+import {sha256Hex} from './sha256'
 import {type LogWideEvent, logWideEvent} from './wide-event'
 
 // Until billing exists, only these repositories get reviews.
@@ -246,6 +244,11 @@ export type DismissDecision =
   | {dismiss: false; reason: string}
   | {dismiss: true; params: DismissParams}
 
+export type CheckRunWorkParams = (
+  | ({kind: 'thread-sync'} & ThreadSyncParams)
+  | ({kind: 'dismiss'} & DismissParams)
+) & {deliveryId?: string}
+
 const checkRunEventSchema = z.object({
   action: z.string(),
   installation: z.object({id: z.number()}),
@@ -310,9 +313,9 @@ function automaticSkipReason(action: string, pull: EventPullRequest): string | u
   return undefined
 }
 
-// The part of a Workflow binding that starts reviews.
-export interface ReviewWorkflowBinding {
-  create(options: {id: string; params: ReviewRunParams}): Promise<unknown>
+// The part of a Workflow binding that the webhook calls.
+export interface WorkflowBinding<Params> {
+  create(options: {id: string; params: Params}): Promise<unknown>
   get(id: string): Promise<unknown>
 }
 
@@ -320,12 +323,9 @@ export interface HandleReviewWebhookParams {
   request: Request
   // Both are absent on deployments without reviews, such as previews.
   secret: string | undefined
-  workflow: ReviewWorkflowBinding | undefined
-  // Both are absent on deployments without the app's client id or private key.
-  syncCheckRun?: (params: ThreadSyncParams) => Promise<SyncResult>
-  dismissCheckRun?: (params: DismissParams) => Promise<DismissResult>
-  // Absent on deployments without the `DB` binding, such as previews.
-  reviewRunStore?: ReviewRunStore
+  workflow: WorkflowBinding<ReviewRunParams> | undefined
+  // Absent on deployments without the binding, the app's client id or its private key.
+  checkRunWorkflow?: WorkflowBinding<CheckRunWorkParams>
   log?: LogWideEvent
 }
 
@@ -336,9 +336,7 @@ export async function handleReviewWebhook({
   request,
   secret,
   workflow,
-  syncCheckRun,
-  dismissCheckRun,
-  reviewRunStore,
+  checkRunWorkflow,
   log = logWideEvent,
 }: HandleReviewWebhookParams): Promise<Response> {
   if (!secret || !workflow) {
@@ -363,10 +361,9 @@ export async function handleReviewWebhook({
       event,
       deliveryId,
       payload,
+      body,
       workflow,
-      syncCheckRun,
-      dismissCheckRun,
-      reviewRunStore,
+      checkRunWorkflow,
     })
     log({
       ...deliveryFields,
@@ -385,14 +382,13 @@ interface HandleDeliveryParams {
   event: string | null
   deliveryId: string | null
   payload: unknown
-  workflow: ReviewWorkflowBinding
-  syncCheckRun: HandleReviewWebhookParams['syncCheckRun']
-  dismissCheckRun: HandleReviewWebhookParams['dismissCheckRun']
-  reviewRunStore: HandleReviewWebhookParams['reviewRunStore']
+  body: Uint8Array
+  workflow: WorkflowBinding<ReviewRunParams>
+  checkRunWorkflow: HandleReviewWebhookParams['checkRunWorkflow']
 }
 
 interface Delivery {
-  httpStatus: 200 | 202
+  httpStatus: 202
   answer: {status: string; reason?: string}
   // The Workflow instance id of the review, when the delivery started one.
   runId?: string
@@ -402,67 +398,60 @@ async function handleDelivery({
   event,
   deliveryId,
   payload,
+  body,
   workflow,
-  syncCheckRun,
-  dismissCheckRun,
-  reviewRunStore,
+  checkRunWorkflow,
 }: HandleDeliveryParams): Promise<Delivery> {
   if (event === 'pull_request_review_thread') {
     const sync = decideThreadSync({event, payload})
-    if (!sync.sync || !syncCheckRun) {
+    if (!sync.sync || !checkRunWorkflow) {
       const reason = sync.sync ? 'Threads are not set up on this deployment' : sync.reason
       return {httpStatus: 202, answer: {status: 'ignored', reason}}
     }
-    const synced = await syncCheckRun(sync.params)
-    if (synced.result !== 'unchanged') {
-      await storeRunStatus({
-        reviewRunStore,
-        checkRunId: synced.checkRunId,
-        status: synced.status,
-      })
-    }
-    return {httpStatus: 200, answer: {status: synced.result}}
+    return queueWork({
+      workflow: checkRunWorkflow,
+      work: {kind: 'thread-sync', ...sync.params, deliveryId: deliveryId ?? undefined},
+      body,
+    })
   }
   if ((event === 'check_run' || event === 'check_suite') && readAction(payload) === 'rerequested') {
     return startReview({workflow, decision: decideRerun({event, payload, deliveryId})})
   }
   if (event === 'check_run') {
     const dismiss = decideDismiss({event, payload})
-    if (!dismiss.dismiss || !dismissCheckRun) {
+    if (!dismiss.dismiss || !checkRunWorkflow) {
       const reason = dismiss.dismiss
         ? 'Dismissing is not set up on this deployment'
         : dismiss.reason
       return {httpStatus: 202, answer: {status: 'ignored', reason}}
     }
-    const dismissal = await dismissCheckRun(dismiss.params)
-    if (dismissal === 'dismissed') {
-      await storeRunStatus({
-        reviewRunStore,
-        checkRunId: dismiss.params.checkRunId,
-        status: 'dismissed',
-      })
-    }
-    return {httpStatus: 200, answer: {status: dismissal}}
+    return queueWork({
+      workflow: checkRunWorkflow,
+      work: {kind: 'dismiss', ...dismiss.params, deliveryId: deliveryId ?? undefined},
+      body,
+    })
   }
   return startReview({workflow, decision: decideReviewRun({event, payload})})
 }
 
-interface StoreRunStatusParams extends SetReviewRunStatusParams {
-  reviewRunStore: HandleReviewWebhookParams['reviewRunStore']
+interface QueueWorkParams {
+  workflow: WorkflowBinding<CheckRunWorkParams>
+  work: CheckRunWorkParams
+  body: Uint8Array
 }
 
-// The stored run is only a record. A failed write must not change the answer
-// to GitHub, so it only warns.
-async function storeRunStatus({reviewRunStore, ...params}: StoreRunStatusParams): Promise<void> {
-  try {
-    await reviewRunStore?.setStatusByCheckRunId(params)
-  } catch (error) {
-    console.warn('Could not store the review run status', {...params, error: String(error)})
-  }
+// A delivery that GitHub sends again keeps its id and its body, so it gets the
+// same instance id.
+async function queueWork({workflow, work, body}: QueueWorkParams): Promise<Delivery> {
+  const once =
+    work.deliveryId?.replaceAll(/[^0-9a-f-]/gi, '') ||
+    (await sha256Hex(new TextDecoder().decode(body)))
+  const created = await createInstance({workflow, id: `${work.kind}-${once}`, params: work})
+  return {httpStatus: 202, answer: {status: created === 'created' ? 'queued' : 'duplicate'}}
 }
 
 interface StartReviewParams {
-  workflow: ReviewWorkflowBinding
+  workflow: WorkflowBinding<ReviewRunParams>
   decision: ReviewRunDecision
 }
 
@@ -470,25 +459,47 @@ async function startReview({workflow, decision}: StartReviewParams): Promise<Del
   if (!decision.start) {
     return {httpStatus: 202, answer: {status: 'ignored', reason: decision.reason}}
   }
+  const {instanceId: id, params} = decision
+  const created = await createInstance({workflow, id, params})
+  return {
+    httpStatus: 202,
+    answer: {status: created === 'created' ? 'started' : 'duplicate'},
+    runId: id,
+  }
+}
+
+interface CreateInstanceParams<Params> {
+  workflow: WorkflowBinding<Params>
+  id: string
+  params: Params
+}
+
+export async function createInstance<Params>({
+  workflow,
+  id,
+  params,
+}: CreateInstanceParams<Params>): Promise<'created' | 'duplicate'> {
   try {
-    await workflow.create({id: decision.instanceId, params: decision.params})
+    await workflow.create({id, params})
+    return 'created'
   } catch (error) {
     // Creating an instance fails when one with the same id exists, for example
     // when GitHub delivers an event again.
-    const exists = await workflow.get(decision.instanceId).then(
+    const exists = await workflow.get(id).then(
       () => true,
       () => false,
     )
     if (!exists) {
       throw error
     }
-    return {httpStatus: 202, answer: {status: 'duplicate'}, runId: decision.instanceId}
+    return 'duplicate'
   }
-  return {httpStatus: 202, answer: {status: 'started'}, runId: decision.instanceId}
 }
 
+const actionPayloadSchema = z.object({action: z.string()})
+
 function readAction(payload: unknown): string | undefined {
-  const parsed = z.object({action: z.string()}).safeParse(payload)
+  const parsed = actionPayloadSchema.safeParse(payload)
   return parsed.success ? parsed.data.action : undefined
 }
 

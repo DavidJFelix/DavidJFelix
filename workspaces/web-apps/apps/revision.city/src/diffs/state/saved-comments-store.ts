@@ -1,20 +1,14 @@
 import {createStoreLogic} from '@xstate/store'
 import * as z from 'zod/mini'
 
+import {
+  commentFileByItemIdSchema,
+  savedCommentEventSchema,
+  savedCommentItemSchema,
+} from '@/diffs/lib/comment-schemas'
 import {isNullish} from '@/diffs/lib/nullish'
 import {removeSavedCommentSidebarEntry} from '@/diffs/lib/remove-saved-comment-sidebar-entry'
-import type {
-  DiffsCommentFileByItemId,
-  DiffsSavedCommentEvent,
-  DiffsSavedCommentItem,
-} from '@/diffs/lib/types'
 import {upsertSavedCommentSidebarEntry} from '@/diffs/lib/upsert-saved-comment-sidebar-entry'
-
-const commentFileByItemIdSchema = z.custom<DiffsCommentFileByItemId>()
-
-const savedCommentEventSchema = z.custom<DiffsSavedCommentEvent>()
-
-const savedCommentItemSchema = z.custom<DiffsSavedCommentItem>()
 
 const savedCommentsContextSchema = z.readonly(
   z.object({sections: z.readonly(z.array(savedCommentItemSchema))}),

@@ -27,6 +27,8 @@ export default defineConfig(({mode}) => ({
       // https://<store>.myshopify.com/api/<version>/graphql.json. Then set the
       // SHOPIFY_STOREFRONT_PUBLIC_TOKEN secret (`cf workers secrets update`).
       SHOPIFY_STOREFRONT_API_URL: bindings.text('https://mock.shop/api'),
+      // The deployed version's id, for the share card route.
+      CF_VERSION_METADATA: bindings.versionMetadata(),
       // The signup form on the landing page calls the Loops (loops.so) Contacts
       // API. If the LOOPS_API_KEY secret is not set (`cf workers secrets update`,
       // or `.dev.vars` locally), each signup shows the error state of the form.

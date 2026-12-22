@@ -1,5 +1,9 @@
 import {ogTags} from '@davidjfelix/og'
-import {createThemeBootstrapScript, type ThemeColorPair} from '@davidjfelix/theme/bootstrap'
+import {
+  createThemeBootstrapScript,
+  type ThemeBootstrapOptions,
+  type ThemeColorPair,
+} from '@davidjfelix/theme/bootstrap'
 import {ThemeProvider} from '@davidjfelix/theme/react'
 import {TanStackDevtools} from '@tanstack/react-devtools'
 import {createRootRoute, HeadContent, ScriptOnce, Scripts} from '@tanstack/react-router'
@@ -16,10 +20,9 @@ const DESCRIPTION =
 // color scheme; matches the bg.canvas semantic token (panda.config.ts).
 const THEME_COLORS: ThemeColorPair = {light: '#ffffff', dark: '#0a0a0a'}
 
-const themeBootstrapScript = createThemeBootstrapScript({
-  storageKey: 'theme',
-  themeColors: THEME_COLORS,
-})
+const THEME_OPTIONS: ThemeBootstrapOptions = {storageKey: 'theme', themeColors: THEME_COLORS}
+
+const themeBootstrapScript = createThemeBootstrapScript(THEME_OPTIONS)
 
 export const Route = createRootRoute({
   head: () => ({
@@ -55,6 +58,10 @@ function useHydrated(): boolean {
   )
 }
 
+const DEVTOOLS_CONFIG = {position: 'bottom-right'} as const
+
+const DEVTOOLS_PLUGINS = [{name: 'Tanstack Router', render: <TanStackRouterDevtoolsPanel />}]
+
 function RootDocument({children}: {children: React.ReactNode}) {
   const hydrated = useHydrated()
   return (
@@ -69,16 +76,8 @@ function RootDocument({children}: {children: React.ReactNode}) {
         {/* Resolves the persisted (or OS) color scheme before first paint so
             the page never flashes the wrong scheme. */}
         <ScriptOnce>{themeBootstrapScript}</ScriptOnce>
-        <ThemeProvider themeColors={THEME_COLORS}>{children}</ThemeProvider>
-        <TanStackDevtools
-          config={{position: 'bottom-right'}}
-          plugins={[
-            {
-              name: 'Tanstack Router',
-              render: <TanStackRouterDevtoolsPanel />,
-            },
-          ]}
-        />
+        <ThemeProvider {...THEME_OPTIONS}>{children}</ThemeProvider>
+        <TanStackDevtools config={DEVTOOLS_CONFIG} plugins={DEVTOOLS_PLUGINS} />
         <Scripts />
       </body>
     </html>

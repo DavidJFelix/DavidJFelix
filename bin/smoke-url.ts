@@ -1,17 +1,24 @@
 #!/usr/bin/env bun
-// Generic URL-based smoke gate for the wrangler apps' per-PR previews. The
-// static/SSR sibling of each app's bin/smoke-local.ts: instead of booting a
-// local production server, it points the SAME checks at a deployed preview URL.
-// A route passes when it returns 200, the body is a complete HTML document, and
-// the first hashed JS/CSS asset it references itself serves. Each route gets a
-// few attempts to cover transient blips; edge propagation after a fresh deploy
-// is bin/await-url-ready.ts's job, gated before this runs. Parameterized by
-// SMOKE_URL (base) + SMOKE_ROUTES so one implementation covers every app and
-// can target a local boot or a remote preview.
+// Generic URL-based smoke gate for the wrangler apps' per-PR previews and
+// production deploys. The deployed sibling of each app's bin/smoke-local.ts:
+// instead of booting a local production server, it points the SAME contract
+// (`checkRoute` from @davidjfelix/smoke) at a deployed URL. A route passes when
+// it serves a complete page with no dev-mode entry that names at least one JS
+// or CSS file on its own origin, every such file serves as a file, and no
+// request redirects to another origin. Each route gets a few attempts to cover
+// transient blips. A preview waits for its new hostname first
+// (bin/await-url-ready.ts). A production deploy sets more attempts, because
+// Cloudflare serves the old and the new version together for a time.
+// Parameterized by SMOKE_URL (base) + SMOKE_ROUTES so one implementation covers
+// every app.
 //
 // SMOKE_PROBES (optional) is a JSON list of requests that must answer one exact
 // status, for example a route that must refuse an unsigned request. A probe
 // sends no credential and never prints the response body.
+//
+// SMOKE_SENTRY_DSN (optional): when the check fails, the script sends one event
+// to that Sentry project. The event gives the app (SMOKE_APP) and the release
+// (SMOKE_RELEASE). The exit code stays 1 also when the send fails.
 //
 // Usage: SMOKE_URL=https://pr-1-app.acct.workers.dev SMOKE_ROUTES=/,/about bun bin/smoke-url.ts
 //
@@ -19,9 +26,12 @@
 // (a service token) or every fetch lands on the login page -- reported as such,
 // never as a passing 200. See bin/cloudflare-access.ts.
 
-import {ACCESS_LOGIN_DETAIL, accessHeaders, isAccessLogin} from './cloudflare-access'
+import {type SmokeFetch, checkRoute} from '@davidjfelix/smoke'
+import * as z from 'zod'
+import {accessHeaders} from './cloudflare-access'
+import {type SentryEvent, sendSentryEvent} from './sentry-event'
 
-export type SmokeProbe = {
+export interface SmokeProbe {
   readonly method: string
   readonly path: string
   readonly status: number
@@ -29,46 +39,7 @@ export type SmokeProbe = {
   readonly bodyIncludes?: string
 }
 
-export type SmokeFetch = (url: URL, init: RequestInit) => Promise<Response>
-
-export type CheckRouteParams = {
-  readonly base: string
-  readonly route: string
-  readonly fetch: SmokeFetch
-  readonly headers: Record<string, string>
-}
-
-// One route passes when it serves a complete HTML document whose first hashed
-// client asset also serves -- the same contract every bin/smoke-local.ts uses,
-// pointed at a remote URL. Returns the problem, or null on a pass.
-export async function checkRoute({
-  base,
-  route,
-  fetch,
-  headers,
-}: CheckRouteParams): Promise<string | null> {
-  const page = await fetch(new URL(route, base), {signal: AbortSignal.timeout(15_000), headers})
-  if (isAccessLogin(page)) {
-    return `${route} -> ${ACCESS_LOGIN_DETAIL}`
-  }
-  if (!page.ok) {
-    return `${route} -> HTTP ${page.status}`
-  }
-  const html = await page.text()
-  if (!/<\/html>/i.test(html)) {
-    return `${route} -> response is not a complete HTML document`
-  }
-  const asset = html.match(/(?:src|href)="(\/[^"]+\.(?:js|css))"/)?.[1]
-  if (asset) {
-    const res = await fetch(new URL(asset, base), {signal: AbortSignal.timeout(15_000), headers})
-    if (!res.ok) {
-      return `${route} asset ${asset} -> HTTP ${res.status}`
-    }
-  }
-  return null
-}
-
-export type CheckProbeParams = {
+export interface CheckProbeParams {
   readonly base: string
   readonly probe: SmokeProbe
   readonly fetch: SmokeFetch
@@ -92,11 +63,12 @@ export async function checkProbe({base, probe, fetch}: CheckProbeParams): Promis
   return null
 }
 
-export type RetryCheckParams = {
+export interface RetryCheckParams {
   readonly check: () => Promise<string | null>
   readonly attempts: number
   readonly retryDelayMs: number
   readonly sleep: (ms: number) => Promise<unknown>
+  readonly logRetry?: (line: string) => void
 }
 
 // Runs `check` until it passes or the attempts run out. Returns null on a pass,
@@ -106,24 +78,48 @@ export async function retryCheck({
   attempts,
   retryDelayMs,
   sleep,
+  logRetry,
 }: RetryCheckParams): Promise<string | null> {
-  let lastProblem = 'unreachable'
-  for (let attempt = 1; attempt <= attempts; attempt++) {
-    try {
-      const problem = await check()
-      if (problem === null) {
-        return null
-      }
-      lastProblem = problem
-    } catch (err) {
-      lastProblem = err instanceof Error ? err.message : String(err)
-    }
-    if (attempt < attempts) {
-      await sleep(retryDelayMs)
-    }
+  if (attempts < 1) {
+    return 'unreachable'
   }
-  return lastProblem
+  let problem: string | null
+  try {
+    problem = await check()
+  } catch (err) {
+    problem = err instanceof Error ? err.message : String(err)
+  }
+  if (problem === null || attempts === 1) {
+    return problem
+  }
+  logRetry?.(`retry after: ${problem} (attempts left: ${attempts - 1})`)
+  await sleep(retryDelayMs)
+  return retryCheck({check, attempts: attempts - 1, retryDelayMs, sleep, logRetry})
 }
+
+export interface SmokeFailureEventParams {
+  readonly app: string
+  readonly url: string
+  readonly release: string | undefined
+  readonly attempts: number
+  readonly problems: ReadonlyArray<string>
+}
+
+// One fingerprint, so each failed run of an app adds an event to one issue.
+export const smokeFailureEvent = ({
+  app,
+  url,
+  release,
+  attempts,
+  problems,
+}: SmokeFailureEventParams): SentryEvent => ({
+  message: ['Production smoke check failed', ...problems].join('\n'),
+  environment: 'production',
+  release,
+  fingerprint: ['production-smoke-check'],
+  tags: {app},
+  extra: {url, attempts, problems},
+})
 
 if (import.meta.main) {
   const base = process.env.SMOKE_URL
@@ -132,30 +128,39 @@ if (import.meta.main) {
     process.exit(1)
   }
   const routes = (process.env.SMOKE_ROUTES ?? '/').split(',')
-  const probes = JSON.parse(process.env.SMOKE_PROBES || '[]') as readonly SmokeProbe[]
+  const probes: readonly SmokeProbe[] = z
+    .array(
+      z.object({
+        method: z.string(),
+        path: z.string(),
+        status: z.number(),
+        bodyIncludes: z.string().optional(),
+      }),
+    )
+    .parse(JSON.parse(process.env.SMOKE_PROBES || '[]'))
   const retry = {
     attempts: Number(process.env.SMOKE_ATTEMPTS ?? 5),
     retryDelayMs: Number(process.env.SMOKE_RETRY_DELAY_MS ?? 5_000),
     sleep: Bun.sleep,
+    logRetry: console.log,
   }
   const headers = accessHeaders(process.env)
 
+  // Routes and probes are independent, so they all run at once.
+  const results = await Promise.all([
+    ...routes.map(async (route) => ({
+      problem: await retryCheck({...retry, check: () => checkRoute({base, route, fetch, headers})}),
+      passed: `OK: ${new URL(route, base).href} serves a working bundle`,
+    })),
+    ...probes.map(async (probe) => ({
+      problem: await retryCheck({...retry, check: () => checkProbe({base, probe, fetch})}),
+      passed: `OK: ${probeName(probe)} answers HTTP ${probe.status}`,
+    })),
+  ])
   const failures: Array<string> = []
-  for (const route of routes) {
-    const problem = await retryCheck({
-      ...retry,
-      check: () => checkRoute({base, route, fetch, headers}),
-    })
+  for (const {problem, passed} of results) {
     if (problem === null) {
-      console.log(`OK: ${new URL(route, base).href} serves a working bundle`)
-    } else {
-      failures.push(problem)
-    }
-  }
-  for (const probe of probes) {
-    const problem = await retryCheck({...retry, check: () => checkProbe({base, probe, fetch})})
-    if (problem === null) {
-      console.log(`OK: ${probeName(probe)} answers HTTP ${probe.status}`)
+      console.log(passed)
     } else {
       failures.push(problem)
     }
@@ -164,6 +169,22 @@ if (import.meta.main) {
   if (failures.length > 0) {
     for (const failure of failures) {
       console.error(`::error::smoke test failed — ${failure}`)
+    }
+    const dsn = process.env.SMOKE_SENTRY_DSN
+    if (dsn) {
+      const event = smokeFailureEvent({
+        app: process.env.SMOKE_APP || new URL(base).host,
+        url: base,
+        release: process.env.SMOKE_RELEASE || undefined,
+        attempts: retry.attempts,
+        problems: failures,
+      })
+      const sent = await sendSentryEvent({dsn, event, fetch})
+      console.log(
+        'eventId' in sent
+          ? `sent Sentry event ${sent.eventId}`
+          : `::warning::the Sentry event was not sent: ${sent.problem}`,
+      )
     }
     process.exit(1)
   }

@@ -1,5 +1,6 @@
 import {expect, test} from 'bun:test'
-import {type SmokeFetch, type SmokeProbe, checkProbe, checkRoute, retryCheck} from './smoke-url'
+import type {SmokeFetch} from '@davidjfelix/smoke'
+import {type SmokeProbe, checkProbe, retryCheck, smokeFailureEvent} from './smoke-url'
 
 const base = 'https://example.com'
 const webhook: SmokeProbe = {method: 'POST', path: '/api/github/webhook', status: 401}
@@ -25,15 +26,6 @@ const fakeFetch = (responses: readonly Response[]) => {
 }
 
 const noSleep = async () => undefined
-
-test('a route passes when the page and its first asset serve', async () => {
-  const {fetch} = fakeFetch([
-    new Response('<html><script src="/assets/app.js"></script></html>'),
-    new Response('ok'),
-  ])
-
-  expect(await checkRoute({base, route: '/', fetch, headers: {}})).toBeNull()
-})
 
 test('a probe passes on its exact status and body text', async () => {
   const {fetch, calls} = fakeFetch([
@@ -80,6 +72,28 @@ test('a probe that fails and then passes passes on retry', async () => {
   expect(delays).toEqual([5])
 })
 
+test('each retry logs the problem of the failed attempt', async () => {
+  const {fetch} = fakeFetch([
+    new Response(null, {status: 502}),
+    new Response(null, {status: 503}),
+    new Response(null, {status: 504}),
+  ])
+  const lines: Array<string> = []
+
+  await retryCheck({
+    check: () => checkProbe({base, probe: webhook, fetch}),
+    attempts: 3,
+    retryDelayMs: 0,
+    sleep: noSleep,
+    logRetry: (line) => lines.push(line),
+  })
+
+  expect(lines).toEqual([
+    'retry after: POST /api/github/webhook -> HTTP 502, wanted HTTP 401 (attempts left: 2)',
+    'retry after: POST /api/github/webhook -> HTTP 503, wanted HTTP 401 (attempts left: 1)',
+  ])
+})
+
 test('a check that never passes returns its last problem', async () => {
   const {fetch} = fakeFetch([new Response(null, {status: 502}), new Response(null, {status: 503})])
 
@@ -91,4 +105,29 @@ test('a check that never passes returns its last problem', async () => {
       sleep: noSleep,
     }),
   ).toBe('POST /api/github/webhook -> HTTP 503, wanted HTTP 401')
+})
+
+test('a failed run becomes one Sentry event with every problem, in one issue per app', () => {
+  const problems = ['/ -> /assets/index-a1.js -> HTTP 404', 'POST /api/github/webhook -> HTTP 503']
+
+  expect(
+    smokeFailureEvent({
+      app: 'revision.city',
+      url: 'https://revision.city',
+      release: 'abc123',
+      attempts: 24,
+      problems,
+    }),
+  ).toEqual({
+    message: [
+      'Production smoke check failed',
+      '/ -> /assets/index-a1.js -> HTTP 404',
+      'POST /api/github/webhook -> HTTP 503',
+    ].join('\n'),
+    environment: 'production',
+    release: 'abc123',
+    fingerprint: ['production-smoke-check'],
+    tags: {app: 'revision.city'},
+    extra: {url: 'https://revision.city', attempts: 24, problems},
+  })
 })

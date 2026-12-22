@@ -1,5 +1,6 @@
 import type {VariantProps} from 'class-variance-authority'
 import {ChevronDown} from 'lucide-react'
+import {useCallback} from 'react'
 import {useStickToBottomContext} from 'use-stick-to-bottom'
 import {Button, type buttonVariants} from '@/components/ui/button'
 import {cn} from '@/lib/utils'
@@ -12,6 +13,10 @@ export type ScrollButtonProps = {
 
 function ScrollButton({className, variant = 'outline', size = 'sm', ...props}: ScrollButtonProps) {
   const {isAtBottom, scrollToBottom} = useStickToBottomContext()
+  // The click event must not reach scrollToBottom, which reads its argument as scroll options.
+  const handleClick = useCallback(() => {
+    void scrollToBottom()
+  }, [scrollToBottom])
 
   return (
     <Button
@@ -19,12 +24,12 @@ function ScrollButton({className, variant = 'outline', size = 'sm', ...props}: S
       size={size}
       className={cn(
         'h-10 w-10 rounded-full transition-all duration-150 ease-out',
-        !isAtBottom
-          ? 'translate-y-0 scale-100 opacity-100'
-          : 'pointer-events-none translate-y-4 scale-95 opacity-0',
+        isAtBottom
+          ? 'pointer-events-none translate-y-4 scale-95 opacity-0'
+          : 'translate-y-0 scale-100 opacity-100',
         className,
       )}
-      onClick={() => scrollToBottom()}
+      onClick={handleClick}
       {...props}
     >
       <ChevronDown className="h-5 w-5" />

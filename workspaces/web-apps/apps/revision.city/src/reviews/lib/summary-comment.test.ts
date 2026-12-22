@@ -1,5 +1,5 @@
 import {expect, test} from 'vitest'
-import {z} from 'zod'
+import * as z from 'zod'
 import type {Finding} from './findings'
 import type {GitHubRequest} from './github-api'
 import {APP_BOT_LOGIN} from './publish-review'
@@ -264,6 +264,8 @@ interface RecordedRequest {
 
 const COMMENTS = 'GET /repos/acme/repo/issues/7/comments?per_page=100&page=1'
 
+const commentBodySchema = z.object({body: z.string()})
+
 function fakeGitHub(comments: unknown[]) {
   const calls: RecordedRequest[] = []
   const request: GitHubRequest = async ({method = 'GET', path, body, schema}) => {
@@ -276,7 +278,7 @@ function fakeGitHub(comments: unknown[]) {
       .map(({method, path, body}) => ({
         method,
         path,
-        body: z.object({body: z.string()}).parse(body).body,
+        body: commentBodySchema.parse(body).body,
       }))
   return {request, writes}
 }
@@ -344,11 +346,12 @@ test('updateSummaryComment throws and writes nothing while another run holds the
   expect(github.writes()).toEqual([])
 })
 
+const request: GitHubRequest = async () => {
+  throw new Error('GitHub is down')
+}
+
 test('updateSummaryComment releases the lock after a failed write', async () => {
   const lock = createMemorySummaryCommentLock()
-  const request: GitHubRequest = async () => {
-    throw new Error('GitHub is down')
-  }
 
   await expect(updateSummaryComment({...pull, lock, request, section: firstRun})).rejects.toThrow(
     'GitHub is down',

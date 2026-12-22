@@ -1,11 +1,11 @@
 import {expect, test} from 'bun:test'
-import type {GhClient, GhResponse} from './comment-revision-city-links'
 import {
   buildCommentBody,
   commitTitle,
   escapeLinkText,
   resolveChangedCommits,
 } from './comment-revision-city-links'
+import type {GhClient, GhResponse} from './github-api'
 
 const repo = 'DavidJFelix/DavidJFelix'
 const sha = (seed: string): string => seed.repeat(40).slice(0, 40)
@@ -213,10 +213,10 @@ test('the PR commit list is walked page by page until a short page', async () =>
   expect(calls.filter((call) => call.startsWith(`GET ${pullsPath}`))).toHaveLength(2)
 })
 
-test('a failing PR commit list is an error, not an empty comment', () => {
+test('a failing PR commit list is an error, not an empty comment', async () => {
   const {gh} = fakeGh({[pullsPath]: () => ({status: 403, body: 'rate limited'})})
 
-  expect(
+  await expect(
     resolveChangedCommits({
       gh,
       repo,

@@ -4,7 +4,11 @@ import {
   type CodebergDiffFileServerOptions,
   loadCodebergDiffFiles,
 } from './codeberg-diff-file-server'
-import {getLoaderErrorStatus} from './loader-error'
+import {
+  assertWithinJSONBound,
+  getExpansionFailure,
+  MAX_EXPANDED_FILE_BYTES,
+} from './diff-file-expansion'
 import {isNullish} from './nullish'
 
 const CHANGE_TYPES: readonly ChangeTypes[] = [
@@ -20,7 +24,7 @@ const CHANGE_TYPES: readonly ChangeTypes[] = [
 // reads public repositories only.
 export async function handleCodebergDiffFileRequest(
   request: Request,
-  options: CodebergDiffFileServerOptions = {},
+  options: Pick<CodebergDiffFileServerOptions, 'fetch'> = {},
 ): Promise<Response> {
   const params = new URL(request.url).searchParams
   const path = params.get('path')
@@ -36,15 +40,15 @@ export async function handleCodebergDiffFileRequest(
   }
 
   try {
-    return createJSONResponse(
-      await loadCodebergDiffFiles({name, path, prevName, type}, options),
-      200,
+    const files = await loadCodebergDiffFiles(
+      {name, path, prevName, type},
+      {fetch: options.fetch, maxFileBytes: MAX_EXPANDED_FILE_BYTES},
     )
+    assertWithinJSONBound(files)
+    return createJSONResponse(files, 200)
   } catch (error) {
-    return createJSONResponse(
-      {error: error instanceof Error ? error.message : 'Unknown error'},
-      getLoaderErrorStatus(error),
-    )
+    const failure = getExpansionFailure({error, fileName: name})
+    return createJSONResponse({error: failure.message}, failure.status)
   }
 }
 

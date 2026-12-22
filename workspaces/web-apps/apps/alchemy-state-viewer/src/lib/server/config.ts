@@ -20,9 +20,7 @@ export interface ResolveStateStoreSettingsParams {
 }
 
 const isSecretBinding = (value: unknown): value is SecretsStoreSecretBinding =>
-  typeof value === 'object' &&
-  value !== null &&
-  typeof (value as SecretsStoreSecretBinding).get === 'function'
+  typeof value === 'object' && value !== null && 'get' in value && typeof value.get === 'function'
 
 const stringValue = (key: string, params: ResolveStateStoreSettingsParams): string | undefined => {
   const fromEnv = params.env[key]?.trim()
@@ -39,7 +37,8 @@ const stringValue = (key: string, params: ResolveStateStoreSettingsParams): stri
 const isFetcherBinding = (value: unknown): value is {fetch: FetchLike} =>
   typeof value === 'object' &&
   value !== null &&
-  typeof (value as {fetch: unknown}).fetch === 'function'
+  'fetch' in value &&
+  typeof value.fetch === 'function'
 
 /**
  * Resolve the state-store connection. The URL comes from the

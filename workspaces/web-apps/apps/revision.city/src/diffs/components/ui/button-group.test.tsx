@@ -12,6 +12,6 @@ test('only the selected item reports a pressed state', () => {
     </ButtonGroup>,
   )
 
-  expect(screen.getByRole('button', {name: 'Comments'})).toHaveAttribute('aria-pressed', 'true')
-  expect(screen.getByRole('button', {name: 'Files'})).toHaveAttribute('aria-pressed', 'false')
+  expect(screen.getByRole('button', {name: 'Comments'})).toBePressed()
+  expect(screen.getByRole('button', {name: 'Files'})).not.toBePressed()
 })

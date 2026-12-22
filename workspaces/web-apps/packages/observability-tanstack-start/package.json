@@ -1,0 +1,41 @@
+{
+  "name": "@davidjfelix/observability-tanstack-start",
+  "private": true,
+  "license": "(MIT OR Apache-2.0)",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/server-routes.ts",
+    "./browser": "./src/browser-start.ts"
+  },
+  "scripts": {
+    "lint": "biome check . && oxlint",
+    "lint:fix": "biome check --write . && oxlint --fix",
+    "format": "oxfmt --check . && prettier --check --no-error-on-unmatched-pattern \"**/*.md\"",
+    "format:fix": "oxfmt . && prettier --write --no-error-on-unmatched-pattern \"**/*.md\"",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --coverage",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@davidjfelix/observability": "workspace:*"
+  },
+  "peerDependencies": {
+    "@sentry/react": "catalog:",
+    "@tanstack/react-router": "catalog:",
+    "posthog-js": "catalog:"
+  },
+  "devDependencies": {
+    "@davidjfelix/tsconfig": "workspace:*",
+    "@sentry/react": "catalog:",
+    "@tanstack/eslint-plugin-router": "catalog:",
+    "@tanstack/react-router": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "posthog-js": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:typescript-7",
+    "vitest": "catalog:"
+  }
+}

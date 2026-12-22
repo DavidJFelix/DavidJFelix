@@ -141,6 +141,7 @@ on:
       - '.config/mise.lock'
       - 'package.json'
       - 'bun.lock'
+      - 'patches/**'
       - 'bunfig.toml'
       - 'turbo.json'
       - 'biome.jsonc'

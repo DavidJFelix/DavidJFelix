@@ -22,6 +22,27 @@ The Rust lints and tests run with the rest of the workspace: `mise run lint:rust
 native build uses X11 only, without Wayland and gamepads, so it needs no system development
 packages.
 
+## Contributing
+
+bevy_lint (`mise run lint:bevy`) denies its lints for the whole workspace, except two that apply to
+one module at a time. `update_schedule` rejects systems in `Update`, and `fixed_update_schedule`
+rejects systems in `FixedUpdate`. Turn on `update_schedule` in a module that holds only physics or
+simulation code. Turn on `fixed_update_schedule` in a module that holds only rendering code. Put the
+deny at the top of the module file, for example `src/physics.rs`:
+
+```rust
+#![cfg_attr(bevy_lint, deny(bevy::update_schedule))]
+```
+
+The crate root (`src/main.rs`) must register the `bevy` lint tool once:
+
+```rust
+#![cfg_attr(bevy_lint, feature(register_tool), register_tool(bevy))]
+```
+
+Only bevy_lint sets `cfg(bevy_lint)`, so stable builds and clippy skip both attributes. A `deny`
+raises a level and does not lower it, so the rule against inline lint overrides allows it.
+
 ## Deploy
 
 `cd-deploy-battleground` deploys from `main` to battleground.davidjfelix.com with `mise run deploy`

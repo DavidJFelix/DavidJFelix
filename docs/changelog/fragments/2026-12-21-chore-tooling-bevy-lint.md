@@ -8,6 +8,9 @@ linter into `target/bevy-lint/`. Renovate moves the pin to each new `lint-v*` ta
 lint-v0.7.0.
 
 The levels are in `[workspace.metadata.bevy_lint]` in the root `Cargo.toml`. Every lint group except
-restriction is at deny. Each restriction lint is at deny too, except `update_schedule` and
-`fixed_update_schedule`, which contradict each other. The game's `Player` component now derives
-`Clone`, `Copy`, `Default`, and `Reflect`, and the app registers it for reflection.
+restriction is at deny, and so are the restriction lints `missing_clone`, `missing_copy`,
+`missing_default`, `missing_reflect`, and `panicking_methods`. `update_schedule` and
+`fixed_update_schedule` stay off for the workspace. A module that holds only physics or only
+rendering code turns one on, as the battleground README shows. For that, the workspace lints declare
+`cfg(bevy_lint)`. The game's `Player` component now derives `Clone`, `Copy`, `Default`, and
+`Reflect`, and the app registers it for reflection.

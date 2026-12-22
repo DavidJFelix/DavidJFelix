@@ -52,6 +52,7 @@
     "@vitest/coverage-v8": "catalog:",
     "cf": "catalog:",
     "drizzle-kit": "catalog:",
+    "eslint-plugin-drizzle": "catalog:",
     "fast-check": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "svelte": "catalog:",

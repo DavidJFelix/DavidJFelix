@@ -448,6 +448,7 @@
         "@vitest/coverage-v8": "catalog:",
         "cf": "catalog:",
         "drizzle-kit": "catalog:",
+        "eslint-plugin-drizzle": "catalog:",
         "fast-check": "catalog:",
         "oxlint-tsgolint": "catalog:",
         "svelte": "catalog:",
@@ -659,6 +660,7 @@
         "@vitest/coverage-v8": "catalog:",
         "cf": "catalog:",
         "drizzle-kit": "catalog:",
+        "eslint-plugin-drizzle": "catalog:",
         "eslint-plugin-jest-dom": "5.12.4",
         "eslint-plugin-testing-library": "catalog:",
         "fast-check": "catalog:",
@@ -957,6 +959,7 @@
     "date-fns": "4.4.0",
     "drizzle-kit": "0.31.11",
     "drizzle-orm": "0.45.4",
+    "eslint-plugin-drizzle": "0.2.3",
     "eslint-plugin-testing-library": "7.16.3",
     "fast-check": "4.11.1",
     "jsdom": "31.3.0",
@@ -987,6 +990,9 @@
     "typescript-7": {
       "typescript": "7.1.2",
     },
+  },
+  "packageExtensions": {
+    "eslint-plugin-drizzle@0.2.3": { "dependencies": ["@typescript-eslint/utils"] },
   },
   "packages": {
     "@adobe/css-tools": ["@adobe/css-tools@4.5.0", "", {}, "sha512-6OzddxPio9UiWTCemp4N8cYLV2ZN1ncRnV1cVGtve7dhPOtRkleRyx32GQCYSwDYgaHU3USMm84tNsvKzRCa1Q=="],
@@ -3546,6 +3552,8 @@
     "escape-string-regexp": ["escape-string-regexp@5.0.0", "", {}, "sha512-/veY75JbMK4j1yjvuUxuVsiS/hr/4iHs9FTT6cgTexxdE0Ly/glccBAkloH/DofkjRbZU3bnoj38mOmhkZ0lHw=="],
 
     "eslint": ["eslint@10.17.0", "", { "dependencies": { "@eslint-community/eslint-utils": "^4.8.0", "@eslint-community/regexpp": "^4.12.2", "@eslint/config-array": "^0.23.7", "@eslint/config-helpers": "^0.7.0", "@eslint/core": "^1.2.1", "@eslint/plugin-kit": "^0.7.3", "@humanfs/node": "^0.16.8", "@humanwhocodes/module-importer": "^1.0.1", "@humanwhocodes/retry": "^0.4.2", "@types/estree": "^1.0.6", "ajv": "^6.14.0", "cross-spawn": "^7.0.6", "debug": "^4.3.2", "escape-string-regexp": "^4.0.0", "eslint-scope": "^9.1.3", "eslint-visitor-keys": "^5.0.1", "espree": "^11.2.0", "esquery": "^1.7.0", "esutils": "^2.0.2", "fast-deep-equal": "^3.1.3", "file-entry-cache": "11.1.5 || >11.1.6 <12", "find-up": "^5.0.0", "glob-parent": "^6.0.2", "ignore": "^5.2.0", "imurmurhash": "^0.1.4", "is-glob": "^4.0.0", "json-stable-stringify-without-jsonify": "^1.0.1", "minimatch": "^11.0.5", "natural-compare": "^1.4.0", "optionator": "^0.9.3" }, "peerDependencies": { "jiti": "*" }, "optionalPeers": ["jiti"], "bin": { "eslint": "bin/eslint.js" } }, "sha512-R1P81bAAOJ6qFbOHejCVcrTNSYJkXGLeCbl5Uv6nCUmJwZ5VhCMp/69aFerVxFLe2hfD14vudMFsI9JeLmoMgQ=="],
+
+    "eslint-plugin-drizzle": ["eslint-plugin-drizzle@0.2.3", "", { "dependencies": { "@typescript-eslint/utils": "^8.76.0" }, "peerDependencies": { "eslint": ">=8.0.0" } }, "sha512-BO+ymHo33IUNoJlC0rbd7HP9EwwpW4VIp49R/tWQF/d2E1K2kgTf0tCXT0v9MSiBr6gGR1LtPwMLapTKEWSg9A=="],
 
     "eslint-plugin-jest-dom": ["eslint-plugin-jest-dom@5.12.4", "", { "dependencies": { "requireindex": "^1.2.0" }, "peerDependencies": { "@testing-library/dom": "^8.0.0 || ^9.0.0 || ^10.0.0", "eslint": "^6.8.0 || ^7.0.0 || ^8.0.0 || ^9.0.0 || ^10.0.0" }, "optionalPeers": ["@testing-library/dom"] }, "sha512-MkCzeD6NlXTW3wQDrSG9/x3g4eKEKIuyc/WK7qVg+DwU6vW9IkWnE34rksdWQHFuA6SUzWF6VhdSIuwPxDVzYA=="],
 

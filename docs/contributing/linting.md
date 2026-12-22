@@ -98,6 +98,22 @@ the rule checks only tests with no parameters or with a second `testInfo` parame
 
 A new app with Playwright tests needs no setup: the root config already covers `*.e2e.test.ts`.
 
+## Drizzle
+
+Each member that uses Drizzle also runs `eslint-plugin-drizzle` as an oxlint JS plugin. The setup is
+the same as for Panda. The rules are in `.config/oxlint-drizzle.jsonc`, both at `error`. Each
+member's `.oxlintrc.jsonc` extends that file and names the plugin in `jsPlugins`. The rules report a
+`delete` without `.where(...)` and an `update(...).set(...)` without `.where(...)`, which change
+every row of the table.
+
+The rules check only calls on an object named `db` (the `drizzleObjectName` option). Without it,
+they also report `delete` on a `Map` or a `Set`. So name each Drizzle database object `db`, or add
+the name to the option. To change every row on purpose, disable the rule on that line and say why.
+The rule message names this case.
+
+To add a Drizzle member, add `eslint-plugin-drizzle` (`catalog:`) to its dev dependencies. Then add
+the shared file and the plugin to its `.oxlintrc.jsonc`.
+
 ## Rust
 
 Rust code follows the same rule, but without an escape hatch. The root `Cargo.toml` denies every

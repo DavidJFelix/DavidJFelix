@@ -103,6 +103,7 @@
     "@vitest/coverage-v8": "catalog:",
     "cf": "catalog:",
     "drizzle-kit": "catalog:",
+    "eslint-plugin-drizzle": "catalog:",
     "eslint-plugin-jest-dom": "5.12.4",
     "eslint-plugin-testing-library": "catalog:",
     "fast-check": "catalog:",

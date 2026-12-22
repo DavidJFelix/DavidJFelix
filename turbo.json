@@ -42,6 +42,7 @@
       // Member .oxlintrc.jsonc files extend these files, so a change to one must rerun lint.
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.config/oxlint-drizzle.jsonc",
         "$TURBO_ROOT$/.config/oxlint-panda.jsonc",
         "$TURBO_ROOT$/.config/oxlint-tanstack-router.jsonc"
       ]

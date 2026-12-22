@@ -94,7 +94,11 @@ function AccountRows({login}: AccountRowsProps) {
       <li className={rowClass}>
         <p className={detailClass}>Sign out in every browser, this one included.</p>
         {/* A plain form POST: the browser follows the redirect and applies the cleared cookie. */}
-        <form method="post" action={getGitHubLogoutEverywhereURL(SETTINGS_PATH)}>
+        <form
+          method="post"
+          action={getGitHubLogoutEverywhereURL(SETTINGS_PATH)}
+          aria-label="Sign out everywhere"
+        >
           <Button type="submit" variant="outline" size="sm">
             Sign out everywhere
           </Button>

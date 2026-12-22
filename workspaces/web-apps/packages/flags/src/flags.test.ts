@@ -62,8 +62,8 @@ test.each([
   expect(decodeFlagOverrides({value, definitions: DEFINITIONS})).toEqual(new Map())
 })
 
-test('decodeFlagOverrides keeps only flags of the list with true or false, whatever the cookie holds', () => {
-  assert(
+test('decodeFlagOverrides keeps only flags of the list with true or false, whatever the cookie holds', async () => {
+  await assert(
     property(anything(), (value) => {
       const overrides = decodeFlagOverrides({value: encode(value), definitions: DEFINITIONS})
 
@@ -76,13 +76,13 @@ test('decodeFlagOverrides keeps only flags of the list with true or false, whate
   )
 })
 
-test('decodeFlagOverrides reads what encodeFlagOverrides wrote', () => {
+test('decodeFlagOverrides reads what encodeFlagOverrides wrote', async () => {
   const overridesArbitrary = record(
     {'local-only': boolean(), everywhere: boolean(), nowhere: boolean()},
     {requiredKeys: []},
   )
 
-  assert(
+  await assert(
     property(overridesArbitrary, (overrides) => {
       expect(
         decodeFlagOverrides({

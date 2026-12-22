@@ -183,7 +183,7 @@ The ownership map above covers quality tooling; this covers the rest of what age
   do **not** carry their own cspell dependency or `spell` script; the root gate covers them.
 - **Oxlint + Biome + oxfmt + typecheck + tests** are per-project scripts in each project's
   package.json, mirrored as mise tasks in its `mise.toml` for working inside one app. Turborepo
-  orchestrates them across the workspace from the root `turbo.json`: `mise run check` at the repo
+  orchestrates them across the workspace from the root `turbo.jsonc`: `mise run check` at the repo
   root runs the whole graph, and one `ci-web-apps.yml` workflow does the same in CI.
   `mise run check:all` runs that graph, each harness check (`ci-harnesses.yml`), and the root-level
   checks in one command. What actually executes is decided by the dependency graph and the cache,
@@ -191,7 +191,7 @@ The ownership map above covers quality tooling; this covers the rest of what age
   it.
 - **Repo-root files** that no workspace member owns are gated by `ci-repo.yml`. The root
   `mise run format` task runs oxfmt over two globs: every file at the root (`package.json`,
-  `turbo.json`, `tsconfig.json`, the lint and format configs), and the root-owned directories
+  `turbo.jsonc`, `tsconfig.json`, the lint and format configs), and the root-owned directories
   (`bin/`, the session hook in `.claude/hooks/`, `.config/`, `.github/`, `.vscode/`, and the
   battleground scripts). Biome lints its own configs. The TypeScript in `bin/`, the session hook,
   and `workspaces/battleground` gets the same checks as a web app: `mise run typecheck:scripts`

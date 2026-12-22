@@ -488,18 +488,18 @@ const workflowPaths = async (name: string): Promise<readonly string[]> => {
 
 const turboGlobalDependencies = async (): Promise<readonly string[]> => {
   const turbo: unknown = Bun.JSONC.parse(
-    await Bun.file(new URL('../turbo.json', import.meta.url)).text(),
+    await Bun.file(new URL('../turbo.jsonc', import.meta.url)).text(),
   )
   return isRecord(turbo) && isStringList(turbo.globalDependencies) ? turbo.globalDependencies : []
 }
 
 test('shared deploy tooling is every workflow path that turbo does not track', async () => {
-  // Turbo turns a change to a package, the lockfile, turbo.json, or a global
+  // Turbo turns a change to a package, the lockfile, turbo.jsonc, or a global
   // dependency into affected apps by itself.
   const turboTracked = new Set([
     'workspaces/web-apps/**',
     'bun.lock',
-    'turbo.json',
+    'turbo.jsonc',
     ...(await turboGlobalDependencies()),
   ])
   const paths = await Promise.all(

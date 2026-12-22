@@ -20,7 +20,7 @@ export const useSimpleNumberKeys = {
           context.report({
             node: key,
             message:
-              'Write the key as a base 10 number, without `_` and without the `n` of a BigInt.',
+              'Write the key as a base 10 number without `_`. Write a BigInt key as a string.',
           })
         }
       },

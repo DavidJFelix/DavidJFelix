@@ -19,14 +19,18 @@ function getRootName(node: ESTree.Node): string | undefined {
   }
 }
 
+const INLINE_CALLBACKS = new Set(['ArrowFunctionExpression', 'FunctionExpression'])
+const CALLBACK_REFERENCES = new Set(['CallExpression', 'Identifier', 'MemberExpression'])
+
 function isTestCall(node: ESTree.Node) {
-  return (
-    node.type === 'CallExpression' &&
-    TEST_FUNCTIONS.has(getRootName(node.callee) ?? '') &&
-    node.arguments.length > 1 &&
-    node.arguments.some(
-      ({type}) => type === 'ArrowFunctionExpression' || type === 'FunctionExpression',
-    )
+  if (node.type !== 'CallExpression' || !TEST_FUNCTIONS.has(getRootName(node.callee) ?? '')) {
+    return false
+  }
+  const [title, ...rest] = node.arguments
+  // Playwright's `test.skip(condition, description)` registers no test.
+  const hasTitle = title?.type === 'TemplateLiteral' || title?.type === 'Literal'
+  return rest.some(
+    ({type}) => INLINE_CALLBACKS.has(type) || (hasTitle && CALLBACK_REFERENCES.has(type)),
   )
 }
 

@@ -13,6 +13,7 @@ testRule({
     "export const test = base.extend({}); test.use({}); test.skip(a, 'b')",
     "export function testAll() { test('a', () => {}) }",
     'a(); export const b = 1',
+    {code: "test('a', () => {}); exports = 1", filename: 'file.cjs'},
   ],
   invalid: [
     "test('a', () => {}); export const a = 1",
@@ -28,5 +29,7 @@ testRule({
     "test('a', () => {}); export = 1",
     {code: "test('a', () => {}); module.exports = 1", filename: 'file.cjs'},
     {code: "test('a', () => {}); module.exports.a = 1", filename: 'file.cjs'},
+    {code: "test('a', () => {}); exports.a = 1", filename: 'file.cjs'},
+    {code: "test('a', () => {}); exports.a.b = 1", filename: 'file.cjs'},
   ],
 })

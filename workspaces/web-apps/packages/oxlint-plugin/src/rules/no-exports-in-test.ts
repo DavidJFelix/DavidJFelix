@@ -28,14 +28,17 @@ function isTestCall(node: ESTree.Node) {
   )
 }
 
-function isModuleExports(node: ESTree.Node): boolean {
+function isCommonJsExport(node: ESTree.Node): boolean {
+  if (node.type !== 'MemberExpression') {
+    return false
+  }
+  const {object, property} = node
+  if (object.type !== 'Identifier') {
+    return isCommonJsExport(object)
+  }
   return (
-    node.type === 'MemberExpression' &&
-    ((node.object.type === 'Identifier' &&
-      node.object.name === 'module' &&
-      node.property.type === 'Identifier' &&
-      node.property.name === 'exports') ||
-      isModuleExports(node.object))
+    object.name === 'exports' ||
+    (object.name === 'module' && property.type === 'Identifier' && property.name === 'exports')
   )
 }
 
@@ -64,7 +67,7 @@ export const noExportsInTest = {
       ExportNamedDeclaration: report,
       TSExportAssignment: report,
       AssignmentExpression(node) {
-        if (isModuleExports(node.left)) {
+        if (isCommonJsExport(node.left)) {
           report(node)
         }
       },

@@ -24,6 +24,8 @@ testRule({
     'a = <link href="https://fonts.googleapis.com/css2?family=K&display=auto" />',
     'a = <link href="https://fonts.googleapis.com/css2?family=K&display=block" />',
     'a = <link href="https://fonts.googleapis.com/css2?family=K&display=fallback" />',
+    'a = <link href="https://fonts.googleapis.com/css2?family=K&display=sawp" />',
+    'a = <link href="https://fonts.googleapis.com/css2?family=K&display=" />',
     'a = <link href={"https://fonts.googleapis.com/css2?family=K"} />',
     'a = <link href={`https://fonts.googleapis.com/css2?family=K`} />',
   ],

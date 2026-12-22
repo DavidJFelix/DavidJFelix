@@ -2,7 +2,7 @@ import type {Rule} from '@oxlint/plugins'
 
 import {getAttribute, getStaticValue, isNamed} from '../jsx-elements.ts'
 
-const BLOCKING_DISPLAYS = new Set([null, 'auto', 'block', 'fallback'])
+const ALLOWED_DISPLAYS = new Set<string | null>(['optional', 'swap'])
 
 export const useGoogleFontDisplay = {
   meta: {
@@ -17,7 +17,7 @@ export const useGoogleFontDisplay = {
           isNamed({element: node, name: 'link'}) &&
           typeof href === 'string' &&
           href.startsWith('https://fonts.googleapis.com/css') &&
-          BLOCKING_DISPLAYS.has(new URL(href.replaceAll('&amp;', '&')).searchParams.get('display'))
+          !ALLOWED_DISPLAYS.has(new URL(href.replaceAll('&amp;', '&')).searchParams.get('display'))
         ) {
           context.report({
             node,

@@ -61,8 +61,11 @@ export default defineConfig(({mode}) => {
         ...sharedEnv,
         // The D1 database behind src/lib/server/db/schema.ts. drizzle-kit
         // writes its migrations to drizzle/ (`mise run db:generate`); the
-        // production deploy applies them before `cf deploy`.
-        DB: bindings.d1({name: 'monicandavid-com', id: 'c9a92d20-9a49-4608-ae06-efc48d934cd3'}),
+        // production deploy applies them before `cf deploy`. D1 database
+        // `monicandavid-com`, by id only: Cloudflare does not keep a binding's
+        // database name, so with a name cf stops the deploy after a secret
+        // update.
+        DB: bindings.d1({id: 'c9a92d20-9a49-4608-ae06-efc48d934cd3'}),
       },
     },
   }

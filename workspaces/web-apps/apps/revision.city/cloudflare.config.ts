@@ -107,8 +107,9 @@ export default defineConfig(({mode}) => {
           // A database apart from production's. Main's deploy applies the
           // drizzle/ migrations to it (`devD1DatabaseId` in
           // bin/plan-affected-apps.ts). The previews share it and apply no
-          // migrations of their own.
-          DB: bindings.d1({name: 'revision-city-dev', id: '049aa621-3f9d-4f84-84b5-a36140cac59d'}),
+          // migrations of their own. The binding names the database by id
+          // only (D1 database `revision-city-dev`): see `DB` below.
+          DB: bindings.d1({id: '049aa621-3f9d-4f84-84b5-a36140cac59d'}),
         },
       },
     }
@@ -174,7 +175,10 @@ export default defineConfig(({mode}) => {
           worker: 'revision-city-harness-opencode',
           exportName: 'ReviewAgent',
         }),
-        DB: bindings.d1({name: 'revision-city', id: 'e62e3ce1-5045-4b3f-a557-b05a13b0095f'}),
+        // D1 database `revision-city`, by id only. Cloudflare does not keep a
+        // binding's database name, so with a name cf sees a difference after
+        // each secret update and stops the deploy.
+        DB: bindings.d1({id: 'e62e3ce1-5045-4b3f-a557-b05a13b0095f'}),
         ...(mode === 'development' ? localSecrets : {}),
       },
     },

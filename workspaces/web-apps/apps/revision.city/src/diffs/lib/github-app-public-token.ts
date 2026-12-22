@@ -1,4 +1,4 @@
-import {z} from 'zod'
+import * as z from 'zod'
 import type {GitHubFetch} from '@/lib/github-http'
 import {createGitHubRequest} from '@/reviews/lib/github-api'
 import {createAppJwt, type GitHubAppKey} from '@/reviews/lib/github-app-auth'

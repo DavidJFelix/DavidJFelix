@@ -42,7 +42,7 @@ test('escape closes the search dialog', async ({page}) => {
   await expect(dialog).toBeVisible()
 
   await page.keyboard.press('Escape')
-  await expect(dialog).not.toBeVisible()
+  await expect(dialog).toBeHidden()
 })
 
 test('search reports when nothing matches and recovers when the query changes', async ({page}) => {
@@ -56,7 +56,7 @@ test('search reports when nothing matches and recovers when the query changes', 
   // editing the query withdraws the stale empty-state verdict
   await dialog.getByRole('searchbox').fill('shipposting')
   await expect(dialog.getByRole('link', {name: /Shipposting/}).first()).toBeVisible()
-  await expect(dialog.getByText(/No results for/)).not.toBeVisible()
+  await expect(dialog.getByText(/No results for/)).toBeHidden()
 })
 
 test('search works from a blog post page', async ({page}) => {

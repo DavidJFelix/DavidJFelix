@@ -30,6 +30,7 @@
     "macos",
     "people-names",
     "pierre",
+    "playwright",
     "vim",
     "web-platform",
     "wasm",
@@ -105,6 +106,11 @@
       "name": "pierre",
       "path": "dictionaries/pierre.txt",
       "description": "Pierre ecosystem vocabulary (diffs viewer port provenance)",
+    },
+    {
+      "name": "playwright",
+      "path": "dictionaries/playwright.txt",
+      "description": "Playwright API tokens (e2e tests, lint rule names)",
     },
     {
       "name": "rust-extra",

@@ -42,30 +42,23 @@ async function tabTo(page: Page, target: Locator, pressesLeft = MAX_TAB_PRESSES)
   return tabTo(page, target, pressesLeft - 1)
 }
 
-async function readOutline(target: Locator): Promise<{style: string; color: string; text: string}> {
+async function hasTextColorOutline(target: Locator): Promise<boolean> {
   return target.evaluate((element) => {
     const computed = getComputedStyle(element)
-    return {style: computed.outlineStyle, color: computed.outlineColor, text: computed.color}
+    return computed.outlineStyle === 'solid' && computed.outlineColor === computed.color
   })
-}
-
-async function expectTextColorOutline(page: Page, name: string): Promise<void> {
-  const target = page.getByRole('button', {name})
-  await tabTo(page, target)
-  // The Button recipe transitions colors, so wait for the outline color to settle.
-  await expect
-    .poll(async () => {
-      const outline = await readOutline(target)
-      return outline.style === 'solid' && outline.color === outline.text
-    })
-    .toBe(true)
 }
 
 test('keyboard focus shows a text color outline on a chrome button and a sidebar toggle', async ({
   page,
 }) => {
   await openDiff(page)
+  const displaySettings = page.getByRole('button', {name: 'Display settings'})
+  const diffStats = page.getByRole('button', {name: 'Diff Stats'})
 
-  await expectTextColorOutline(page, 'Display settings')
-  await expectTextColorOutline(page, 'Diff Stats')
+  // The Button recipe transitions colors, so poll until the outline color settles.
+  await tabTo(page, displaySettings)
+  await expect.poll(() => hasTextColorOutline(displaySettings)).toBe(true)
+  await tabTo(page, diffStats)
+  await expect.poll(() => hasTextColorOutline(diffStats)).toBe(true)
 })

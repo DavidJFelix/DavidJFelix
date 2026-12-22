@@ -7,11 +7,12 @@ interface OperandParams {
   operator: ESTree.LogicalOperator
 }
 
+function isUndefined(node: ESTree.Node) {
+  return node.type === 'Identifier' && node.name === 'undefined'
+}
+
 function isNullish(node: ESTree.Node) {
-  return (
-    (node.type === 'Literal' && node.value === null) ||
-    (node.type === 'Identifier' && node.name === 'undefined')
-  )
+  return (node.type === 'Literal' && node.value === null) || isUndefined(node)
 }
 
 const message = 'Use an optional chain (`?.`).'
@@ -29,9 +30,19 @@ function getChecked({node, operator}: OperandParams) {
   if (operator === '||') {
     return node.type === 'UnaryExpression' && node.operator === '!' ? node.argument : undefined
   }
-  return node.type === 'BinaryExpression' && node.operator.startsWith('!=') && isNullish(node.right)
+  // `a !== null` lets `undefined` through, so `?.` can change the result.
+  return node.type === 'BinaryExpression' && node.operator === '!=' && isNullish(node.right)
     ? node.left
     : node
+}
+
+function getRead({node, operator}: OperandParams) {
+  return operator === '&&' &&
+    node.type === 'BinaryExpression' &&
+    node.operator === '!==' &&
+    isUndefined(node.right)
+    ? node.left
+    : getChecked({node, operator})
 }
 
 function getCompared({node, operator}: OperandParams) {
@@ -89,7 +100,7 @@ export const preferOptionalChain = {
 
     function isLink(node: ESTree.LogicalExpression) {
       const checked = getLastChecked(node)
-      const next = getChecked({node: node.right, operator: node.operator})
+      const next = getRead({node: node.right, operator: node.operator})
       return (
         checked !== undefined &&
         next !== undefined &&

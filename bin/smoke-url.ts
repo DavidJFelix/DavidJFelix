@@ -17,8 +17,10 @@
 // sends no credential and never prints the response body.
 //
 // SMOKE_SENTRY_DSN (optional): when the check fails, the script sends one event
-// to that Sentry project. The event gives the app (SMOKE_APP) and the release
-// (SMOKE_RELEASE). The exit code stays 1 also when the send fails.
+// to that Sentry project. SMOKE_HONEYCOMB_KEY (optional): after each run, pass
+// or fail, the script sends one event to the Honeycomb dataset
+// `production-smoke`. Both events give the app (SMOKE_APP) and the commit
+// (SMOKE_RELEASE). A failed send does not change the exit code.
 //
 // Usage: SMOKE_URL=https://pr-1-app.acct.workers.dev SMOKE_ROUTES=/,/about bun bin/smoke-url.ts
 //
@@ -29,6 +31,7 @@
 import {type SmokeFetch, checkRoute} from '@davidjfelix/smoke'
 import * as z from 'zod'
 import {accessHeaders} from './cloudflare-access'
+import {sendHoneycombEvent} from './honeycomb-event'
 import {type SentryEvent, sendSentryEvent} from './sentry-event'
 
 export interface SmokeProbe {
@@ -71,17 +74,22 @@ export interface RetryCheckParams {
   readonly logRetry?: (line: string) => void
 }
 
-// Runs `check` until it passes or the attempts run out. Returns null on a pass,
-// else the last problem.
+export interface RetryCheckResult {
+  // The problem of the last attempt, or null on a pass.
+  readonly problem: string | null
+  readonly attemptsUsed: number
+}
+
+// Runs `check` until it passes or the attempts run out.
 export async function retryCheck({
   check,
   attempts,
   retryDelayMs,
   sleep,
   logRetry,
-}: RetryCheckParams): Promise<string | null> {
+}: RetryCheckParams): Promise<RetryCheckResult> {
   if (attempts < 1) {
-    return 'unreachable'
+    return {problem: 'unreachable', attemptsUsed: 0}
   }
   let problem: string | null
   try {
@@ -90,11 +98,12 @@ export async function retryCheck({
     problem = err instanceof Error ? err.message : String(err)
   }
   if (problem === null || attempts === 1) {
-    return problem
+    return {problem, attemptsUsed: 1}
   }
   logRetry?.(`retry after: ${problem} (attempts left: ${attempts - 1})`)
   await sleep(retryDelayMs)
-  return retryCheck({check, attempts: attempts - 1, retryDelayMs, sleep, logRetry})
+  const rest = await retryCheck({check, attempts: attempts - 1, retryDelayMs, sleep, logRetry})
+  return {...rest, attemptsUsed: rest.attemptsUsed + 1}
 }
 
 export interface SmokeFailureEventParams {
@@ -119,6 +128,32 @@ export const smokeFailureEvent = ({
   fingerprint: ['production-smoke-check'],
   tags: {app},
   extra: {url, attempts, problems},
+})
+
+export interface SmokeRunFieldsParams {
+  readonly app: string
+  readonly url: string
+  readonly release: string | undefined
+  readonly attemptsUsed: number
+  readonly secondsWaited: number
+  readonly problems: ReadonlyArray<string>
+}
+
+export const smokeRunFields = ({
+  app,
+  url,
+  release,
+  attemptsUsed,
+  secondsWaited,
+  problems,
+}: SmokeRunFieldsParams): Record<string, string | number> => ({
+  app,
+  url,
+  ...(release === undefined ? {} : {sha: release}),
+  result: problems.length === 0 ? 'pass' : 'fail',
+  attempts_used: attemptsUsed,
+  seconds_waited: Math.round(secondsWaited * 10) / 10,
+  ...(problems[0] === undefined ? {} : {first_problem: problems[0]}),
 })
 
 if (import.meta.main) {
@@ -146,17 +181,19 @@ if (import.meta.main) {
   }
   const headers = accessHeaders(process.env)
 
+  const startedAt = performance.now()
   // Routes and probes are independent, so they all run at once.
   const results = await Promise.all([
     ...routes.map(async (route) => ({
-      problem: await retryCheck({...retry, check: () => checkRoute({base, route, fetch, headers})}),
+      ...(await retryCheck({...retry, check: () => checkRoute({base, route, fetch, headers})})),
       passed: `OK: ${new URL(route, base).href} serves a working bundle`,
     })),
     ...probes.map(async (probe) => ({
-      problem: await retryCheck({...retry, check: () => checkProbe({base, probe, fetch})}),
+      ...(await retryCheck({...retry, check: () => checkProbe({base, probe, fetch})})),
       passed: `OK: ${probeName(probe)} answers HTTP ${probe.status}`,
     })),
   ])
+  const secondsWaited = (performance.now() - startedAt) / 1000
   const failures: Array<string> = []
   for (const {problem, passed} of results) {
     if (problem === null) {
@@ -170,26 +207,56 @@ if (import.meta.main) {
     for (const failure of failures) {
       console.error(`::error::smoke test failed — ${failure}`)
     }
-    const dsn = process.env.SMOKE_SENTRY_DSN
-    if (dsn) {
-      const event = smokeFailureEvent({
-        app: process.env.SMOKE_APP || new URL(base).host,
-        url: base,
-        release: process.env.SMOKE_RELEASE || undefined,
-        attempts: retry.attempts,
-        problems: failures,
-      })
-      const sent = await sendSentryEvent({dsn, event, fetch})
-      console.log(
-        'eventId' in sent
-          ? `sent Sentry event ${sent.eventId}`
-          : `::warning::the Sentry event was not sent: ${sent.problem}`,
-      )
+  } else {
+    console.log(`all ${routes.length} route(s) serve a working bundle`)
+    if (probes.length > 0) {
+      console.log(`all ${probes.length} probe(s) answer as expected`)
     }
-    process.exit(1)
   }
-  console.log(`all ${routes.length} route(s) serve a working bundle`)
-  if (probes.length > 0) {
-    console.log(`all ${probes.length} probe(s) answer as expected`)
+
+  const run = {
+    app: process.env.SMOKE_APP || new URL(base).host,
+    url: base,
+    release: process.env.SMOKE_RELEASE || undefined,
+    problems: failures,
+  }
+  const dsn = process.env.SMOKE_SENTRY_DSN
+  const honeycombKey = process.env.SMOKE_HONEYCOMB_KEY
+  const reports = await Promise.all([
+    dsn && failures.length > 0
+      ? sendSentryEvent({
+          dsn,
+          event: smokeFailureEvent({...run, attempts: retry.attempts}),
+          fetch,
+        }).then((sent) =>
+          'eventId' in sent
+            ? `sent Sentry event ${sent.eventId}`
+            : `::warning::the Sentry event was not sent: ${sent.problem}`,
+        )
+      : undefined,
+    honeycombKey
+      ? sendHoneycombEvent({
+          key: honeycombKey,
+          dataset: 'production-smoke',
+          fields: smokeRunFields({
+            ...run,
+            attemptsUsed: Math.max(...results.map((result) => result.attemptsUsed)),
+            secondsWaited,
+          }),
+          fetch,
+        }).then((problem) =>
+          problem === null
+            ? 'sent Honeycomb event'
+            : `::warning::the Honeycomb event was not sent: ${problem}`,
+        )
+      : undefined,
+  ])
+  for (const report of reports) {
+    if (report !== undefined) {
+      console.log(report)
+    }
+  }
+  if (failures.length > 0) {
+    process.exit(1)
   }
 }

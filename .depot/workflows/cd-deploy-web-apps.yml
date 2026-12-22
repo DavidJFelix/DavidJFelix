@@ -196,7 +196,8 @@ jobs:
       #
       # A failure also goes as one event to the app's Sentry project, through
       # the DSN that the build gives the browser. An app without a DSN sends
-      # nothing.
+      # nothing. Each run, pass or fail, goes as one event to the Honeycomb
+      # dataset `production-smoke`; without the key it sends nothing.
       - name: smoke production
         if: matrix.app.productionUrl != ''
         working-directory: ${{ github.workspace }}
@@ -209,6 +210,7 @@ jobs:
           SMOKE_APP: ${{ matrix.app.dir }}
           SMOKE_RELEASE: ${{ github.sha }}
           SMOKE_SENTRY_DSN: ${{ vars[format('SENTRY_DSN_{0}', matrix.app.envSuffix)] }}
+          SMOKE_HONEYCOMB_KEY: ${{ secrets.HONEYCOMB_INGEST_KEY }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: bun bin/smoke-url.ts

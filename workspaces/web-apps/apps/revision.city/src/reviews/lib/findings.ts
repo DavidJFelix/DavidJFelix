@@ -173,7 +173,7 @@ const MAX_QUOTE_LENGTH = 400
 const MAX_CONCLUSION_LENGTH = 1300
 const MAX_PROOF_PATH_LENGTH = 200
 
-export interface IsInChunkParams {
+interface IsInChunkParams {
   chunk: ReviewChunk
   rendered: RenderedChunk
   finding: ModelFinding
@@ -181,10 +181,71 @@ export interface IsInChunkParams {
 
 // A finding about another file is not in the chunk, even with a label of the
 // chunk. Its comment would show on an unrelated line.
-export function isInChunk({chunk, rendered, finding}: IsInChunkParams): boolean {
-  const {path, label} = finding
-  const isSameFile = path === undefined || path === null || path === chunk.path
-  return isSameFile && rendered.newLineByLabel.has(label)
+function isInChunk({chunk, rendered, finding}: IsInChunkParams): boolean {
+  return isSameFile({chunk, finding}) && rendered.newLineByLabel.has(finding.label)
+}
+
+export type PlacedFinding =
+  | {outcome: 'kept'; finding: ModelFinding}
+  | {outcome: 'repaired'; finding: ModelFinding; given: ModelFinding}
+  | {outcome: 'dropped'; finding: ModelFinding; reason: 'other file' | 'label not in chunk'}
+
+export interface PlaceFindingsParams {
+  chunk: ReviewChunk
+  rendered: RenderedChunk
+  findings: readonly ModelFinding[]
+}
+
+// Models often give the file line number from a read_file result as the label.
+// When a finding names the file of the chunk and its number is a new-file line
+// of the chunk, the label of that line replaces the number.
+export function placeFindings({chunk, rendered, findings}: PlaceFindingsParams): PlacedFinding[] {
+  const labelByNewLine = new Map(
+    [...rendered.newLineByLabel].map(([label, newLine]) => [newLine, label]),
+  )
+  return findings.map((finding): PlacedFinding => {
+    if (!isSameFile({chunk, finding})) {
+      return {outcome: 'dropped', finding, reason: 'other file'}
+    }
+    if (rendered.newLineByLabel.has(finding.label)) {
+      return {outcome: 'kept', finding}
+    }
+    // Without a path, the number can be a line of another file that the model read.
+    const label = finding.path === chunk.path ? labelByNewLine.get(finding.label) : undefined
+    if (label === undefined) {
+      return {outcome: 'dropped', finding, reason: 'label not in chunk'}
+    }
+    return {
+      outcome: 'repaired',
+      finding: {...finding, label, ...repairedEnd({finding, labelByNewLine})},
+      given: finding,
+    }
+  })
+}
+
+interface RepairedEndParams {
+  finding: ModelFinding
+  labelByNewLine: ReadonlyMap<number, number>
+}
+
+// An end that is not a new-file line of the chunk is not certain, so the range
+// becomes one line. A suggestion replaces the full range, so it goes too.
+function repairedEnd({finding, labelByNewLine}: RepairedEndParams): Partial<ModelFinding> {
+  const {endLabel} = finding
+  if (endLabel === undefined || endLabel === null) {
+    return {}
+  }
+  const label = labelByNewLine.get(endLabel)
+  return label === undefined ? {endLabel: null, suggestion: null} : {endLabel: label}
+}
+
+interface IsSameFileParams {
+  chunk: ReviewChunk
+  finding: ModelFinding
+}
+
+function isSameFile({chunk, finding: {path}}: IsSameFileParams): boolean {
+  return path === undefined || path === null || path === chunk.path
 }
 
 // Maps chunk-local labels back to new-file lines. A finding that is not in the

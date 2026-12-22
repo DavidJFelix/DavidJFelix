@@ -11,5 +11,7 @@ nothrow
 resvg
 takumi
 tsgolint
+# oxc's Rust port of the TypeScript compiler (npm package tsrs)
+tsrs
 unenv
 unwasm

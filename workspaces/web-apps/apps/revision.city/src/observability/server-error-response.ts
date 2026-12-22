@@ -2,12 +2,18 @@ import {SENTRY_TUNNEL_ROUTE} from '@davidjfelix/observability'
 import type {SeverityLevel} from '@sentry/cloudflare'
 import {templateSiteUrl} from '@/lib/telemetry-scrub'
 
-export type CaptureMessage = (message: string, level: SeverityLevel) => void
+export interface ServerErrorReport {
+  error: Error
+  level: SeverityLevel
+  fingerprint: string[]
+}
+
+export type CaptureServerError = (report: ServerErrorReport) => void
 
 export interface ReportServerErrorResponseParams {
   request: Request
   response: Response
-  captureMessage: CaptureMessage
+  captureServerError: CaptureServerError
 }
 
 // withSentry captures only thrown errors. A route that catches a failure and
@@ -27,7 +33,7 @@ export interface ReportServerErrorResponseParams {
 export function reportServerErrorResponse({
   request,
   response,
-  captureMessage,
+  captureServerError,
 }: ReportServerErrorResponseParams): void {
   if (response.status < 500 || request.signal.aborted) {
     return
@@ -37,5 +43,11 @@ export function reportServerErrorResponse({
     return
   }
   const route = templateSiteUrl({url: pathname, origin})
-  captureMessage(`${request.method} ${route} answered ${response.status}`, 'error')
+  const error = new Error(`${request.method} ${route} answered ${response.status}`)
+  error.name = 'ServerErrorResponse'
+  captureServerError({
+    error,
+    level: 'error',
+    fingerprint: ['server-error-response', request.method, route, String(response.status)],
+  })
 }

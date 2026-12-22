@@ -6,9 +6,11 @@
 // it serves a complete page with no dev-mode entry that names at least one JS
 // or CSS file on its own origin, every such file serves as a file, and no
 // request redirects to another origin. Each route gets a few attempts to cover
-// transient blips; edge propagation after a fresh deploy is
-// bin/await-url-ready.ts's job, gated before this runs. Parameterized by
-// SMOKE_URL (base) + SMOKE_ROUTES so one implementation covers every app.
+// transient blips. A preview waits for its new hostname first
+// (bin/await-url-ready.ts). A production deploy sets more attempts, because
+// Cloudflare serves the old and the new version together for a time.
+// Parameterized by SMOKE_URL (base) + SMOKE_ROUTES so one implementation covers
+// every app.
 //
 // SMOKE_PROBES (optional) is a JSON list of requests that must answer one exact
 // status, for example a route that must refuse an unsigned request. A probe
@@ -61,6 +63,7 @@ export interface RetryCheckParams {
   readonly attempts: number
   readonly retryDelayMs: number
   readonly sleep: (ms: number) => Promise<unknown>
+  readonly logRetry?: (line: string) => void
 }
 
 // Runs `check` until it passes or the attempts run out. Returns null on a pass,
@@ -70,6 +73,7 @@ export async function retryCheck({
   attempts,
   retryDelayMs,
   sleep,
+  logRetry,
 }: RetryCheckParams): Promise<string | null> {
   if (attempts < 1) {
     return 'unreachable'
@@ -83,8 +87,9 @@ export async function retryCheck({
   if (problem === null || attempts === 1) {
     return problem
   }
+  logRetry?.(`retry after: ${problem} (attempts left: ${attempts - 1})`)
   await sleep(retryDelayMs)
-  return retryCheck({check, attempts: attempts - 1, retryDelayMs, sleep})
+  return retryCheck({check, attempts: attempts - 1, retryDelayMs, sleep, logRetry})
 }
 
 if (import.meta.main) {
@@ -108,6 +113,7 @@ if (import.meta.main) {
     attempts: Number(process.env.SMOKE_ATTEMPTS ?? 5),
     retryDelayMs: Number(process.env.SMOKE_RETRY_DELAY_MS ?? 5_000),
     sleep: Bun.sleep,
+    logRetry: console.log,
   }
   const headers = accessHeaders(process.env)
 

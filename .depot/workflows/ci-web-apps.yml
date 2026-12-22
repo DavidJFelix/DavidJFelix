@@ -6,8 +6,8 @@ name: CI web-apps
 # packages/theme re-runs only its consumers and everything else restores from
 # cache. A new app or package needs no edit here: the filter below has one glob
 # for each workspace tree, and the dependency graph does the rest. The root
-# files in the filter are turbo.json, bun.lock, the globalDependencies that
-# turbo.json lists, and the root files in its task inputs.
+# files in the filter are turbo.jsonc, bun.lock, the globalDependencies that
+# turbo.jsonc lists, and the root files in its task inputs.
 on:
   push:
     branches: [main]
@@ -21,7 +21,7 @@ on:
       - 'bun.lock'
       - 'patches/**'
       - 'bunfig.toml'
-      - 'turbo.json'
+      - 'turbo.jsonc'
       - 'biome.jsonc'
       - '.oxlintrc.jsonc'
       - '.config/oxlint-drizzle.jsonc'
@@ -44,7 +44,7 @@ on:
       - 'bun.lock'
       - 'patches/**'
       - 'bunfig.toml'
-      - 'turbo.json'
+      - 'turbo.jsonc'
       - 'biome.jsonc'
       - '.oxlintrc.jsonc'
       - '.config/oxlint-drizzle.jsonc'
@@ -85,7 +85,7 @@ jobs:
       - name: turbo run
         run: bun run turbo run typecheck lint format build test --continue
 
-  # Never cached (turbo.json sets cache: false): the smoke boot is the gate
+  # Never cached (turbo.jsonc sets cache: false): the smoke boot is the gate
   # that proves a deployable app still serves. The build it depends on does
   # restore from cache. Runs serially -- see the mise task for why.
   smoke:

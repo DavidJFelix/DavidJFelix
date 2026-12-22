@@ -98,7 +98,7 @@ run = [
 ]
 dir = "{{config_root}}"
 
-# oxlint is type-aware here. tsgolint reads the root tsconfig.json for bin/ and
+# oxlint is type-aware here. tsrs reads the root tsconfig.json for bin/ and
 # the hook, and workspaces/battleground/tsconfig.json for the battleground.
 [tasks."lint:scripts"]
 description = "Lint the bin/ scripts, the session hook, and the battleground scripts (oxlint)"

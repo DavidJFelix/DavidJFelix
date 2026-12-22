@@ -40,9 +40,9 @@
     "eslint-plugin-testing-library": "catalog:",
     "fast-check": "catalog:",
     "jsdom": "catalog:",
-    "oxlint-tsgolint": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:typescript-7",
     "vitest": "catalog:"
   }

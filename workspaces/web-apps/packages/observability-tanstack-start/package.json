@@ -31,10 +31,10 @@
     "@tanstack/eslint-plugin-router": "catalog:",
     "@tanstack/react-router": "catalog:",
     "@vitest/coverage-v8": "catalog:",
-    "oxlint-tsgolint": "catalog:",
     "posthog-js": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:typescript-7",
     "vitest": "catalog:"
   }

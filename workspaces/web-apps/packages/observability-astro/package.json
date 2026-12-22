@@ -35,8 +35,8 @@
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "astro": "catalog:",
-    "oxlint-tsgolint": "catalog:",
     "posthog-js": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:typescript-7",
     "vitest": "catalog:"
   }

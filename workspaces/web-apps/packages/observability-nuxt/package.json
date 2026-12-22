@@ -32,8 +32,8 @@
     "@vitest/coverage-v8": "catalog:",
     "h3": "2.1.2",
     "nitropack": "2.14.0",
-    "oxlint-tsgolint": "catalog:",
     "posthog-js": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:typescript-7",
     "vitest": "catalog:"
   }

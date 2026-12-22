@@ -68,8 +68,8 @@
     "@vitest/coverage-v8": "catalog:",
     "cf": "catalog:",
     "gray-matter": "4.0.3",
-    "oxlint-tsgolint": "catalog:",
     "pagefind": "1.6.0",
+    "tsrs": "catalog:",
     "typescript": "catalog:typescript-6",
     "vitest": "catalog:"
   }

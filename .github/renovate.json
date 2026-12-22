@@ -230,8 +230,8 @@
       "groupName": "earendil pi packages"
     },
     {
-      "description": "oxlint and oxfmt (repo-root package.json) and the oxlint plugins (the root catalog) all track the oxc project's release train, so group every update type into a single PR that moves every manifest together",
-      "matchPackageNames": ["oxlint", "oxfmt", "oxlint-tailwindcss", "oxlint-tsgolint"],
+      "description": "oxlint and oxfmt (repo-root package.json), the oxlint plugins, and tsrs, which gives oxlint its type information (the root catalog), all track the oxc project's release train, so group every update type into a single PR that moves every manifest together",
+      "matchPackageNames": ["oxlint", "oxfmt", "oxlint-tailwindcss", "tsrs"],
       "groupName": "oxc packages"
     },
     {

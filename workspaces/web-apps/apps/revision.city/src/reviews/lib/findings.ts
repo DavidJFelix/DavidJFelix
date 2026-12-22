@@ -197,8 +197,8 @@ export interface PlaceFindingsParams {
 }
 
 // Models often give the file line number from a read_file result as the label.
-// A number past the labels of the chunk that is a new-file line of the chunk
-// can only be that line, so the label of the line replaces it.
+// When a finding names the file of the chunk and its number is a new-file line
+// of the chunk, the label of that line replaces the number.
 export function placeFindings({chunk, rendered, findings}: PlaceFindingsParams): PlacedFinding[] {
   const labelByNewLine = new Map(
     [...rendered.newLineByLabel].map(([label, newLine]) => [newLine, label]),

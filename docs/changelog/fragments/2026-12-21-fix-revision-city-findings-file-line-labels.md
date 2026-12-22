@@ -8,4 +8,5 @@ a new-file line of the piece. Then the finding posts on the line the model named
 is repaired the same way. An end that is not a new-file line of the piece makes the range one line
 and drops its suggestion. Nothing else is repaired. Each repaired or dropped finding writes a
 `finding outside chunk` event. The event gives the engine, the reviewer, the path, the label given,
-the number of labels in the piece, and the reason.
+the number of labels in the piece, the new labels of a repaired finding, and the reason of a dropped
+finding.

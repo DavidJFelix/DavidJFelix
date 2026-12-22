@@ -16,6 +16,10 @@
 // status, for example a route that must refuse an unsigned request. A probe
 // sends no credential and never prints the response body.
 //
+// SMOKE_SENTRY_DSN (optional): when the check fails, the script sends one event
+// to that Sentry project. The event gives the app (SMOKE_APP) and the release
+// (SMOKE_RELEASE). The exit code stays 1 also when the send fails.
+//
 // Usage: SMOKE_URL=https://pr-1-app.acct.workers.dev SMOKE_ROUTES=/,/about bun bin/smoke-url.ts
 //
 // A host behind Cloudflare Access needs CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET
@@ -25,6 +29,7 @@
 import {type SmokeFetch, checkRoute} from '@davidjfelix/smoke'
 import * as z from 'zod'
 import {accessHeaders} from './cloudflare-access'
+import {type SentryEvent, sendSentryEvent} from './sentry-event'
 
 export interface SmokeProbe {
   readonly method: string
@@ -92,6 +97,30 @@ export async function retryCheck({
   return retryCheck({check, attempts: attempts - 1, retryDelayMs, sleep, logRetry})
 }
 
+export interface SmokeFailureEventParams {
+  readonly app: string
+  readonly url: string
+  readonly release: string | undefined
+  readonly attempts: number
+  readonly problems: ReadonlyArray<string>
+}
+
+// One fingerprint, so each failed run of an app adds an event to one issue.
+export const smokeFailureEvent = ({
+  app,
+  url,
+  release,
+  attempts,
+  problems,
+}: SmokeFailureEventParams): SentryEvent => ({
+  message: ['Production smoke check failed', ...problems].join('\n'),
+  environment: 'production',
+  release,
+  fingerprint: ['production-smoke-check'],
+  tags: {app},
+  extra: {url, attempts, problems},
+})
+
 if (import.meta.main) {
   const base = process.env.SMOKE_URL
   if (!base) {
@@ -140,6 +169,22 @@ if (import.meta.main) {
   if (failures.length > 0) {
     for (const failure of failures) {
       console.error(`::error::smoke test failed — ${failure}`)
+    }
+    const dsn = process.env.SMOKE_SENTRY_DSN
+    if (dsn) {
+      const event = smokeFailureEvent({
+        app: process.env.SMOKE_APP || new URL(base).host,
+        url: base,
+        release: process.env.SMOKE_RELEASE || undefined,
+        attempts: retry.attempts,
+        problems: failures,
+      })
+      const sent = await sendSentryEvent({dsn, event, fetch})
+      console.log(
+        'eventId' in sent
+          ? `sent Sentry event ${sent.eventId}`
+          : `::warning::the Sentry event was not sent: ${sent.problem}`,
+      )
     }
     process.exit(1)
   }

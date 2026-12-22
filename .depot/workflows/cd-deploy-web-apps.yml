@@ -193,6 +193,10 @@ jobs:
       # for a time. A page of one version can then name a file that the other
       # does not have. On revision.city that lasted more than 25 seconds, so
       # the retries wait up to two minutes.
+      #
+      # A failure also goes as one event to the app's Sentry project, through
+      # the DSN that the build gives the browser. An app without a DSN sends
+      # nothing.
       - name: smoke production
         if: matrix.app.productionUrl != ''
         working-directory: ${{ github.workspace }}
@@ -202,6 +206,9 @@ jobs:
           SMOKE_PROBES: ${{ toJSON(matrix.app.probes) }}
           SMOKE_ATTEMPTS: '24'
           SMOKE_RETRY_DELAY_MS: '5000'
+          SMOKE_APP: ${{ matrix.app.dir }}
+          SMOKE_RELEASE: ${{ github.sha }}
+          SMOKE_SENTRY_DSN: ${{ vars[format('SENTRY_DSN_{0}', matrix.app.envSuffix)] }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: bun bin/smoke-url.ts

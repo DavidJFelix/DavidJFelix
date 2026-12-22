@@ -16,23 +16,30 @@ const PUBLIC_READ_PERMISSIONS = {metadata: 'read'}
 // Installation tokens last an hour. A token is not used in its last 5 minutes.
 const TOKEN_REFRESH_MARGIN_MS = 5 * 60 * 1000
 
+// Every caller waits on the same mint, so one GitHub answer that never comes
+// would hold them all; each mint request ends after this.
+const MINT_REQUEST_TIMEOUT_MS = 3000
+
 const installationsSchema = z.array(z.object({id: z.number()}))
 const installationTokenSchema = z.object({token: z.string(), expires_at: z.string()})
 
 export interface CreateAppPublicTokenSourceParams extends GitHubAppKey {
   fetch?: GitHubFetch
   now?: () => number
+  requestTimeoutMs?: number
 }
 
 export function createAppPublicTokenSource({
   clientId,
   privateKey,
-  fetch: fetchImpl,
+  fetch: fetchImpl = fetch,
   now = Date.now,
+  requestTimeoutMs = MINT_REQUEST_TIMEOUT_MS,
 }: CreateAppPublicTokenSourceParams): AppPublicTokenSource {
   const request = createGitHubRequest({
     token: () => createAppJwt({clientId, privateKey, nowSeconds: Math.floor(now() / 1000)}),
-    fetch: fetchImpl,
+    fetch: (input, init) =>
+      fetchImpl(input, {...init, signal: AbortSignal.timeout(requestTimeoutMs)}),
   })
   let current: {token: string; expiresAtMs: number} | undefined
   let pending: Promise<string | undefined> | undefined

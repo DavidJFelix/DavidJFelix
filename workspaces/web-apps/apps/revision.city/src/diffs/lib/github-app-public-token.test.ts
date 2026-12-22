@@ -109,3 +109,25 @@ test('gives no token when GitHub refuses, and asks again on the next call', asyn
   expect(await tokenSource()).toBeUndefined()
   expect(fetchImpl).toHaveBeenCalledTimes(2)
 })
+
+test('gives no token when GitHub never answers, and asks again on the next call', async () => {
+  const fetchImpl = vi.fn<GitHubFetch>(
+    (_, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new Error('aborted'))
+        })
+      }),
+  )
+  const tokenSource = createAppPublicTokenSource({
+    clientId: 'Iv1.app',
+    privateKey: PRIVATE_KEY,
+    fetch: fetchImpl,
+    now: () => NOW,
+    requestTimeoutMs: 5,
+  })
+
+  expect(await tokenSource()).toBeUndefined()
+  expect(await tokenSource()).toBeUndefined()
+  expect(fetchImpl).toHaveBeenCalledTimes(2)
+})

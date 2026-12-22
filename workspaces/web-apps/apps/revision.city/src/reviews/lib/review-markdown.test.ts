@@ -409,8 +409,8 @@ const hostileMarkdown = array(constantFrom(...HOSTILE_PARTS), {maxLength: 20}).m
 
 const QUOTE_BLOCK = ['CodeText', 'FencedCode', 'ListItem', 'BulletList', 'ListItem', 'BulletList']
 
-test('formatFindingComment keeps the proof section out of each code block that the body opens', () => {
-  assert(
+test('formatFindingComment keeps the proof section out of each code block that the body opens', async () => {
+  await assert(
     property(hostileMarkdown, (body) => {
       const comment = formatComment({body, proof})
 
@@ -419,8 +419,8 @@ test('formatFindingComment keeps the proof section out of each code block that t
   )
 })
 
-test('formatFindingComment keeps the end of the proof section out of each code block that the conclusion opens', () => {
-  assert(
+test('formatFindingComment keeps the end of the proof section out of each code block that the conclusion opens', async () => {
+  await assert(
     property(hostileMarkdown, (conclusion) => {
       const comment = formatComment({proof: {quotes: proof.quotes, conclusion}})
 
@@ -429,8 +429,8 @@ test('formatFindingComment keeps the end of the proof section out of each code b
   )
 })
 
-test('formatFindingComment keeps each text of a quote in its place in the list', () => {
-  assert(
+test('formatFindingComment keeps each text of a quote in its place in the list', async () => {
+  await assert(
     property(hostileMarkdown, hostileMarkdown, hostileMarkdown, (quote, claim, unresolvedPath) => {
       const comment = formatComment({
         proof: {

@@ -40,12 +40,12 @@ test.each([
   expect(countJSONStringBytes(text, Infinity)).toBe(jsonStringBytes(text))
 })
 
-test('counts the JSON bytes of any UTF-16 text as JSON.stringify writes them', () => {
+test('counts the JSON bytes of any UTF-16 text as JSON.stringify writes them', async () => {
   const anyCodeUnit = integer({min: 0, max: 0xffff}).map((code) => String.fromCharCode(code))
   const surrogate = integer({min: 0xd800, max: 0xdfff}).map((code) => String.fromCharCode(code))
   const anyText = string({unit: oneof(anyCodeUnit, surrogate)})
 
-  assert(
+  await assert(
     property(anyText, (text) => {
       expect(countJSONStringBytes(text, Infinity)).toBe(jsonStringBytes(text))
     }),

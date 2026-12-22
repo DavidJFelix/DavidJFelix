@@ -6,8 +6,8 @@ instinct: a config file should be as local, as discoverable-without-clutter, and
 the tool allows.
 
 This guide is the reference; the live config lives in `.config/`, root `biome.jsonc` /
-`.oxlintrc.jsonc` / `.oxfmtrc.json` / `.prettierrc.json` / `turbo.json`, and each app's own configs.
-For which tool owns which concern, see [tooling-standard.md](tooling-standard.md).
+`.oxlintrc.jsonc` / `.oxfmtrc.json` / `.prettierrc.json` / `turbo.jsonc`, and each app's own
+configs. For which tool owns which concern, see [tooling-standard.md](tooling-standard.md).
 
 ## 1. Prefer `.config/`; research before defaulting to the repo root
 

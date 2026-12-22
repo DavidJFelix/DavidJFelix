@@ -22,7 +22,7 @@ on:
       - 'bun.lock'
       - 'patches/**'
       - 'bunfig.toml'
-      - 'turbo.json'
+      - 'turbo.jsonc'
       - 'bin/**'
       - '.depot/workflows/cd-deploy-web-apps.yml'
       - '.depot/actions/setup-web-apps/**'

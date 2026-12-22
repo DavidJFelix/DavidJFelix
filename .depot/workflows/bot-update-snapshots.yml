@@ -19,7 +19,7 @@ on:
       - 'bun.lock'
       - 'patches/**'
       - 'bunfig.toml'
-      - 'turbo.json'
+      - 'turbo.jsonc'
       - 'bin/**'
       - '.depot/workflows/bot-update-snapshots.yml'
       - '.depot/actions/setup-web-apps/**'

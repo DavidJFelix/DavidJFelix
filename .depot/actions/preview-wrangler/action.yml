@@ -121,8 +121,8 @@ runs:
     # Cloudflare needs time to serve a new upload everywhere. The first upload of
     # a PR can answer 404 on its new pr-<N> hostname. A later upload shares that
     # hostname with the previous one, which can still answer. The steps below
-    # start only after every route serves and only this upload answers
-    # (bin/await-url-ready.ts).
+    # start only after every route serves and all sampled requests reach this
+    # upload (bin/await-url-ready.ts).
     - name: await preview ready
       shell: bash
       env:

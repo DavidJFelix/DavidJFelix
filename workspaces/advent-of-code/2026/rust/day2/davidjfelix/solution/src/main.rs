@@ -8,7 +8,7 @@ use chumsky::primitive::{choice, just};
 const INPUT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../inputs/day2.txt");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Symbol {
+enum WaypointColor {
     Red,
     Orange,
     Yellow,
@@ -17,14 +17,70 @@ enum Symbol {
     Violet,
 }
 
-fn symbol_parser<'src>() -> impl Parser<'src, &'src str, Symbol, extra::Err<Rich<'src, char>>> {
+impl WaypointColor {
+    const fn calc_next_waypoint_color_distance(self, next: Self) -> u64 {
+        match self {
+            Self::Red => match next {
+                Self::Red => 6,
+                Self::Orange => 1,
+                Self::Yellow => 2,
+                Self::Green => 3,
+                Self::Blue => 4,
+                Self::Violet => 5,
+            },
+            Self::Orange => match next {
+                Self::Red => 5,
+                Self::Orange => 6,
+                Self::Yellow => 1,
+                Self::Green => 2,
+                Self::Blue => 3,
+                Self::Violet => 4,
+            },
+            Self::Yellow => match next {
+                Self::Red => 4,
+                Self::Orange => 5,
+                Self::Yellow => 6,
+                Self::Green => 1,
+                Self::Blue => 2,
+                Self::Violet => 3,
+            },
+            Self::Green => match next {
+                Self::Red => 3,
+                Self::Orange => 4,
+                Self::Yellow => 5,
+                Self::Green => 6,
+                Self::Blue => 1,
+                Self::Violet => 2,
+            },
+            Self::Blue => match next {
+                Self::Red => 2,
+                Self::Orange => 3,
+                Self::Yellow => 4,
+                Self::Green => 5,
+                Self::Blue => 6,
+                Self::Violet => 1,
+            },
+            Self::Violet => match next {
+                Self::Red => 1,
+                Self::Orange => 2,
+                Self::Yellow => 3,
+                Self::Green => 4,
+                Self::Blue => 5,
+                Self::Violet => 6,
+            },
+        }
+    }
+}
+
+fn waypoint_color_parser<'src>()
+-> impl Parser<'src, &'src str, WaypointColor, extra::Err<Rich<'src, char>>> {
     choice((
-        just('r').to(Symbol::Red),
-        just('o').to(Symbol::Orange),
-        just('y').to(Symbol::Yellow),
-        just('g').to(Symbol::Green),
-        just('b').to(Symbol::Blue),
-        just('v').to(Symbol::Violet),
+        just('r').to(WaypointColor::Red),
+        just('o').to(WaypointColor::Orange),
+        just('y').to(WaypointColor::Yellow),
+        just('g').to(WaypointColor::Green),
+        just('b').to(WaypointColor::Blue),
+        just('v').to(WaypointColor::Violet),
     ))
 }
 
@@ -49,32 +105,55 @@ mod tests {
     use chumsky::Parser;
     use test_case::test_case;
 
-    use super::{Symbol, part_one, part_two, symbol_parser};
+    use super::{WaypointColor, part_one, part_two, waypoint_color_parser};
 
     const EXAMPLE: &str = "";
 
-    #[test_case("r", Symbol::Red; "r is red")]
-    #[test_case("o", Symbol::Orange; "o is orange")]
-    #[test_case("y", Symbol::Yellow; "y is yellow")]
-    #[test_case("g", Symbol::Green; "g is green")]
-    #[test_case("b", Symbol::Blue; "b is blue")]
-    #[test_case("v", Symbol::Violet; "v is violet")]
-    fn symbol_parser_reads_a_letter(input: &str, expected: Symbol) {
+    #[test_case("r", WaypointColor::Red; "r is red")]
+    #[test_case("o", WaypointColor::Orange; "o is orange")]
+    #[test_case("y", WaypointColor::Yellow; "y is yellow")]
+    #[test_case("g", WaypointColor::Green; "g is green")]
+    #[test_case("b", WaypointColor::Blue; "b is blue")]
+    #[test_case("v", WaypointColor::Violet; "v is violet")]
+    fn waypoint_color_parser_reads_a_letter(input: &str, expected: WaypointColor) {
         assert_eq!(
-            symbol_parser().parse(input).into_result().ok(),
+            waypoint_color_parser().parse(input).into_result().ok(),
             Some(expected),
-            "symbol of {input:?}"
+            "waypoint color of {input:?}"
         );
     }
 
     #[test_case(""; "empty input")]
     #[test_case("x"; "unknown letter")]
     #[test_case("7"; "digit")]
-    fn symbol_parser_rejects(input: &str) {
+    fn waypoint_color_parser_rejects(input: &str) {
         assert_eq!(
-            symbol_parser().parse(input).into_result().ok(),
+            waypoint_color_parser().parse(input).into_result().ok(),
             None,
             "{input:?} must not parse"
+        );
+    }
+
+    const WAYPOINT_COLORS: [WaypointColor; 6] = [
+        WaypointColor::Red,
+        WaypointColor::Orange,
+        WaypointColor::Yellow,
+        WaypointColor::Green,
+        WaypointColor::Blue,
+        WaypointColor::Violet,
+    ];
+
+    #[test_case(WaypointColor::Red, [6, 1, 2, 3, 4, 5]; "from red")]
+    #[test_case(WaypointColor::Orange, [5, 6, 1, 2, 3, 4]; "from orange")]
+    #[test_case(WaypointColor::Yellow, [4, 5, 6, 1, 2, 3]; "from yellow")]
+    #[test_case(WaypointColor::Green, [3, 4, 5, 6, 1, 2]; "from green")]
+    #[test_case(WaypointColor::Blue, [2, 3, 4, 5, 6, 1]; "from blue")]
+    #[test_case(WaypointColor::Violet, [1, 2, 3, 4, 5, 6]; "from violet")]
+    fn calc_next_waypoint_color_distance_to_each_color(color: WaypointColor, expected: [u64; 6]) {
+        assert_eq!(
+            WAYPOINT_COLORS.map(|next| color.calc_next_waypoint_color_distance(next)),
+            expected,
+            "distances from {color:?} to {WAYPOINT_COLORS:?}"
         );
     }
 

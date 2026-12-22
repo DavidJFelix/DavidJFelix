@@ -190,9 +190,9 @@ jobs:
       # without Access ignore the headers.
       #
       # After a deploy, Cloudflare serves the old and the new version together
-      # for a time. A page of one version can then name a file that only the
-      # other has. On revision.city that lasted more than 25 seconds, so the
-      # retries wait up to two minutes.
+      # for a time. A page of one version can then name a file that the other
+      # does not have. On revision.city that lasted more than 25 seconds, so
+      # the retries wait up to two minutes.
       - name: smoke production
         if: matrix.app.productionUrl != ''
         working-directory: ${{ github.workspace }}

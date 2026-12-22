@@ -155,7 +155,7 @@ async function probeInstallationToken(): Promise<unknown> {
   const installations = await fetch('https://api.github.com/app/installations', {
     headers: {...API_HEADERS, Authorization: `Bearer ${jwt}`},
   })
-  const list = (await installations.json()) as {id: number; account?: {login?: string}}[]
+  const list = await installations.json<{id: number; account?: {login?: string}}[]>()
   if (!installations.ok || list.length === 0) {
     return {installationsStatus: installations.status}
   }
@@ -168,7 +168,7 @@ async function probeInstallationToken(): Promise<unknown> {
       body: JSON.stringify({permissions: {metadata: 'read'}}),
     },
   )
-  const {token} = (await minted.json()) as {token?: string}
+  const {token} = await minted.json<{token?: string}>()
   if (!minted.ok || token === undefined) {
     return {mintStatus: minted.status}
   }
@@ -181,7 +181,7 @@ async function probeInstallationToken(): Promise<unknown> {
       const response = await fetch(`https://api.github.com${path}`, {
         headers: {...API_HEADERS, Authorization: `Bearer ${token}`},
       })
-      const pull = (await response.json()) as {base?: {sha?: string}; head?: {sha?: string}}
+      const pull = await response.json<{base?: {sha?: string}; head?: {sha?: string}}>()
       const compare = await fetch(
         `https://api.github.com${path.replace(/\/pulls\/\d+$/, '')}/compare/${pull.base?.sha}...${pull.head?.sha}`,
         {
@@ -233,10 +233,7 @@ async function handleProbe(request: Request): Promise<Response> {
   const requested = Number(new URL(request.url).searchParams.get('rounds') ?? '1')
   const rounds = Math.min(Math.max(Number.isFinite(requested) ? requested : 1, 1), MAX_ROUNDS)
   const results = await runRounds({round: 0, rounds})
-  return Response.json(
-    {colo: (request as {cf?: {colo?: string}}).cf?.colo, results},
-    {headers: {'Cache-Control': 'no-store'}},
-  )
+  return Response.json({colo: request.cf?.colo, results}, {headers: {'Cache-Control': 'no-store'}})
 }
 
 export const Route = createFileRoute('/api/debug/github-egress')({

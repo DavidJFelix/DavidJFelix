@@ -58,7 +58,7 @@ export const DiffsStats = memo(function DiffsStats({
             // Same keyboard focus outline as CHROME_ICON_BUTTON_CLASS.
             _focusVisible: {
               outline: '[2px solid]',
-              outlineColor: 'currentColor !important',
+              outlineColor: 'current !important',
               outlineOffset: '[1px]',
             },
           })}

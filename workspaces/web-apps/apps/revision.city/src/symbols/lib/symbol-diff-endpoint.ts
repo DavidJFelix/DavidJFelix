@@ -57,6 +57,7 @@ export interface SymbolDiffResult {
 export interface SymbolDiffEndpointOptions {
   credentials?: GitHubAuthOptions['credentials']
   fetch?: CodebergDiffFileServerOptions['fetch']
+  readAccounts?: GitHubAuthOptions['readAccounts']
 }
 
 interface DiffFiles {
@@ -107,6 +108,7 @@ export async function handleSymbolDiffRequest(
   const auth = await resolveGitHubAuth(request, {
     credentials: options.credentials,
     fetch: options.fetch,
+    readAccounts: options.readAccounts,
   })
   const token = auth.session?.accessToken
   const credentials = isNullish(token)
@@ -150,15 +152,15 @@ function createResultStream({
 
   return new ReadableStream({
     async start(controller) {
+      // Each reader takes the next file when it finishes one, until the queue is empty.
       const readNext = async (): Promise<void> => {
-        while (queue.length > 0) {
-          const file = queue.shift()
-          if (file === undefined) {
-            return
-          }
-          const result = await computeResult({file, readFiles})
-          controller.enqueue(encoder.encode(`${JSON.stringify(result)}\n`))
+        const file = queue.shift()
+        if (file === undefined) {
+          return
         }
+        const result = await computeResult({file, readFiles})
+        controller.enqueue(encoder.encode(`${JSON.stringify(result)}\n`))
+        return readNext()
       }
 
       await Promise.all(

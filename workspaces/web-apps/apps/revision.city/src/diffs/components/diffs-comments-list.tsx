@@ -1,7 +1,7 @@
 // cSpell:ignore ochin Convo -- theme/icon names
 import type {AnnotationSide} from '@pierre/diffs'
 import {IconConvoFill, IconPlus} from '@pierre/icons'
-import {type MouseEvent, memo} from 'react'
+import {type MouseEvent, memo, useCallback} from 'react'
 
 import {css, cx} from 'styled-system/css'
 import {isNullish} from '@/diffs/lib/nullish'
@@ -111,8 +111,9 @@ export const DiffsCommentsList = memo(function DiffsCommentsList({
                 justifyContent: 'center',
                 rounded: '[4px]',
                 verticalAlign: 'top',
-                _light: {color: 'white', bg: '[rgb(0, 159, 255)]'},
-                _dark: {bg: '[rgb(0, 159, 255)]', color: 'black'},
+                color: 'white',
+                bg: 'diffs.modified',
+                _dark: {color: 'black'},
               })}
             >
               <IconPlus />
@@ -156,32 +157,11 @@ export const DiffsCommentsList = memo(function DiffsCommentsList({
               {section.path}
             </div>
           ) : (
-            <button
-              type="button"
-              className={css({
-                color: 'diffs.muted.foreground',
-                _hover: {color: 'diffs.foreground'},
-                display: 'block',
-                w: 'full',
-                cursor: 'pointer',
-                p: '3',
-                pb: '2',
-                textAlign: 'left',
-                fontSize: 'sm',
-                lineHeight: '[1.25rem]',
-                fontWeight: 'medium',
-                wordBreak: 'break-all',
-                outline: 'none',
-                _focusVisible: {boxShadow: '[0 0 0 2px var(--ring)]'},
-              })}
-              onClick={(event) => {
-                handleRowClick(event, () => {
-                  onSelectItem(section.itemId)
-                })
-              }}
-            >
-              <span className={css({userSelect: 'text'})}>{section.path}</span>
-            </button>
+            <SectionPathButton
+              itemId={section.itemId}
+              path={section.path}
+              onSelectItem={onSelectItem}
+            />
           )}
           <div
             className={css({
@@ -194,86 +174,7 @@ export const DiffsCommentsList = memo(function DiffsCommentsList({
             })}
           >
             {section.comments.map((comment) => (
-              <button
-                key={comment.key}
-                type="button"
-                // Card surface, hover, and border come from the themed
-                // chrome (set on the sidebar wrapper) so cards stay
-                // on-palette for mixed-light/dark themes like slack-ochin
-                // (light-typed but uses a dark navy sidebar). The
-                // hardcoded fallbacks cover the brief window before the
-                // Shiki theme resolves on first render.
-                // No `transition-colors` here: the bg / border / text
-                // colors are driven by CSS variables that flip the entire
-                // chrome on every theme swap, so a smooth color transition
-                // on each card visibly trails the rest of the UI (header,
-                // file tree, diff body) which snap instantly. Hover bg is
-                // snappy enough without an interpolated transition.
-                className={css({
-                  display: 'flex',
-                  w: 'full',
-                  cursor: 'pointer',
-                  alignItems: 'flex-start',
-                  gap: '2',
-                  borderBottomWidth: '1px',
-                  borderColor: 'var(--diffs-card-border, rgb(0 0 0 / 0.1))',
-                  bg: 'var(--diffs-card-bg, var(--card))',
-                  p: '3',
-                  textAlign: 'left',
-                  fontSize: 'sm',
-                  lineHeight: '[1.25rem]',
-                  outline: 'none',
-                  _first: {roundedTop: 'diffs.lg'},
-                  _last: {roundedBottom: 'diffs.lg', borderBottomWidth: '0'},
-                  _hover: {bg: 'var(--diffs-card-hover-bg, var(--muted))'},
-                  _focusVisible: {boxShadow: '[0 0 0 2px var(--ring)]'},
-                  _dark: {
-                    borderColor: 'var(--diffs-card-border, rgb(255 255 255 / 0.15))',
-                  },
-                })}
-                onClick={(event) => {
-                  handleRowClick(event, () => onSelectComment?.(comment))
-                }}
-              >
-                <CommentAuthorAvatar seed={comment.author} className={css({w: '5', h: '5'})} />
-                <div
-                  className={css({
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'flex-start',
-                    gap: '0.5',
-                    userSelect: 'text',
-                  })}
-                >
-                  <div
-                    className={css({
-                      color: 'diffs.muted.foreground',
-                      display: 'flex',
-                      gap: '1',
-                    })}
-                  >
-                    {comment.author} commented on{' '}
-                    <span
-                      className={cx(
-                        getCommentLineClassName(comment.side, comment.lineType),
-                        css({fontWeight: 'medium'}),
-                      )}
-                    >
-                      {getCommentLineLabel(comment.side, comment.lineNumber, comment.lineType)}
-                    </span>
-                  </div>
-                  <p
-                    className={css({
-                      color: 'diffs.foreground',
-                      w: 'full',
-                      overflowWrap: 'break-word',
-                      whiteSpace: 'pre-wrap',
-                    })}
-                  >
-                    {comment.message}
-                  </p>
-                </div>
-              </button>
+              <CommentCard key={comment.key} comment={comment} onSelectComment={onSelectComment} />
             ))}
           </div>
         </section>
@@ -281,3 +182,137 @@ export const DiffsCommentsList = memo(function DiffsCommentsList({
     </div>
   )
 })
+
+interface SectionPathButtonProps {
+  itemId: string
+  path: string
+  onSelectItem: (itemId: string) => void
+}
+
+function SectionPathButton({itemId, path, onSelectItem}: SectionPathButtonProps) {
+  const handleClick = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      handleRowClick(event, () => {
+        onSelectItem(itemId)
+      })
+    },
+    [onSelectItem, itemId],
+  )
+  return (
+    <button
+      type="button"
+      className={css({
+        color: 'diffs.muted.foreground',
+        _hover: {color: 'diffs.foreground'},
+        display: 'block',
+        w: 'full',
+        cursor: 'pointer',
+        p: '3',
+        pb: '2',
+        textAlign: 'left',
+        fontSize: 'sm',
+        lineHeight: '[1.25rem]',
+        fontWeight: 'medium',
+        wordBreak: 'break-all',
+        outline: 'none',
+        _focusVisible: {boxShadow: '[0 0 0 2px var(--ring)]'},
+      })}
+      onClick={handleClick}
+    >
+      <span className={css({userSelect: 'text'})}>{path}</span>
+    </button>
+  )
+}
+
+interface CommentCardProps {
+  comment: DiffsSavedCommentEntry
+  onSelectComment?: (comment: DiffsSavedCommentEntry) => void
+}
+
+function CommentCard({comment, onSelectComment}: CommentCardProps) {
+  const handleClick = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      handleRowClick(event, () => onSelectComment?.(comment))
+    },
+    [onSelectComment, comment],
+  )
+  return (
+    <button
+      type="button"
+      // Card surface, hover, and border come from the themed
+      // chrome (set on the sidebar wrapper) so cards stay
+      // on-palette for mixed-light/dark themes like slack-ochin
+      // (light-typed but uses a dark navy sidebar). The
+      // hardcoded fallbacks cover the brief window before the
+      // Shiki theme resolves on first render.
+      // No `transition-colors` here: the bg / border / text
+      // colors are driven by CSS variables that flip the entire
+      // chrome on every theme swap, so a smooth color transition
+      // on each card visibly trails the rest of the UI (header,
+      // file tree, diff body) which snap instantly. Hover bg is
+      // snappy enough without an interpolated transition.
+      className={css({
+        display: 'flex',
+        w: 'full',
+        cursor: 'pointer',
+        alignItems: 'flex-start',
+        gap: '2',
+        borderBottomWidth: '1px',
+        borderColor: 'var(--diffs-card-border, rgb(0 0 0 / 0.1))',
+        bg: 'var(--diffs-card-bg, var(--card))',
+        p: '3',
+        textAlign: 'left',
+        fontSize: 'sm',
+        lineHeight: '[1.25rem]',
+        outline: 'none',
+        _first: {roundedTop: 'diffs.lg'},
+        _last: {roundedBottom: 'diffs.lg', borderBottomWidth: '0'},
+        _hover: {bg: 'var(--diffs-card-hover-bg, var(--muted))'},
+        _focusVisible: {boxShadow: '[0 0 0 2px var(--ring)]'},
+        _dark: {
+          borderColor: 'var(--diffs-card-border, rgb(255 255 255 / 0.15))',
+        },
+      })}
+      onClick={handleClick}
+    >
+      <CommentAuthorAvatar seed={comment.author} className={css({w: '5', h: '5'})} />
+      <div
+        className={css({
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'flex-start',
+          gap: '0.5',
+          userSelect: 'text',
+        })}
+      >
+        <div
+          className={css({
+            color: 'diffs.muted.foreground',
+            display: 'flex',
+            gap: '1',
+          })}
+        >
+          {comment.author} commented on{' '}
+          <span
+            className={cx(
+              getCommentLineClassName(comment.side, comment.lineType),
+              css({fontWeight: 'medium'}),
+            )}
+          >
+            {getCommentLineLabel(comment.side, comment.lineNumber, comment.lineType)}
+          </span>
+        </div>
+        <p
+          className={css({
+            color: 'diffs.foreground',
+            w: 'full',
+            overflowWrap: 'break-word',
+            whiteSpace: 'pre-wrap',
+          })}
+        >
+          {comment.message}
+        </p>
+      </div>
+    </button>
+  )
+}

@@ -19,6 +19,17 @@ export default defineConfig({
   },
   theme: {
     extend: {
+      tokens: {
+        colors: {
+          // The diff colors of Pierre's diffshub app. `strong` is the darker
+          // shade for text on a light background.
+          diffs: {
+            added: {DEFAULT: {value: '#07c480'}, strong: {value: '#18a46c'}},
+            deleted: {DEFAULT: {value: '#ff6762'}, strong: {value: '#ff2e3f'}},
+            modified: {value: '#009fff'},
+          },
+        },
+      },
       // Enter/exit motion for popover surfaces (dropdown menus). The slide
       // offset arrives via --menu-slide-x/y so one keyframe pair covers all
       // four sides.
@@ -46,6 +57,8 @@ export default defineConfig({
         // the plain Panda palette.
         colors: {
           diffs: {
+            // Each badge sets its own value through --colors-diffs-badge-tint.
+            badgeTint: {value: '{colors.diffs.muted.foreground}'},
             background: {value: 'var(--background)'},
             foreground: {value: 'var(--foreground)'},
             popover: {

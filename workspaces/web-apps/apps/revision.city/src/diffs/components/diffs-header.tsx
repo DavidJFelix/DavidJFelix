@@ -24,6 +24,8 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   memo,
+  type Ref,
+  useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -144,6 +146,24 @@ export const DiffsHeader = memo(function DiffsHeader({
     () => getDropdownThemeStyle(themeChromeStyle),
     [themeChromeStyle],
   )
+  const toggleDiffStyle = useCallback(() => {
+    setDiffStyle(diffStyle === 'split' ? 'unified' : 'split')
+  }, [diffStyle, setDiffStyle])
+  const handleWordWrapChange = useCallback(
+    (checked: boolean) => {
+      setOverflow(checked ? 'wrap' : 'scroll')
+    },
+    [setOverflow],
+  )
+  const handleIndicatorStyleChange = useCallback(
+    (value: string) => {
+      if (value === 'bars' || value === 'classic' || value === 'none') {
+        setDiffIndicators(value)
+      }
+    },
+    [setDiffIndicators],
+  )
+
   return (
     <div
       className={cx(
@@ -262,9 +282,7 @@ export const DiffsHeader = memo(function DiffsHeader({
               size="icon-md"
               title={diffStyle === 'split' ? 'Switch to unified view' : 'Switch to split view'}
               className={cx(CHROME_ICON_BUTTON_CLASS, css({display: {base: 'none', md: 'flex'}}))}
-              onClick={() => {
-                setDiffStyle(diffStyle === 'split' ? 'unified' : 'split')
-              }}
+              onClick={toggleDiffStyle}
             >
               {diffStyle === 'split' ? (
                 <IconDiffSplit className={ICON_SIZE_CLASS} />
@@ -345,9 +363,7 @@ export const DiffsHeader = memo(function DiffsHeader({
                     className={SETTING_ROW_CLASS}
                     labelClassName={css({minW: '0', flex: '1'})}
                     checked={overflow === 'wrap'}
-                    onCheckedChange={(checked) => {
-                      setOverflow(checked ? 'wrap' : 'scroll')
-                    }}
+                    onCheckedChange={handleWordWrapChange}
                   >
                     Word wrap
                   </Switch>
@@ -360,9 +376,7 @@ export const DiffsHeader = memo(function DiffsHeader({
                   <ButtonGroup
                     className={css({ml: 'auto'})}
                     value={diffIndicators}
-                    onValueChange={(value) => {
-                      setDiffIndicators(value as DiffIndicators)
-                    }}
+                    onValueChange={handleIndicatorStyleChange}
                   >
                     <ButtonGroupItem value="bars" className={css({w: '7', h: '7', p: '0'})}>
                       <IconCodeStyleBars className={css({w: '3', h: '3'})} />
@@ -445,15 +459,44 @@ export function ThemeDropdown({
   const themesAreCustom =
     lightThemeName !== docsThemeCatalog.defaultLightThemeName ||
     darkThemeName !== docsThemeCatalog.defaultDarkThemeName
+  const handleOpenChange = useCallback((open: boolean) => {
+    if (!open) {
+      setView('main')
+    }
+  }, [])
+  const handleColorModeChange = useCallback(
+    (value: string) => {
+      if (value === 'system' || value === 'light' || value === 'dark') {
+        setColorMode(value)
+      }
+    },
+    [setColorMode],
+  )
+  const showLightThemes = useCallback(() => setView('light'), [])
+  const showDarkThemes = useCallback(() => setView('dark'), [])
+  const showMainView = useCallback(() => setView('main'), [])
+  const resetThemes = useCallback(() => {
+    setLightThemeName(docsThemeCatalog.defaultLightThemeName)
+    setDarkThemeName(docsThemeCatalog.defaultDarkThemeName)
+  }, [setLightThemeName, setDarkThemeName])
+  const pickLightTheme = useCallback(
+    (theme: LightThemeName) => {
+      setLightThemeName(theme)
+      setColorMode('light')
+      setView('main')
+    },
+    [setLightThemeName, setColorMode],
+  )
+  const pickDarkTheme = useCallback(
+    (theme: DarkThemeName) => {
+      setDarkThemeName(theme)
+      setColorMode('dark')
+      setView('main')
+    },
+    [setDarkThemeName, setColorMode],
+  )
   return (
-    <DropdownMenu
-      align="end"
-      onOpenChange={(open) => {
-        if (!open) {
-          setView('main')
-        }
-      }}
-    >
+    <DropdownMenu align="end" onOpenChange={handleOpenChange}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
@@ -479,11 +522,7 @@ export function ThemeDropdown({
                 className={css({w: 'full'})}
                 onKeyDown={keepPressKeysOnButton}
                 value={colorMode}
-                onValueChange={(value) => {
-                  if (value === 'system' || value === 'light' || value === 'dark') {
-                    setColorMode(value)
-                  }
-                }}
+                onValueChange={handleColorModeChange}
               >
                 <ButtonGroupItem value="system" className={css({flex: '1'})}>
                   <IconColorAuto />
@@ -508,9 +547,7 @@ export function ThemeDropdown({
                 gap: '2',
               })}
               closeOnSelect={false}
-              onSelect={() => {
-                setView('light')
-              }}
+              onSelect={showLightThemes}
             >
               <IconColorLight />
               <span className={css({minW: '0', flex: '1', truncate: true})}>{lightThemeName}</span>
@@ -530,9 +567,7 @@ export function ThemeDropdown({
                 gap: '2',
               })}
               closeOnSelect={false}
-              onSelect={() => {
-                setView('dark')
-              }}
+              onSelect={showDarkThemes}
             >
               <IconColorDark />
               <span className={css({minW: '0', flex: '1', truncate: true})}>{darkThemeName}</span>
@@ -559,10 +594,7 @@ export function ThemeDropdown({
                   MENU_ITEM_HIGHLIGHT_TRANSPARENT_CLASS,
                 )}
                 closeOnSelect={false}
-                onSelect={() => {
-                  setLightThemeName(docsThemeCatalog.defaultLightThemeName)
-                  setDarkThemeName(docsThemeCatalog.defaultDarkThemeName)
-                }}
+                onSelect={resetThemes}
               >
                 Reset to default themes
               </DropdownMenuItem>
@@ -573,19 +605,9 @@ export function ThemeDropdown({
             view={view}
             currentLight={lightThemeName}
             currentDark={darkThemeName}
-            onBack={() => {
-              setView('main')
-            }}
-            onPickLight={(theme) => {
-              setLightThemeName(theme)
-              setColorMode('light')
-              setView('main')
-            }}
-            onPickDark={(theme) => {
-              setDarkThemeName(theme)
-              setColorMode('dark')
-              setView('main')
-            }}
+            onBack={showMainView}
+            onPickLight={pickLightTheme}
+            onPickDark={pickDarkTheme}
           />
         )}
       </DropdownMenuContent>
@@ -644,6 +666,7 @@ function ThemeList({
     const offsetWithinScroll = selectedTop - containerTop + container.scrollTop
     const rowHeight = selected.offsetHeight
     container.scrollTop = Math.max(0, offsetWithinScroll - rowHeight)
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the selected row moves when the view changes, so the scroll runs again then
   }, [view])
   return (
     <>
@@ -655,9 +678,7 @@ function ThemeList({
           gap: '2',
         })}
         closeOnSelect={false}
-        onSelect={() => {
-          onBack()
-        }}
+        onSelect={onBack}
       >
         <IconChevronSm
           aria-hidden
@@ -684,28 +705,36 @@ function ThemeList({
         )}
       >
         {themes.map((theme) => (
-          <DropdownMenuItem
+          <ThemeRow
             key={theme}
             ref={current === theme ? selectedItemRef : undefined}
-            closeOnSelect={false}
-            onSelect={() => {
-              if (isLight) {
-                onPickLight(theme)
-              } else {
-                onPickDark(theme)
-              }
-            }}
+            theme={theme}
             selected={current === theme}
-          >
-            <span className={css({flex: '1', truncate: true})}>{theme}</span>
-            {current === theme ? (
-              <IconCheck className={css({ml: 'auto'})} />
-            ) : (
-              <div className={css({ml: '2', h: '4', w: '4'})} />
-            )}
-          </DropdownMenuItem>
+            onPick={isLight ? onPickLight : onPickDark}
+          />
         ))}
       </div>
     </>
+  )
+}
+
+interface ThemeRowProps {
+  ref?: Ref<HTMLDivElement>
+  theme: string
+  selected: boolean
+  onPick: (theme: string) => void
+}
+
+function ThemeRow({ref, theme, selected, onPick}: ThemeRowProps) {
+  const handleSelect = useCallback(() => onPick(theme), [onPick, theme])
+  return (
+    <DropdownMenuItem ref={ref} closeOnSelect={false} onSelect={handleSelect} selected={selected}>
+      <span className={css({flex: '1', truncate: true})}>{theme}</span>
+      {selected ? (
+        <IconCheck className={css({ml: 'auto'})} />
+      ) : (
+        <div className={css({ml: '2', h: '4', w: '4'})} />
+      )}
+    </DropdownMenuItem>
   )
 }

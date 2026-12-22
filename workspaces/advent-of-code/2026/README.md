@@ -4,9 +4,10 @@ This year I solve the puzzles with AI agents, in Rust.
 
 ## The model for my solution
 
-| Day | Model                               | Effort | Agent       | Conversation                                   |
-| --- | ----------------------------------- | ------ | ----------- | ---------------------------------------------- |
-| 1   | Claude Opus 5.5 (`claude-opus-5-5`) | medium | Claude Code | [`prompt.md`](rust/day1/davidjfelix/prompt.md) |
+| Day | Model                                 | Effort | Agent       | Conversation                                   |
+| --- | ------------------------------------- | ------ | ----------- | ---------------------------------------------- |
+| 1   | Claude Opus 5.5 (`claude-opus-5-5`)   | medium | Claude Code | [`prompt.md`](rust/day1/davidjfelix/prompt.md) |
+| 2   | Claude Fable 5.2 (`claude-fable-5-2`) | high   | Claude Code | [`prompt.md`](rust/day2/davidjfelix/prompt.md) |
 
 ## How I solve each day
 

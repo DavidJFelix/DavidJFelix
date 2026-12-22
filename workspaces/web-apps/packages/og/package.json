@@ -7,6 +7,10 @@
     ".": "./src/tags.ts",
     "./image": "./src/image.ts",
     "./card": "./src/card.ts",
+    "./version": {
+      "types": "./src/version.d.ts",
+      "default": "./src/version.ts"
+    },
     "./glyphs": "./src/glyphs.ts",
     "./png": "./src/png.ts",
     "./runtime/node": "./src/runtime/node.ts",
@@ -37,7 +41,7 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@vitest/coverage-v8": "catalog:",
-    "oxlint-tsgolint": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:typescript-7",
     "vitest": "catalog:"
   }

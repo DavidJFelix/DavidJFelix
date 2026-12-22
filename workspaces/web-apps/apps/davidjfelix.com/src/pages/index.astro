@@ -1,16 +1,10 @@
 ---
 import {ogSite, ogTags} from '@davidjfelix/og'
 import {createThemeBootstrapScript} from '@davidjfelix/theme/bootstrap'
-import Analytics from '../components/analytics.astro'
 import ThemeToggle from '../components/theme-toggle.astro'
 import {site} from '../site'
 
 const social = ogSite({...site, path: Astro.url.pathname})
-
-// Only ship analytics on builds that carry the key (production deploy). Sentry is
-// injected separately by the @sentry/astro integration when PUBLIC_SENTRY_DSN is
-// set. Both stay off locally/CI/preview.
-const posthogEnabled = Boolean(import.meta.env.PUBLIC_POSTHOG_KEY)
 
 // Stringified at build time into the pre-paint inline script -- the only code
 // that can run before first paint.
@@ -31,8 +25,9 @@ const themeBootstrapScript = createThemeBootstrapScript({storageKey: 'theme'})
     <meta name="description" content={site.description} />
     <title>{site.title}</title>
     <link rel="canonical" href={social.url} />
-    {ogTags(social).map((tag) => <meta {...tag} />)}
-    {posthogEnabled && <Analytics />}
+    {ogTags(social).map((tag) => (
+      <meta {...tag} />
+    ))}
     <style>
       :root {
         /* light dark keeps the no-JS page following the OS; when JS runs the
@@ -45,8 +40,14 @@ const themeBootstrapScript = createThemeBootstrapScript({storageKey: 'theme'})
         --muted: light-dark(#52525b, #a1a1aa);
         --accent: light-dark(#09090b, #f4f4f5);
       }
-      * { box-sizing: border-box; }
-      html, body { margin: 0; padding: 0; }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+      }
       body {
         background: var(--bg);
         color: var(--fg);
@@ -88,7 +89,9 @@ const themeBootstrapScript = createThemeBootstrapScript({storageKey: 'theme'})
         padding-bottom: 1px;
         transition: border-color 120ms ease;
       }
-      a:hover { border-color: var(--accent); }
+      a:hover {
+        border-color: var(--accent);
+      }
     </style>
   </head>
   <body>
@@ -97,8 +100,12 @@ const themeBootstrapScript = createThemeBootstrapScript({storageKey: 'theme'})
       <h1>David J. Felix</h1>
       <p>Software engineer. This is my corner of the web.</p>
       <ul>
-        <li><a href="https://djf.io">blog</a></li>
-        <li><a href="https://github.com/davidjfelix">github</a></li>
+        <li>
+          <a href="https://djf.io">blog</a>
+        </li>
+        <li>
+          <a href="https://github.com/davidjfelix">github</a>
+        </li>
       </ul>
     </main>
   </body>

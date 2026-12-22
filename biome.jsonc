@@ -8,26 +8,9 @@
     // a second project root and refuse to run.
     "useIgnoreFile": true,
   },
-  "assist": {
-    "actions": {
-      "source": {
-        "organizeImports": "on",
-      },
-    },
-  },
-  // oxfmt owns formatting for JS/TS/JSX/TSX, JSON/JSONC, CSS, and Vue
-  // (.oxfmtrc.json). Biome formats only what oxfmt cannot parse yet: .astro
-  // frontmatter and .svelte script blocks. Style options mirror .oxfmtrc.json.
-  "formatter": {
-    "enabled": true,
-    "includes": ["**/*.astro", "**/*.svelte"],
-    "useEditorconfig": true,
-    "indentStyle": "space",
-    "indentWidth": 2,
-    "lineEnding": "lf",
-    "lineWidth": 100,
-    "attributePosition": "auto",
-  },
+  // oxfmt (.oxfmtrc.json) sorts imports and formats .astro and .svelte files too.
+  "assist": {"enabled": false},
+  "formatter": {"enabled": false},
   // Oxlint (root .oxlintrc.jsonc) is the primary linter. Biome's linter is
   // pruned to the rules oxlint has no equivalent for, at their old recommended
   // severities. The migration PR proved rule-by-rule (via a since-removed
@@ -50,7 +33,7 @@
         "noUselessStringRaw": "info",
         "useArrowFunction": "warn",
         "useLiteralKeys": "info",
-        // oxlint's typescript/prefer-optional-chain is type-aware only
+        // oxlint's typescript/prefer-optional-chain is a nursery rule
         "useOptionalChain": "warn",
         "useSimpleNumberKeys": "warn",
       },
@@ -76,7 +59,7 @@
       },
       "style": {
         "noDescendingSpecificity": "warn",
-        // oxlint's typescript/consistent-type-exports is type-aware only
+        // oxlint's typescript/consistent-type-exports does not report `export {type A}`
         "useExportType": "warn",
         "useVueMultiWordComponentNames": "info",
       },
@@ -108,19 +91,6 @@
         "noQuickfixBiome": "info",
         "useBiomeIgnoreFolder": "warn",
       },
-    },
-  },
-  "javascript": {
-    "formatter": {
-      "quoteStyle": "single",
-      "jsxQuoteStyle": "double",
-      "quoteProperties": "asNeeded",
-      "trailingCommas": "all",
-      "semicolons": "asNeeded",
-      "arrowParentheses": "always",
-      "bracketSameLine": false,
-      "bracketSpacing": false,
-      "attributePosition": "auto",
     },
   },
   "css": {

@@ -2,6 +2,8 @@ import {Link} from '@tanstack/react-router'
 
 import {css} from 'styled-system/css'
 
+import {ORIGINALS_SEARCH} from '@/lib/product-kind.ts'
+
 const column = css({display: 'flex', flexDirection: 'column', gap: '2.5'})
 const heading = css({textStyle: 'overline', color: 'ink'})
 const link = css({fontSize: '[14px]', color: 'ink.muted', _hover: {color: 'ink'}})
@@ -42,7 +44,7 @@ export function SiteFooter() {
           <Link to="/monica" className={link}>
             Prints
           </Link>
-          <Link to="/monica" search={{kind: 'Original'}} className={link}>
+          <Link to="/monica" search={ORIGINALS_SEARCH} className={link}>
             Originals
           </Link>
           <Link to="/commissions" className={link}>

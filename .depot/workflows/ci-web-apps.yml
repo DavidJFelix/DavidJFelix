@@ -6,8 +6,8 @@ name: CI web-apps
 # packages/theme re-runs only its consumers and everything else restores from
 # cache. A new app or package needs no edit here: the filter below has one glob
 # for each workspace tree, and the dependency graph does the rest. The root
-# files in the filter are turbo.json, bun.lock, and the globalDependencies that
-# turbo.json lists.
+# files in the filter are turbo.jsonc, bun.lock, the globalDependencies that
+# turbo.jsonc lists, and the root files in its task inputs.
 on:
   push:
     branches: [main]
@@ -19,10 +19,14 @@ on:
       - '.config/mise.lock'
       - 'package.json'
       - 'bun.lock'
+      - 'patches/**'
       - 'bunfig.toml'
-      - 'turbo.json'
+      - 'turbo.jsonc'
       - 'biome.jsonc'
       - '.oxlintrc.jsonc'
+      - '.config/oxlint-drizzle.jsonc'
+      - '.config/oxlint-panda.jsonc'
+      - '.config/oxlint-tanstack-router.jsonc'
       - '.oxfmtrc.json'
       - '.prettierrc.json'
       - '.depot/workflows/ci-web-apps.yml'
@@ -38,10 +42,14 @@ on:
       - '.config/mise.lock'
       - 'package.json'
       - 'bun.lock'
+      - 'patches/**'
       - 'bunfig.toml'
-      - 'turbo.json'
+      - 'turbo.jsonc'
       - 'biome.jsonc'
       - '.oxlintrc.jsonc'
+      - '.config/oxlint-drizzle.jsonc'
+      - '.config/oxlint-panda.jsonc'
+      - '.config/oxlint-tanstack-router.jsonc'
       - '.oxfmtrc.json'
       - '.prettierrc.json'
       - '.depot/workflows/ci-web-apps.yml'
@@ -63,12 +71,6 @@ jobs:
       contents: read
     # onvibes.org's `test` task renders its component tests in real Chromium
     # (Vitest browser mode, Playwright provider), so the job needs a browser.
-    # setup-playwright resolves the Playwright version and `bun x` against the
-    # job's working directory, hence the app-scoped default; the turbo step
-    # resets to the repo root.
-    defaults:
-      run:
-        working-directory: workspaces/web-apps/apps/onvibes.org
     steps:
       - name: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -78,11 +80,12 @@ jobs:
         uses: ./.depot/actions/setup-web-apps
       - name: setup playwright
         uses: ./.depot/actions/setup-playwright
+        with:
+          working-directory: workspaces/web-apps/apps/onvibes.org
       - name: turbo run
-        working-directory: ${{ github.workspace }}
         run: bun run turbo run typecheck lint format build test --continue
 
-  # Never cached (turbo.json sets cache: false): the smoke boot is the gate
+  # Never cached (turbo.jsonc sets cache: false): the smoke boot is the gate
   # that proves a deployable app still serves. The build it depends on does
   # restore from cache. Runs serially -- see the mise task for why.
   smoke:
@@ -112,9 +115,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-    defaults:
-      run:
-        working-directory: workspaces/web-apps/apps/djf.io
     steps:
       - name: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -122,13 +122,11 @@ jobs:
           persist-credentials: false
       - name: setup web-apps
         uses: ./.depot/actions/setup-web-apps
-      # Browsers and apt debs both restore from cache; warm runs skip the apt
-      # mirrors entirely. Must run with the job's working directory in the app
-      # so the version resolve and `bun x` see the app's node_modules.
       - name: setup playwright
         uses: ./.depot/actions/setup-playwright
+        with:
+          working-directory: workspaces/web-apps/apps/djf.io
       - name: turbo run
-        working-directory: ${{ github.workspace }}
         run: bun run turbo run test:e2e --filter=@davidjfelix/djf.io
       - name: upload-artifact
         if: ${{ !cancelled() }}

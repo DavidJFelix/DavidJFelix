@@ -12,6 +12,7 @@ consumer bundles with Vite or Nitro).
 | `.`               | `ogTags` -- OpenGraph/Twitter meta tags as plain attribute objects; `ogSite`; `ogImageSize`                                           |
 | `./image`         | `createOgRenderer` -- the title card as PNG bytes, given a runtime; `ogCardNode` -- the card's Takumi node tree; `OgTheme`            |
 | `./card`          | `ogCard` -- the `/og/default.png` request handler with edge caching; `ogCards` -- the same for a family of cards resolved per request |
+| `./version`       | `readDeployedVersion` -- the id of the Worker version that serves a request, for the `version` of `ogCard` and `ogCards`              |
 | `./glyphs`        | `canDrawText` -- whether the card font draws each character of a text                                                                 |
 | `./runtime/vite`  | The runtime for Vite-bundled Workers (TanStack Start, Astro, SvelteKit)                                                               |
 | `./runtime/nitro` | The runtime for Nitro-bundled Workers (Nuxt)                                                                                          |
@@ -35,7 +36,9 @@ Every entry is `{property, content}` or `{name, content}`, which all four framew
 Astro -- spread onto `<meta>` in a layout's head:
 
 ```astro
-{ogTags(ogSite({...site, path: Astro.url.pathname})).map((tag) => <meta {...tag} />)}
+{ogTags(ogSite({...site, path: Astro.url.pathname})).map((tag) => (
+  <meta {...tag} />
+))}
 ```
 
 TanStack Start -- the shapes are members of `MetaDescriptor`, head merging dedupes by name/property
@@ -120,9 +123,13 @@ and SvelteKit forward a HEAD to the `GET` export themselves.
 A cached card outlives the deploy that drew it, so both handlers take `version`: the deployed
 version rendering the cards, or a function resolving it per request. Each version keeps its own
 cache entries and a deploy starts from an empty card cache instead of serving the previous version's
-cards until they expire. On Workers the version is the version metadata binding's id
-(`bindings.versionMetadata()` in `cloudflare.config.ts`, read through `cloudflare:workers`);
-revision.city's `src/deployed-version.ts` is the reference.
+cards until they expire. The apps pass `readDeployedVersion` from `./version`, which reads the id of
+the version metadata binding named `CF_VERSION_METADATA` (`bindings.versionMetadata()` in
+`cloudflare.config.ts`, `[version_metadata]` in `wrangler.toml`). Without the binding it gives
+`undefined`, and each URL keeps one entry.
+
+The renderer starts Takumi and registers the fonts on the first card. Cards that arrive during the
+start wait on the same start. If the start fails, those cards fail, and the next card starts again.
 
 ## Tests
 

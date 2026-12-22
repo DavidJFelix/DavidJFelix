@@ -1,12 +1,20 @@
 'use client'
 
 import type React from 'react'
-import {createContext, useContext, useState} from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {Textarea} from '@/components/ui/textarea'
 import {Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from '@/components/ui/tooltip'
 import {cn} from '@/lib/utils'
 
-type PromptInputContextType = {
+interface PromptInputContextType {
   isLoading: boolean
   value: string
   setValue: (value: string) => void
@@ -52,23 +60,29 @@ function PromptInput({
 }: PromptInputProps) {
   const [internalValue, setInternalValue] = useState(value || '')
 
-  const handleChange = (newValue: string) => {
-    setInternalValue(newValue)
-    onValueChange?.(newValue)
-  }
+  const handleChange = useCallback(
+    (newValue: string) => {
+      setInternalValue(newValue)
+      onValueChange?.(newValue)
+    },
+    [onValueChange],
+  )
+
+  const contextValue = useMemo(
+    () => ({
+      isLoading,
+      value: value ?? internalValue,
+      setValue: onValueChange ?? handleChange,
+      maxHeight,
+      onSubmit,
+      disabled,
+    }),
+    [isLoading, value, internalValue, onValueChange, handleChange, maxHeight, onSubmit, disabled],
+  )
 
   return (
     <TooltipProvider>
-      <PromptInputContext.Provider
-        value={{
-          isLoading,
-          value: value ?? internalValue,
-          setValue: onValueChange ?? handleChange,
-          maxHeight,
-          onSubmit,
-          disabled,
-        }}
-      >
+      <PromptInputContext.Provider value={contextValue}>
         <div
           className={cn(
             'border-input bg-background cursor-text rounded-3xl border p-2 shadow-xs',
@@ -96,10 +110,12 @@ function PromptInputTextarea({
 }: PromptInputTextareaProps) {
   const {value, setValue, maxHeight, onSubmit, disabled} = usePromptInput()
 
-  // Fit the textarea to its content. This is a callback ref, not an effect: it
-  // runs on every commit -- after the DOM holds the latest value -- and depends
-  // only on the node React hands it, never on `value`.
-  const autosize = (el: HTMLTextAreaElement | null) => {
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  // Fit the textarea to its content after every commit, once the DOM holds the latest value.
+  // CSS field-sizing does this too, but it is newer than the build target (Baseline 2026-06).
+  useLayoutEffect(() => {
+    const el = textareaRef.current
     if (!el || disableAutosize) {
       return
     }
@@ -108,28 +124,34 @@ function PromptInputTextarea({
       typeof maxHeight === 'number'
         ? `${Math.min(el.scrollHeight, maxHeight)}px`
         : `min(${el.scrollHeight}px, ${maxHeight})`
-  }
+  })
 
-  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setValue(e.target.value)
-  }
+  const handleChange = useCallback(
+    (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+      setValue(e.target.value)
+    },
+    [setValue],
+  )
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault()
-      onSubmit?.()
-    }
-    onKeyDown?.(e)
-  }
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault()
+        onSubmit?.()
+      }
+      onKeyDown?.(e)
+    },
+    [onSubmit, onKeyDown],
+  )
 
   return (
     <Textarea
-      ref={autosize}
+      ref={textareaRef}
       value={value}
       onChange={handleChange}
       onKeyDown={handleKeyDown}
       className={cn(
-        'text-primary min-h-[44px] w-full resize-none border-none bg-transparent shadow-none outline-none focus-visible:ring-0 focus-visible:ring-offset-0',
+        'text-primary min-h-11 w-full resize-none border-none bg-transparent shadow-none outline-none focus-visible:ring-0 focus-visible:ring-offset-0',
         className,
       )}
       rows={1}
@@ -147,6 +169,10 @@ function PromptInputActions({children, className, ...props}: PromptInputActionsP
       {children}
     </div>
   )
+}
+
+function stopPropagation(event: React.MouseEvent) {
+  event.stopPropagation()
 }
 
 export type PromptInputActionProps = {
@@ -167,7 +193,7 @@ function PromptInputAction({
 
   return (
     <Tooltip {...props}>
-      <TooltipTrigger asChild disabled={disabled} onClick={(event) => event.stopPropagation()}>
+      <TooltipTrigger asChild disabled={disabled} onClick={stopPropagation}>
         {children}
       </TooltipTrigger>
       <TooltipContent side={side} className={className}>

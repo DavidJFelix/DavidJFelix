@@ -1,17 +1,21 @@
 // cSpell:ignore revisioncity -- the GitHub App's slug
 import {deserialize, serialize} from 'node:v8'
 import {expect, test, vi} from 'vitest'
-import {z} from 'zod'
+import * as z from 'zod'
+import {runCheckRunWork} from './check-run-work'
 import {createMemoryChunkReviewStore} from './chunk-review-store'
 import {GitHubApiError, type GitHubRequest} from './github-api'
 import {type Chat, OpenRouterError} from './openrouter'
 import {APP_BOT_LOGIN} from './publish-review'
+import {syncCheckRunWithThreads} from './resolved-threads'
 import type {ReviewAgent} from './review-agent'
 import {createMemoryReviewRunStore, type ReviewRun, type ReviewRunStore} from './review-run-store'
 import {REVIEWERS} from './reviewers'
 import {type RunReviewParams, type RunStep, runReview} from './run-review'
 import {createMemorySummaryCommentLock} from './summary-comment-lock'
+import type {CheckRunWorkParams, WorkflowBinding} from './webhook'
 import type {LogWideEvent, WideEvent} from './wide-event'
+import {createRunStep, type DurableStep} from './workflow-step'
 
 const headSha = 'a'.repeat(40)
 const runId = 'review-run'
@@ -42,6 +46,8 @@ const NEW_ISSUE_COMMENT = 'POST /repos/acme/repo/issues/7/comments'
 const SUMMARY_COMMENT = 'PATCH /repos/acme/repo/issues/comments/9'
 const checkRunList = (sha: string) =>
   `GET /repos/acme/repo/commits/${sha}/check-runs?check_name=Revision%20City&filter=latest`
+const runCheckRuns = (sha: string) =>
+  `GET /repos/acme/repo/commits/${sha}/check-runs?check_name=Revision%20City&filter=all&per_page=100`
 const PERMISSION = 'GET /repos/acme/repo/collaborators/maintainer/permission'
 
 const movedSha = 'b'.repeat(40)
@@ -76,18 +82,30 @@ const threadsAnswer = (...threads: {isResolved: boolean}[]) => ({
   },
 })
 
+const noCheckRuns = () => ({check_runs: []})
+
+const checkRunUpdateSchema = z.object({
+  conclusion: z.string(),
+  external_id: z.string().optional(),
+  output: z.object({title: z.string(), summary: z.string()}),
+})
+
+const checkRunTextSchema = z.object({output: z.object({text: z.string()})})
+
+const postedReviewSchema = z.object({
+  comments: z.array(z.object({body: z.string(), path: z.string(), line: z.number()})),
+})
+
+const commentBodySchema = z.object({body: z.string()})
+
 // Answers each request from its route, and records it. The check run list
 // shows the last update of check run 31, and the app has one open thread.
 function fakeGitHub(routes: Record<string, Route> = {}) {
   const calls: RecordedRequest[] = []
   const lastCheckRun = () =>
-    z
-      .object({
-        conclusion: z.string(),
-        external_id: z.string().optional(),
-        output: z.object({title: z.string(), summary: z.string()}),
-      })
-      .parse(calls.findLast(({method, path}) => `${method} ${path}` === CHECK_RUN)?.body)
+    checkRunUpdateSchema.parse(
+      calls.findLast(({method, path}) => `${method} ${path}` === CHECK_RUN)?.body,
+    )
   const listedCheckRun = () => {
     const {conclusion, external_id: externalId, output} = lastCheckRun()
     return {
@@ -105,6 +123,7 @@ function fakeGitHub(routes: Record<string, Route> = {}) {
   }
   const allRoutes: Record<string, Route> = {
     ...Object.fromEntries([headSha, movedSha].map((sha) => [checkRunList(sha), listedCheckRun])),
+    ...Object.fromEntries([headSha, movedSha].map((sha) => [runCheckRuns(sha), noCheckRuns])),
     [GRAPHQL]: () => threadsAnswer({isResolved: false}),
     [PERMISSION]: () => ({permission: 'admin'}),
     [PULL]: () => openPull,
@@ -223,8 +242,57 @@ function durableSteps() {
   return {run}
 }
 
-const checkRunText = (body: unknown) =>
-  z.object({output: z.object({text: z.string()})}).parse(body).output.text
+function fakeCheckRunWorkflow() {
+  const instances = new Map<string, CheckRunWorkParams>()
+  const workflow: WorkflowBinding<CheckRunWorkParams> = {
+    create: async ({id, params}) => {
+      if (instances.has(id)) {
+        throw new Error(`The instance ${id} exists`)
+      }
+      instances.set(id, params)
+    },
+    get: async (id) => {
+      if (!instances.has(id)) {
+        throw new Error(`No instance ${id}`)
+      }
+      return {}
+    },
+  }
+  return {workflow, instances}
+}
+
+interface RunQueuedWorkParams {
+  instances: ReadonlyMap<string, CheckRunWorkParams>
+  request: GitHubRequest
+  reviewRunStore: ReviewRunStore
+  step?: RunStep
+}
+
+// One at a time, as under the concurrency limit of CheckRunWorkflow.
+async function runQueuedWork({
+  instances,
+  request,
+  reviewRunStore,
+  step = recordingStep().step,
+}: RunQueuedWorkParams) {
+  await [...instances.values()].reduce(
+    (previous, work) =>
+      previous.then(() =>
+        runCheckRunWork({
+          work,
+          step,
+          syncCheckRun: ({owner, name, pullNumber}) =>
+            syncCheckRunWithThreads({request, repository: {owner, name}, pullNumber}),
+          dismissCheckRun: async () => 'unchanged',
+          reviewRunStore,
+          log: () => {},
+        }),
+      ),
+    Promise.resolve(),
+  )
+}
+
+const checkRunText = (body: unknown) => checkRunTextSchema.parse(body).output.text
 
 function runParams(changes: Partial<RunReviewParams> = {}): RunReviewParams {
   return {
@@ -241,6 +309,7 @@ function runParams(changes: Partial<RunReviewParams> = {}): RunReviewParams {
     store: createMemoryChunkReviewStore(),
     summaryCommentLock: createMemorySummaryCommentLock(),
     reviewRunStore: createMemoryReviewRunStore(),
+    checkRunWorkflow: fakeCheckRunWorkflow().workflow,
     model: 'vendor/model',
     engine: 'tool-loop',
     log: () => {},
@@ -282,7 +351,7 @@ test('runReview reviews the head, posts the findings, and fails the check on a h
     'post findings',
     'complete check run',
     'store run finish',
-    'sync check run with threads',
+    'queue sync with threads',
     'update summary comment',
     'log failure run',
   ])
@@ -372,8 +441,7 @@ test.each([
 async function postedComments() {
   const github = fakeGitHub()
   await runReview(runParams({request: github.request, chat: answering([highFinding])}))
-  return z
-    .object({comments: z.array(z.object({body: z.string(), path: z.string(), line: z.number()}))})
+  return postedReviewSchema
     .parse(github.sent(REVIEWS)[0].body)
     .comments.map(({body, path, line}) => ({body, path, line, user: {login: 'revisioncity[bot]'}}))
 }
@@ -399,8 +467,20 @@ test.each([
       [COMMENTS]: () => comments,
       [GRAPHQL]: () => threadsAnswer({isResolved}),
     })
+    const {workflow, instances} = fakeCheckRunWorkflow()
 
-    await runReview(runParams({request: github.request, chat: answering([highFinding])}))
+    await runReview(
+      runParams({
+        request: github.request,
+        chat: answering([highFinding]),
+        checkRunWorkflow: workflow,
+      }),
+    )
+    await runQueuedWork({
+      instances,
+      request: github.request,
+      reviewRunStore: createMemoryReviewRunStore(),
+    })
 
     expect(github.sent(REVIEWS)).toEqual([])
     expect(github.sent(CHECK_RUN).at(-1)?.body).toMatchObject({
@@ -464,37 +544,74 @@ test.each([
       }),
     })
 
-    await runReview(runParams({request: github.request, chat: answering([highFinding])}))
+    const {workflow, instances} = fakeCheckRunWorkflow()
+
+    await runReview(
+      runParams({
+        request: github.request,
+        chat: answering([highFinding]),
+        checkRunWorkflow: workflow,
+      }),
+    )
+    await runQueuedWork({
+      instances,
+      request: github.request,
+      reviewRunStore: createMemoryReviewRunStore(),
+    })
 
     expect(github.sent(REVIEWS)).toEqual([])
-    const {body} = z.object({body: z.string()}).parse(github.sent(NEW_ISSUE_COMMENT)[0].body)
+    const {body} = commentBodySchema.parse(github.sent(NEW_ISSUE_COMMENT)[0].body)
     expect(body).toContain(`${line} <!-- revision-city:finding ${OLD_FINGERPRINT} -->`)
     expect(github.sent(CHECK_RUN).at(-1)?.body).toMatchObject({conclusion, output: {title}})
   },
 )
 
-test('runReview keeps the failed check run when the sync with the threads fails', async () => {
+test('runReview keeps the failed check run when it cannot queue the sync with the threads, and warns', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-  const github = fakeGitHub({
-    [GRAPHQL]: () => {
-      throw new Error('GitHub is down')
-    },
-  })
+  const github = fakeGitHub()
   const {step, names} = recordingStep()
+  const checkRunWorkflow = fakeCheckRunWorkflow().workflow
+  vi.spyOn(checkRunWorkflow, 'create').mockRejectedValue(new Error('Workflows is down'))
+  vi.spyOn(checkRunWorkflow, 'get').mockRejectedValue(new Error('Workflows is down'))
 
-  await runReview(runParams({step, request: github.request, chat: answering([highFinding])}))
+  await runReview(
+    runParams({step, request: github.request, chat: answering([highFinding]), checkRunWorkflow}),
+  )
 
   expect(names.slice(-5)).toEqual([
     'complete check run',
     'store run finish',
-    'sync check run with threads',
+    'queue sync with threads',
     'update summary comment',
     'log failure run',
   ])
   expect(github.sent(CHECK_RUN)).toHaveLength(1)
   expect(warn).toHaveBeenCalledWith(
-    'Could not sync the check run with the threads',
-    expect.objectContaining({runId, error: 'Error: GitHub is down'}),
+    'Could not queue the sync of the check run with the threads',
+    expect.objectContaining({runId, error: 'Error: Workflows is down'}),
+  )
+  warn.mockRestore()
+})
+
+test('runReview queues the sync with the threads on the next attempt when the first attempt fails', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const github = fakeGitHub()
+  const {workflow, instances} = fakeCheckRunWorkflow()
+  vi.spyOn(workflow, 'create').mockRejectedValueOnce(new Error('Workflows is down'))
+
+  await runReview(
+    runParams({
+      step: retryingStep,
+      request: github.request,
+      chat: answering([highFinding]),
+      checkRunWorkflow: workflow,
+    }),
+  )
+
+  expect([...instances.keys()]).toEqual(['thread-sync-check-run-31'])
+  expect(warn).not.toHaveBeenCalledWith(
+    'Could not queue the sync of the check run with the threads',
+    expect.anything(),
   )
   warn.mockRestore()
 })
@@ -502,56 +619,94 @@ test('runReview keeps the failed check run when the sync with the threads fails'
 // The one thread of the app is resolved, so the sync passes the check run.
 const resolvedThreadRoutes = {[GRAPHQL]: () => threadsAnswer({isResolved: true})}
 
-test('runReview stores the resolved status when its sync with the threads passes the check run', async () => {
+test('runReview queues its sync with the threads in a CheckRunWorkflow instance, and does not sync itself', async () => {
   const github = fakeGitHub(resolvedThreadRoutes)
-  const {step, names} = recordingStep()
+  const {workflow, instances} = fakeCheckRunWorkflow()
+
+  await runReview(
+    runParams({
+      request: github.request,
+      chat: answering([highFinding]),
+      checkRunWorkflow: workflow,
+    }),
+  )
+
+  expect(github.sent(checkRunList(headSha))).toEqual([])
+  expect(github.sent(CHECK_RUN).map(({body}) => body)).toEqual([
+    expect.objectContaining({conclusion: 'failure', external_id: 'resolvable-findings'}),
+  ])
+  expect([...instances]).toEqual([
+    [
+      'thread-sync-check-run-31',
+      {
+        kind: 'thread-sync',
+        installationId: 5,
+        repositoryId: 9,
+        owner: 'acme',
+        name: 'repo',
+        pullNumber: 7,
+      },
+    ],
+  ])
+})
+
+test('runReview queues a sync that passes the check run and stores the resolved status', async () => {
+  const github = fakeGitHub(resolvedThreadRoutes)
+  const {workflow, instances} = fakeCheckRunWorkflow()
   const {reviewRunStore, runs} = storedRuns()
 
   await runReview(
-    runParams({step, request: github.request, chat: answering([highFinding]), reviewRunStore}),
+    runParams({
+      request: github.request,
+      chat: answering([highFinding]),
+      reviewRunStore,
+      checkRunWorkflow: workflow,
+    }),
   )
+  await runQueuedWork({instances, request: github.request, reviewRunStore})
 
-  expect(names.slice(-5, -2)).toEqual([
-    'store run finish',
-    'sync check run with threads',
-    'store run status',
-  ])
   expect(github.sent(CHECK_RUN).at(-1)?.body).toMatchObject({conclusion: 'success'})
   expect([...runs.values()]).toEqual([
     finishedRun({status: 'resolved', reportedFindingCount: 1, highestReportedSeverity: 'high'}),
   ])
 })
 
-test.each(['sync check run with threads', 'store run status'])(
-  'runReview after a restart that follows the step %s stores the resolved status one time',
-  async (stopAfter) => {
-    const github = fakeGitHub(resolvedThreadRoutes)
-    const steps = durableSteps()
-    const {reviewRunStore, runs} = storedRuns()
-    const setStatus = vi.spyOn(reviewRunStore, 'setStatusByCheckRunId')
-    const params = {request: github.request, chat: answering([highFinding]), reviewRunStore}
+test('runReview after a restart that follows the step queue sync with threads queues one sync', async () => {
+  const github = fakeGitHub(resolvedThreadRoutes)
+  const steps = durableSteps()
+  const {workflow, instances} = fakeCheckRunWorkflow()
+  const create = vi.spyOn(workflow, 'create')
+  const params = {
+    request: github.request,
+    chat: answering([highFinding]),
+    checkRunWorkflow: workflow,
+  }
 
-    await runReview(runParams({...params, step: steps.run(stopAfter)})).catch(() => null)
-    await runReview(runParams({...params, step: steps.run()}))
+  await runReview(runParams({...params, step: steps.run('queue sync with threads')})).catch(
+    () => null,
+  )
+  await runReview(runParams({...params, step: steps.run()}))
 
-    expect(github.sent(CHECK_RUN).map(({body}) => body)).toEqual([
-      expect.objectContaining({conclusion: 'failure'}),
-      expect.objectContaining({conclusion: 'success'}),
-    ])
-    expect(setStatus).toHaveBeenCalledOnce()
-    expect(runs.get(runId)?.status).toBe('resolved')
-  },
-)
+  expect(create).toHaveBeenCalledOnce()
+  expect([...instances.keys()]).toEqual(['thread-sync-check-run-31'])
+})
 
-test('runReview passes the check run when it has no stored run', async () => {
+test('runReview queues the sync that passes the check run when it has no stored run', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   const github = fakeGitHub(resolvedThreadRoutes)
+  const {workflow, instances} = fakeCheckRunWorkflow()
   const {reviewRunStore, runs} = storedRuns()
   vi.spyOn(reviewRunStore, 'start').mockRejectedValue(new Error('D1 is down'))
 
   await runReview(
-    runParams({request: github.request, chat: answering([highFinding]), reviewRunStore}),
+    runParams({
+      request: github.request,
+      chat: answering([highFinding]),
+      reviewRunStore,
+      checkRunWorkflow: workflow,
+    }),
   )
+  await runQueuedWork({instances, request: github.request, reviewRunStore})
 
   expect(github.sent(CHECK_RUN).at(-1)?.body).toMatchObject({conclusion: 'success'})
   expect(runs).toEqual(new Map())
@@ -563,7 +718,7 @@ test('runReview adds the run to the summary comment', async () => {
 
   await runReview(runParams({request: github.request, chat: answering([highFinding])}))
 
-  const {body} = z.object({body: z.string()}).parse(github.sent(NEW_ISSUE_COMMENT)[0].body)
+  const {body} = commentBodySchema.parse(github.sent(NEW_ISSUE_COMMENT)[0].body)
   expect(body).toContain(`<!-- revision-city:run 31 ${headSha} `)
   expect(body).toContain('### `aaaaaaa`: 1 finding, cost $')
   expect(body).toMatch(
@@ -598,7 +753,7 @@ test('runReview shows a finding as resolved in the summary comment when its thre
 
   await runReview(runParams({request: github.request, chat: answering([highFinding])}))
 
-  const {body} = z.object({body: z.string()}).parse(github.sent(NEW_ISSUE_COMMENT)[0].body)
+  const {body} = commentBodySchema.parse(github.sent(NEW_ISSUE_COMMENT)[0].body)
   expect(body).toContain('- ~~**high** `src/a.ts:2` (security): Bug~~ (resolved) <!-- ')
 })
 
@@ -652,15 +807,20 @@ test('runReview keeps the check red when GitHub refuses the inline comments', as
   })
 
   const {reviewRunStore, runs} = storedRuns()
+  const {workflow, instances} = fakeCheckRunWorkflow()
 
   await runReview(
-    runParams({request: github.request, chat: answering([highFinding]), reviewRunStore}),
+    runParams({
+      request: github.request,
+      chat: answering([highFinding]),
+      reviewRunStore,
+      checkRunWorkflow: workflow,
+    }),
   )
 
   expect(github.sent(CHECK_RUN)).toHaveLength(1)
   expect(github.sent(CHECK_RUN)[0].body).toMatchObject({external_id: 'failed'})
-  // No sync with the threads, which would list the check runs of the head.
-  expect(github.sent(checkRunList(headSha))).toEqual([])
+  expect(instances).toEqual(new Map())
   expect([...runs.values()]).toEqual([
     finishedRun({status: 'failed', reportedFindingCount: 1, highestReportedSeverity: 'high'}),
   ])
@@ -723,16 +883,17 @@ test.each<{name: string; routes: Record<string, Route>; conclusion: string}>([
   },
 )
 
+const logFailingStep: RunStep = async (name, run) => {
+  if (name.startsWith('log ')) {
+    throw new Error('The step failed')
+  }
+  return run({attempt: 1, isLastAttempt: true})
+}
+
 test('runReview completes the check run once when a log step fails', async () => {
   const github = fakeGitHub()
-  const step: RunStep = async (name, run) => {
-    if (name.startsWith('log ')) {
-      throw new Error('The step failed')
-    }
-    return run({attempt: 1, isLastAttempt: true})
-  }
 
-  await runReview(runParams({request: github.request, step}))
+  await runReview(runParams({request: github.request, step: logFailingStep}))
 
   expect(github.sent(CHECK_RUN)).toEqual([
     expect.objectContaining({body: expect.objectContaining({conclusion: 'success'})}),
@@ -898,6 +1059,112 @@ test('runReview fails the check run and throws when a step after the start fails
   expect([...runs.values()]).toEqual([finishedRun({status: 'failed'})])
 })
 
+// Tries a failed step again as the Workflow does: as often as the config of
+// the step lets it.
+const workflowRetries: DurableStep = {
+  do: async (_name, config, run) => {
+    const tryAttempt = async (attempt: number): ReturnType<typeof run> =>
+      run({attempt}).catch((error: unknown) => {
+        if (attempt > (config.retries?.limit ?? 0)) {
+          throw error
+        }
+        return tryAttempt(attempt + 1)
+      })
+    return tryAttempt(1)
+  },
+}
+
+test('runReview fails the check run when GitHub answers again after more retries than a review step gets', async () => {
+  const stepRetries = 3
+  const outageAttempts = 5 * (stepRetries + 1)
+  const github = fakeGitHub({
+    [FILES]: () => {
+      throw new Error('GitHub is down')
+    },
+    [CHECK_RUN]: () => {
+      if (github.sent(CHECK_RUN).length <= outageAttempts) {
+        throw new Error('The check run update failed')
+      }
+      return {}
+    },
+  })
+  const step = createRunStep({
+    step: workflowRetries,
+    config: {retries: {limit: stepRetries, delay: '30 seconds'}},
+  })
+
+  await expect(runReview(runParams({step, request: github.request}))).rejects.toThrow(
+    'GitHub is down',
+  )
+
+  expect(github.sent(CHECK_RUN)).toHaveLength(outageAttempts + 1)
+  expect(github.sent(CHECK_RUN).at(-1)?.body).toMatchObject({
+    conclusion: 'failure',
+    output: {title: 'The review failed'},
+  })
+})
+
+// GitHub creates the check run, and the answer does not reach the Worker.
+const lostCreate = () => {
+  throw new Error('The connection closed')
+}
+
+// After a create, GitHub lists the run's check run in progress.
+const runCheckRunsAfter = (creates: number) => ({
+  check_runs: creates > 0 ? [{id: 31, status: 'in_progress', external_id: runId}] : [],
+})
+
+test('runReview completes the check run that a start attempt created and lost, and creates no second one', async () => {
+  const github = fakeGitHub({
+    [CHECK_RUNS]: lostCreate,
+    [runCheckRuns(headSha)]: () => runCheckRunsAfter(github.sent(CHECK_RUNS).length),
+  })
+  const step = createRunStep({
+    step: workflowRetries,
+    config: {retries: {limit: 3, delay: '30 seconds'}},
+  })
+
+  await runReview(runParams({step, request: github.request}))
+
+  expect(github.sent(CHECK_RUNS)).toHaveLength(1)
+  expect(github.sent(CHECK_RUN)).toEqual([
+    expect.objectContaining({body: expect.objectContaining({conclusion: 'success'})}),
+  ])
+})
+
+test('runReview fails the check run that the last start attempt created and lost', async () => {
+  const stepRetries = 3
+  const github = fakeGitHub({
+    // The start attempts before the last fail before GitHub acts.
+    [PULL]: () => {
+      if (github.sent(PULL).length <= stepRetries) {
+        throw new Error('GitHub is down')
+      }
+      return openPull
+    },
+    [CHECK_RUNS]: lostCreate,
+    [runCheckRuns(headSha)]: () => runCheckRunsAfter(github.sent(CHECK_RUNS).length),
+  })
+  const step = createRunStep({
+    step: workflowRetries,
+    config: {retries: {limit: stepRetries, delay: '30 seconds'}},
+  })
+
+  await expect(runReview(runParams({step, request: github.request}))).rejects.toThrow(
+    'The connection closed',
+  )
+
+  expect(github.sent(CHECK_RUNS)).toHaveLength(1)
+  expect(github.sent(CHECK_RUN)).toEqual([
+    expect.objectContaining({
+      body: expect.objectContaining({
+        conclusion: 'failure',
+        output: {title: 'The review could not start', summary: 'Error: The connection closed'},
+      }),
+    }),
+  ])
+})
+
 const failWrite = async () => {
   throw new Error('D1 is down')
 }
@@ -949,10 +1216,10 @@ test('runReview completes the same check run when each write of the review run f
   warn.mockRestore()
 })
 
-test('runReview passes the same check run when the write of the resolved status fails, and warns', async () => {
+test('runReview and its queued sync pass the check run when each write of the review run fails, and warn', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-  const expected = await expectedCheckRun(resolvedThreadRoutes)
   const github = fakeGitHub(resolvedThreadRoutes)
+  const {workflow, instances} = fakeCheckRunWorkflow()
 
   await runReview(
     runParams({
@@ -960,15 +1227,28 @@ test('runReview passes the same check run when the write of the resolved status 
       request: github.request,
       chat: answering([highFinding]),
       reviewRunStore: failingReviewRunStore,
+      checkRunWorkflow: workflow,
     }),
   )
+  await runQueuedWork({
+    instances,
+    request: github.request,
+    reviewRunStore: failingReviewRunStore,
+    step: retryingStep,
+  })
 
-  expect({created: github.sent(CHECK_RUNS), completed: github.sent(CHECK_RUN)}).toEqual(expected)
-  expect(github.sent(CHECK_RUN).at(-1)?.body).toMatchObject({conclusion: 'success'})
-  // The start, the finish, and the status.
+  expect(github.sent(CHECK_RUN).map(({body}) => body)).toEqual([
+    expect.objectContaining({conclusion: 'failure'}),
+    expect.objectContaining({conclusion: 'success'}),
+  ])
+  // The start and the finish.
   expect(
     warn.mock.calls.filter(([message]) => message === 'Could not store the review run'),
-  ).toHaveLength(3)
+  ).toHaveLength(2)
+  expect(warn).toHaveBeenCalledWith(
+    'Could not store the review run status',
+    expect.objectContaining({checkRunId: 31, status: 'resolved'}),
+  )
   warn.mockRestore()
 })
 
@@ -1095,8 +1375,9 @@ test('runReview gives each reviewer the title, the description, and every file t
   })
 })
 
+const blob = (text: string) => ({content: btoa(text), encoding: 'base64'})
+
 test('runReview gives each reviewer the root guide and the nearest guide from the base commit', async () => {
-  const blob = (text: string) => ({content: btoa(text), encoding: 'base64'})
   const github = fakeGitHub({
     [BASE_TREE]: () => ({
       sha: 'base-tree',
@@ -1114,7 +1395,7 @@ test('runReview gives each reviewer the root guide and the nearest guide from th
 
   await runReview(runParams({request: github.request, chat}))
 
-  const system = String(chat.mock.calls[0][0].messages[0].content)
+  const system = chat.mock.calls[0][0].messages[0].content
   expect(system).toContain('They come from the base branch')
   expect(
     system.endsWith('Guide: AGENTS.md\n\nUse bun.\n\nGuide: src/AGENTS.md\n\nTest each export.'),
@@ -1130,7 +1411,7 @@ test('runReview gives no guides when the pull request targets another branch', a
   await runReview(runParams({request: github.request, chat}))
 
   expect(chat).toHaveBeenCalledTimes(REVIEWERS.length)
-  expect(String(chat.mock.calls[0][0].messages[0].content)).not.toContain('Guide:')
+  expect(chat.mock.calls[0][0].messages[0].content).not.toContain('Guide:')
   expect(github.sent(BASE_TREE)).toHaveLength(0)
 })
 
@@ -1146,7 +1427,7 @@ test('runReview reviews without guides when it cannot read them', async () => {
   await runReview(runParams({request: github.request, chat}))
 
   expect(chat).toHaveBeenCalledTimes(REVIEWERS.length)
-  expect(String(chat.mock.calls[0][0].messages[0].content)).not.toContain('Guide:')
+  expect(chat.mock.calls[0][0].messages[0].content).not.toContain('Guide:')
   expect(warn).toHaveBeenCalledWith('Could not read the repository guides', {
     error: 'Error: GitHub is down',
   })
@@ -1223,13 +1504,14 @@ test('runReview reviews at most 150 chunks, in steps, and loads the head tree on
   )
 })
 
+// One character above U+00FF makes V8 store the whole string with 2 bytes for
+// each character. The title, the body, the count of findings, and each part
+// of the proof are over their limits, and the suggestion is at its limit.
+const text = (length: number) => '\u0101'.repeat(length)
+
 test.each<RunReviewParams['engine']>(['tool-loop', 'shadow'])(
   'runReview with %s keeps each step result under 1 MiB when each answer is at the finding limits',
   async (engine) => {
-    // One character above U+00FF makes V8 store the whole string with 2 bytes for
-    // each character. The title, the body, the count of findings, and each part
-    // of the proof are over their limits, and the suggestion is at its limit.
-    const text = (length: number) => '\u0101'.repeat(length)
     const finding = {
       severity: 'critical',
       title: text(300),
@@ -1518,7 +1800,7 @@ function shadowStep(before: () => void) {
 function summaryCommentRoutes() {
   let body: string | undefined
   const keep = ({body: sent}: RecordedRequest) => {
-    body = z.object({body: z.string()}).parse(sent).body
+    body = commentBodySchema.parse(sent).body
     return {}
   }
   const routes: Record<string, Route> = {
@@ -1530,21 +1812,21 @@ function summaryCommentRoutes() {
   return {routes, body: () => body}
 }
 
-test('runReview with the shadow posts the same review, check run and summary comment as with the tool loop', async () => {
-  const runWith = async (engine: RunReviewParams['engine']) => {
-    const comment = summaryCommentRoutes()
-    const github = fakeGitHub(comment.routes)
-    await runReview(
-      runParams({
-        request: github.request,
-        chat: answering([highFinding]),
-        engine,
-        reviewAgent: agentAnswering([mediumFinding, {...highFinding, label: 1}]),
-      }),
-    )
-    return {writes: github.writes(), comment: comment.body()}
-  }
+const runWith = async (engine: RunReviewParams['engine']) => {
+  const comment = summaryCommentRoutes()
+  const github = fakeGitHub(comment.routes)
+  await runReview(
+    runParams({
+      request: github.request,
+      chat: answering([highFinding]),
+      engine,
+      reviewAgent: agentAnswering([mediumFinding, {...highFinding, label: 1}]),
+    }),
+  )
+  return {writes: github.writes(), comment: comment.body()}
+}
 
+test('runReview with the shadow posts the same review, check run and summary comment as with the tool loop', async () => {
   const toolLoop = await runWith('tool-loop')
   const shadow = await runWith('shadow')
 
@@ -1580,7 +1862,7 @@ test('runReview with the shadow reviews again through the agent after the run an
     'post findings',
     'complete check run',
     'store run finish',
-    'sync check run with threads',
+    'queue sync with threads',
     'update summary comment',
     'log failure run',
     'shadow review 1 of 1',
@@ -1856,19 +2138,20 @@ test('runReview with the shadow passes the run and does not run a shadow step ag
   ])
 })
 
+// The first attempt runs to its end, but the Workflow counts it as timed out.
+const timedOutShadowStep: RunStep = async (name, run) => {
+  if (!name.startsWith('shadow review ')) {
+    return run({attempt: 1, isLastAttempt: false})
+  }
+  await run({attempt: 1, isLastAttempt: false})
+  return run({attempt: 2, isLastAttempt: false})
+}
+
 test('runReview with the shadow does not review again in a step that starts again after a time-out', async () => {
   const {log, named} = recordingLog()
-  // The first attempt runs to its end, but the Workflow counts it as timed out.
-  const step: RunStep = async (name, run) => {
-    if (!name.startsWith('shadow review ')) {
-      return run({attempt: 1, isLastAttempt: false})
-    }
-    await run({attempt: 1, isLastAttempt: false})
-    return run({attempt: 2, isLastAttempt: false})
-  }
   const agent = agentAnswering([])
 
-  await runReview(runParams({step, log, engine: 'shadow', reviewAgent: agent}))
+  await runReview(runParams({step: timedOutShadowStep, log, engine: 'shadow', reviewAgent: agent}))
 
   expect(agent.ask).toHaveBeenCalledTimes(REVIEWERS.length)
   expect(named('shadow chunk review')).toHaveLength(REVIEWERS.length)

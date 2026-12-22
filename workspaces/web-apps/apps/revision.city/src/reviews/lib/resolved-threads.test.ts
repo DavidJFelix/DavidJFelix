@@ -1,6 +1,6 @@
 // cSpell:ignore revisioncity -- the GitHub App's slug
 import {expect, test, vi} from 'vitest'
-import {z} from 'zod'
+import * as z from 'zod'
 import {GitHubApiError, type GitHubRequest} from './github-api'
 import {
   countOpenAppThreads,
@@ -101,12 +101,13 @@ test('countOpenAppThreads counts only open threads that the app started on curre
   })
 })
 
+const threadsQuerySchema = z.object({variables: z.object({after: z.string().nullable()})})
+
 test('countOpenAppThreads reads every page', async () => {
   const github = fakeGitHub({
     ...permissions,
     [GRAPHQL]: ({body}) =>
-      z.object({variables: z.object({after: z.string().nullable()})}).parse(body).variables
-        .after === null
+      threadsQuerySchema.parse(body).variables.after === null
         ? threadsPage([thread()], 'next')
         : threadsPage([thread(), thread({isResolved: true})]),
   })
@@ -230,7 +231,9 @@ function syncSetup({
   })
 }
 
-const conclusionOf = (body: unknown) => z.object({conclusion: z.string()}).parse(body).conclusion
+const conclusionBodySchema = z.object({conclusion: z.string()})
+
+const conclusionOf = (body: unknown) => conclusionBodySchema.parse(body).conclusion
 
 test('syncCheckRunWithThreads passes a failed check when every thread is resolved', async () => {
   const github = syncSetup({threads: [thread({isResolved: true})]})
@@ -325,15 +328,16 @@ test('syncCheckRunWithThreads counts again after a write, so a thread that opens
   expect(github.sent(CHECK_RUN).map(({body}) => conclusionOf(body))).toEqual(['success', 'failure'])
 })
 
+const withBody = (fingerprint: string, params: ThreadParams) => ({
+  ...thread(params),
+  comments: {
+    nodes: [
+      {body: `<!-- revision-city:${fingerprint} -->\n\nBody`, author: {login: 'revisioncity'}},
+    ],
+  },
+})
+
 test('listResolvedFingerprints lists a finding only when a user who can push resolved all its threads', async () => {
-  const withBody = (fingerprint: string, params: ThreadParams) => ({
-    ...thread(params),
-    comments: {
-      nodes: [
-        {body: `<!-- revision-city:${fingerprint} -->\n\nBody`, author: {login: 'revisioncity'}},
-      ],
-    },
-  })
   const github = fakeGitHub({
     ...permissions,
     [GRAPHQL]: () =>

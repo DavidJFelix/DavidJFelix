@@ -56,7 +56,7 @@ const rowLinkClass = css({
   // Same keyboard focus outline as CHROME_ICON_BUTTON_CLASS.
   _focusVisible: {
     outline: '[2px solid]',
-    outlineColor: 'currentColor !important',
+    outlineColor: 'current !important',
     outlineOffset: '[-2px]',
   },
   'li:first-child > &': {roundedTop: '[calc(var(--radius) - 1px)]'},
@@ -143,7 +143,7 @@ const draftBadgeClass = css({
   color: 'diffs.muted.foreground',
   rounded: 'full',
   borderWidth: '1px',
-  borderColor: '[color-mix(in oklab, currentcolor 20%, transparent)]',
+  borderColor: 'current/20',
   px: '1.5',
   py: '0.5',
   fontSize: '[10px]',

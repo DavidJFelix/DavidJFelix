@@ -166,11 +166,11 @@ function proofItem({
   headFilesUrl,
 }: ProofItemParams): string {
   const shownFile =
-    file !== undefined
-      ? fileLink({file, headFilesUrl})
-      : unresolvedPath !== undefined
-        ? neutralizeMarkdown(codeSpan(oneLine(unresolvedPath)))
-        : undefined
+    file === undefined
+      ? unresolvedPath === undefined
+        ? undefined
+        : neutralizeMarkdown(codeSpan(oneLine(unresolvedPath)))
+      : fileLink({file, headFilesUrl})
   const shownClaim =
     claim !== undefined && hasLetterOrDigit(claim)
       ? neutralizeMarkdown(oneLine(claim).trim())

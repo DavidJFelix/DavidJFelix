@@ -1,5 +1,5 @@
 import {fetchServerSentEvents, useChat} from '@tanstack/ai-react'
-import {useEffect, useMemo} from 'react'
+import {useCallback, useEffect, useMemo} from 'react'
 import {ConversationView} from '@/components/conversation-view'
 import {describeChatError} from '@/lib/chat-errors'
 import {type Conversation, type Message, messagesFromUI, messageToUI} from '@/lib/conversations'
@@ -40,14 +40,20 @@ export function ActiveConversation({
     onMessagesChange({id: conversation.id, messages})
   }, [conversation.id, messages, onMessagesChange])
 
+  const shownConversation = useMemo(() => ({...conversation, messages}), [conversation, messages])
+
+  const {sendMessage, reload} = chat
+  const handleSend = useCallback((text: string) => void sendMessage(text), [sendMessage])
+  const handleRetry = useCallback(() => void reload(), [reload])
+
   return (
     <ConversationView
-      conversation={{...conversation, messages}}
+      conversation={shownConversation}
       busy={chat.isLoading}
       error={chat.error === undefined ? undefined : describeChatError(chat.error)}
-      onSend={(text) => void chat.sendMessage(text)}
+      onSend={handleSend}
       onStop={chat.stop}
-      onRetry={() => void chat.reload()}
+      onRetry={handleRetry}
       onOpenSidebar={onOpenSidebar}
     />
   )

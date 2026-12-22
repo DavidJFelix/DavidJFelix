@@ -1,5 +1,6 @@
 import {IconCiWarningFill} from '@pierre/icons'
 import {type ErrorComponentProps, useRouter} from '@tanstack/react-router'
+import {useCallback} from 'react'
 
 import {css} from 'styled-system/css'
 import {Button} from '@/diffs/components/ui/button'
@@ -7,11 +8,11 @@ import {Button} from '@/diffs/components/ui/button'
 // The panel must not read data: an error here falls through to the router's
 // stock panel. It also does not show the error text, which is for Sentry.
 export function RouteError({reset}: ErrorComponentProps) {
-  const router = useRouter()
-  const tryAgain = () => {
+  const {invalidate} = useRouter()
+  const tryAgain = useCallback(() => {
     reset()
-    void router.invalidate()
-  }
+    void invalidate()
+  }, [reset, invalidate])
 
   return (
     <div

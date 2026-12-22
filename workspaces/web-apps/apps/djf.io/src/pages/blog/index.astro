@@ -20,6 +20,8 @@ const posts = sortPostsByDateDesc(await getCollection('blog'))
   </h1>
 
   <div class={css({display: 'flex', flexDirection: 'column', gap: '6'})}>
-    {posts.map((post) => <PostCard post={post} />)}
+    {posts.map((post) => (
+      <PostCard post={post} />
+    ))}
   </div>
 </BaseLayout>

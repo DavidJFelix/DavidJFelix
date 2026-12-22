@@ -13,7 +13,7 @@ interface TaggedPost {
 
 // Newest first. Returns a new array; does not mutate the input.
 export function sortPostsByDateDesc<T extends DatedPost>(posts: ReadonlyArray<T>): Array<T> {
-  return [...posts].sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf())
+  return posts.toSorted((a, b) => b.data.date.valueOf() - a.data.date.valueOf())
 }
 
 // Every distinct tag across the posts, in first-seen order.
@@ -35,7 +35,7 @@ export function tagCountsDesc(posts: ReadonlyArray<TaggedPost>): Array<[string, 
       counts.set(tag, (counts.get(tag) ?? 0) + 1)
     }
   }
-  return [...counts.entries()].sort((a, b) => b[1] - a[1])
+  return [...counts.entries()].toSorted((a, b) => b[1] - a[1])
 }
 
 // Posts carrying `tag`, newest first.

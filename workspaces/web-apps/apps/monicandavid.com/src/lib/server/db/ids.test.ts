@@ -47,8 +47,8 @@ test('sixteen 0xff bytes fill every character, with the two spare bits leading',
   expect(encoded).toBe('7ZZZZZZZZZZZZZZZZZZZZZZZZZ')
 })
 
-test('encoding preserves byte order, so ids sort as plain strings', () => {
-  fc.assert(
+test('encoding preserves byte order, so ids sort as plain strings', async () => {
+  await fc.assert(
     fc.property(sixteenBytes, sixteenBytes, (left, right) => {
       // when
       const encodedLeft = encodeCrockford32(left)
@@ -75,8 +75,8 @@ test('a uuid v7 carries the timestamp, version, and variant in the RFC positions
   expect(Array.from(uuid.subarray(9))).toEqual([0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff])
 })
 
-test('version and variant bits hold for every random input', () => {
-  fc.assert(
+test('version and variant bits hold for every random input', async () => {
+  await fc.assert(
     fc.property(fc.nat({max: 2 ** 48 - 1}), tenBytes, (timestampMs, random) => {
       // when
       const uuid = uuidV7({timestampMs, random})

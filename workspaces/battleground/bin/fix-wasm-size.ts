@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 // Runs after `trunk build --release`: see bin/wasm-size.ts for why.
 
-import {Glob} from 'bun'
 import {join} from 'node:path'
+import {Glob} from 'bun'
 import {withWasmSize} from './wasm-size'
 
 const dist = join(import.meta.dir, '..', 'dist')

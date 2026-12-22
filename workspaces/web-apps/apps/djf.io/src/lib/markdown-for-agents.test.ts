@@ -14,6 +14,9 @@ const fullPage = page(
 const markdownRequest = (init?: RequestInit): Request =>
   new Request('https://djf.io/', {headers: {accept: 'text/markdown'}, ...init})
 
+const htmlRequest = (init?: RequestInit): Request =>
+  new Request('https://djf.io/', {headers: {accept: 'text/html'}, ...init})
+
 const htmlResponse = (body: string, init?: ResponseInit): Response =>
   new Response(body, {headers: {'content-type': 'text/html; charset=utf-8'}, ...init})
 
@@ -157,10 +160,50 @@ test('negotiateMarkdown passes non-GET requests through untouched', async () => 
   expect(response).toBe(original)
 })
 
-test('negotiateMarkdown passes requests without a markdown preference through', async () => {
-  const original = htmlResponse(fullPage)
-  const response = await negotiateMarkdown(new Request('https://djf.io/'), original)
-  expect(response).toBe(original)
+test('negotiateMarkdown keeps an html answer whole and adds vary accept', async () => {
+  const original = htmlResponse(fullPage, {status: 203, statusText: 'Non-Authoritative'})
+  const response = await negotiateMarkdown(htmlRequest(), original)
+  expect(response.status).toBe(203)
+  expect(response.statusText).toBe('Non-Authoritative')
+  expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8')
+  expect(response.headers.get('vary')).toBe('accept')
+  expect(original.bodyUsed).toBe(false)
+  expect(response.body).toBe(original.body)
+  expect(await response.text()).toBe(fullPage)
+})
+
+test('negotiateMarkdown gives a HEAD of a page the vary of GET without converting it', async () => {
+  const response = await negotiateMarkdown(
+    markdownRequest({method: 'HEAD'}),
+    htmlResponse('', {headers: {'content-type': 'text/html'}}),
+  )
+  expect(response.headers.get('content-type')).toBe('text/html')
+  expect(response.headers.get('vary')).toBe('accept')
+})
+
+test.each([
+  {order: 'html first', first: htmlRequest, second: markdownRequest},
+  {order: 'markdown first', first: markdownRequest, second: htmlRequest},
+])('negotiateMarkdown varies both forms of a page on accept, $order', async ({first, second}) => {
+  const answers = [
+    await negotiateMarkdown(first(), htmlResponse(fullPage)),
+    await negotiateMarkdown(second(), htmlResponse(fullPage)),
+  ]
+  expect(new Set(answers.map((answer) => answer.headers.get('content-type'))).size).toBe(2)
+  expect(answers.map((answer) => answer.headers.get('vary'))).toEqual(['accept', 'accept'])
+})
+
+test.each([
+  {vary: 'accept-encoding', expected: 'accept-encoding, accept'},
+  {vary: 'Accept-Encoding, ACCEPT', expected: 'Accept-Encoding, ACCEPT'},
+  {vary: '*', expected: '*'},
+])('negotiateMarkdown turns a page vary of $vary into $expected', async ({vary, expected}) => {
+  const variedPage = (): Response =>
+    htmlResponse(fullPage, {headers: {'content-type': 'text/html', vary}})
+  const htmlAnswer = await negotiateMarkdown(htmlRequest(), variedPage())
+  const markdownAnswer = await negotiateMarkdown(markdownRequest(), variedPage())
+  expect(htmlAnswer.headers.get('vary')).toBe(expected)
+  expect(markdownAnswer.headers.get('vary')).toBe(expected)
 })
 
 test('negotiateMarkdown passes error responses through', async () => {

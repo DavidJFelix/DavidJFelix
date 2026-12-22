@@ -146,11 +146,11 @@ test.each([
   ['2026-02-30-fix-app-fake-date.md', '### fix(app): entry\n\nBody.\n', /YYYY-MM-DD/u],
   ['2026-07-02-fix-app-no-heading.md', 'Just prose, no heading.\n', /must start with/u],
   ['2026-07-02-fix-app-h2.md', '### fix(app): entry\n\n## 2026-07-02\n', /reserved/u],
-])('rejects invalid fragment %s without folding or deleting it', (name, body, message) => {
+])('rejects invalid fragment %s without folding or deleting it', async (name, body, message) => {
   const dir = makeChangelogDir()
   writeFileSync(join(dir, 'fragments', name), body)
 
-  expect(rollupChangelog({changelogDir: dir})).rejects.toThrow(message)
+  await expect(rollupChangelog({changelogDir: dir})).rejects.toThrow(message)
   expect(readdirSync(join(dir, 'fragments'))).toEqual([name])
   expect(readdirSync(dir)).toEqual(['fragments'])
   rmSync(dir, {recursive: true, force: true})

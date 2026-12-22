@@ -7,6 +7,7 @@ import type {
 import {isRecord} from '@/lib/json-read'
 
 import {canReadCodebergFiles} from './codeberg-diff-source'
+import {createDiffFileLoadError} from './diff-file-load-error'
 import {parseGitHubDiffSource} from './github-diff-source'
 import {isNullish} from './nullish'
 
@@ -18,6 +19,7 @@ type DiffFileLoaderFetch = (
 interface DiffFileLoaderOptions {
   endpoint?: string
   fetch?: DiffFileLoaderFetch
+  onFailure?: (error: unknown) => void
 }
 
 interface LoadedDiffFilesResponse {
@@ -38,6 +40,7 @@ export function createGitHubDiffFileLoader(
   return createDiffFileLoader({
     endpoint: options.endpoint ?? '/api/diffs/github-diff-file',
     fetcher: options.fetch ?? fetch,
+    onFailure: options.onFailure,
     path,
   })
 }
@@ -55,6 +58,7 @@ export function createCodebergDiffFileLoader(
   return createDiffFileLoader({
     endpoint: options.endpoint ?? '/api/diffs/codeberg-diff-file',
     fetcher: options.fetch ?? fetch,
+    onFailure: options.onFailure,
     path,
   })
 }
@@ -62,12 +66,14 @@ export function createCodebergDiffFileLoader(
 interface CreateDiffFileLoaderParams {
   endpoint: string
   fetcher: DiffFileLoaderFetch
+  onFailure: DiffFileLoaderOptions['onFailure']
   path: string
 }
 
 function createDiffFileLoader({
   endpoint,
   fetcher,
+  onFailure,
   path,
 }: CreateDiffFileLoaderParams): FileDiffContentsLoader {
   const loadedFilesCache = new Map<string, Promise<FileDiffLoadedFiles>>()
@@ -95,11 +101,14 @@ function createDiffFileLoader({
           fetcher,
         }).catch((error: unknown) => {
           loadedFilesCache.delete(cacheKey)
+          onFailure?.(error)
           throw error
         })
         loadedFilesCache.set(cacheKey, promise)
         return promise
       }
+      default:
+        return fileDiff.type satisfies never
     }
   }
 }
@@ -131,12 +140,7 @@ async function fetchLoadedDiffFiles({
     cache: 'no-store',
   })
   if (!response.ok) {
-    const detail = await readLoaderErrorDetail(response)
-    throw new Error(
-      detail.length > 0
-        ? `Diffs file loader failed (${response.status}): ${detail}`
-        : `Diffs file loader failed (${response.status}).`,
-    )
+    throw createDiffFileLoadError({body: (await response.text()).trim(), status: response.status})
   }
 
   return normalizeLoadedDiffFiles(await response.json(), type)
@@ -162,23 +166,6 @@ function createEndpointURL({
     searchParams.set('prevName', prevName)
   }
   return `${endpoint}?${searchParams}`
-}
-
-async function readLoaderErrorDetail(response: Response): Promise<string> {
-  const text = (await response.text()).trim()
-  if (text === '') {
-    return ''
-  }
-
-  try {
-    const data = JSON.parse(text) as unknown
-    if (isRecord(data) && typeof data.error === 'string') {
-      return data.error
-    }
-  } catch {
-    // Fall back to the original body when the proxy returns plain text.
-  }
-  return text
 }
 
 function normalizeLoadedDiffFiles(data: unknown, type: string): FileDiffLoadedFiles {

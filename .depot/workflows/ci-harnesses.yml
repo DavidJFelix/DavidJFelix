@@ -2,7 +2,8 @@ name: CI harnesses
 # One job for each harness in workspaces/harnesses/. Each harness is its own
 # install root with its own bun.lock, so the versions of one harness do not
 # move with another harness or with the repo-root workspace. A new harness adds
-# its directory name to the matrix here and in cd-deploy-harnesses.yml.
+# its directory name to the matrix here and in cd-deploy-harnesses.yml, and a
+# check:harness:<name> task to .config/mise.toml for the local check.
 on:
   push:
     branches: [main]
@@ -10,6 +11,7 @@ on:
       - 'workspaces/harnesses/**'
       - 'biome.jsonc'
       - '.oxlintrc.jsonc'
+      - '.config/oxlint-outside-turbo.jsonc'
       - '.oxfmtrc.json'
       - '.config/mise.toml'
       - '.config/mise.lock'
@@ -22,6 +24,7 @@ on:
       - 'workspaces/harnesses/**'
       - 'biome.jsonc'
       - '.oxlintrc.jsonc'
+      - '.config/oxlint-outside-turbo.jsonc'
       - '.oxfmtrc.json'
       - '.config/mise.toml'
       - '.config/mise.lock'
@@ -62,9 +65,11 @@ jobs:
         run: bun run format
       - name: vitest
         run: bun run test
-      - name: wrangler deploy --dry-run
+      - name: vite build
         run: bun run build
-      # Starts the Worker in workerd and sends one prompt through the harness
-      # to a local server that answers in place of the model provider.
+      # Builds the Worker in the smoke mode, checks that OpenCode stays out of
+      # the modules that load at Worker start, starts the build in workerd, and
+      # sends prompts through the harness to a local server that answers in
+      # place of the model provider.
       - name: smoke
         run: bun run smoke

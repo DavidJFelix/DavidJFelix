@@ -11,9 +11,10 @@
 //
 // Entry point: `mise run check:runtime-pins`.
 
-import {$} from 'bun'
 import {readFileSync, writeFileSync} from 'node:fs'
 import {basename, dirname, join, resolve} from 'node:path'
+import {$} from 'bun'
+import * as z from 'zod'
 
 export const COMPATIBILITY_DATE = '2026-12-01'
 
@@ -82,8 +83,12 @@ export interface CheckEnginesParams {
   text: string
 }
 
+const enginesManifestSchema = z.object({
+  engines: z.object({node: z.json().optional()}).optional(),
+})
+
 export function checkEngines({file, text}: CheckEnginesParams): string[] {
-  const manifest = JSON.parse(text) as {engines?: {node?: unknown}}
+  const manifest = enginesManifestSchema.parse(JSON.parse(text))
   if (manifest.engines?.node === undefined) {
     return []
   }

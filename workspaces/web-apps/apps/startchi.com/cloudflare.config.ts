@@ -1,4 +1,4 @@
-import {defineConfig} from 'cf/config'
+import {bindings, defineConfig} from 'cf/config'
 
 export default defineConfig({
   worker: {
@@ -19,6 +19,10 @@ export default defineConfig({
     observability: {
       logs: {enabled: true, destinations: ['2026-aug-16-grafana-cloud-logs']},
       traces: {enabled: true, destinations: ['2026-aug-16-grafana-cloud-traces']},
+    },
+    env: {
+      // The deployed version's id, for the share card route.
+      CF_VERSION_METADATA: bindings.versionMetadata(),
     },
   },
 })

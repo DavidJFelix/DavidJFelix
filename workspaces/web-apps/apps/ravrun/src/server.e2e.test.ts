@@ -14,9 +14,10 @@ test('a navigation to the OG card gets the PNG from the worker', async ({request
 })
 
 test('a navigation to the Sentry tunnel gets the worker, not the shell', async ({request}) => {
-  // The tunnel accepts only POST, so the worker refuses a GET.
+  // The e2e build has no Sentry DSN, so the worker answers 404 with no body.
   const response = await request.get('/bugs', {headers: NAVIGATE})
-  expect(response.status()).toBe(405)
+  expect(response.status()).toBe(404)
+  expect(await response.text()).toBe('')
 })
 
 test('a navigation to the PostHog proxy gets the worker, not the shell', async ({request}) => {

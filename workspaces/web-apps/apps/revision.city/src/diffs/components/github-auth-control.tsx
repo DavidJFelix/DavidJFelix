@@ -1,4 +1,5 @@
 import {IconBrandGithub} from '@pierre/icons'
+import {Link} from '@tanstack/react-router'
 import {memo} from 'react'
 
 import {css, cx} from 'styled-system/css'
@@ -65,7 +66,7 @@ export const GitHubAuthControl = memo(function GitHubAuthControl({
                 })
               : css({
                   color: 'diffs.muted.foreground',
-                  borderColor: '[color-mix(in oklab, currentcolor 20%, transparent)]',
+                  borderColor: 'current/20',
                 }),
           )}
         >
@@ -104,6 +105,9 @@ export const GitHubAuthControl = memo(function GitHubAuthControl({
             <Button type="button" variant="outline" size="sm" onClick={submitLogout}>
               Sign out
             </Button>
+            <Button asChild variant="link" size="sm">
+              <Link to="/settings">Settings</Link>
+            </Button>
           </div>
         </>
       ) : (
@@ -118,7 +122,7 @@ export const GitHubAuthControl = memo(function GitHubAuthControl({
             })}
           >
             Sign in with GitHub to view private diffs, expand collapsed context, and raise rate
-            limits. Access stays in a secure cookie in this browser.
+            limits. The server keeps your GitHub access encrypted.
           </p>
           <div className={css({mt: '2', display: 'flex', alignItems: 'center', gap: '2'})}>
             <Button

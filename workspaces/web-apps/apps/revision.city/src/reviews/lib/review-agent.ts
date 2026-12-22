@@ -1,4 +1,4 @@
-import {z} from 'zod'
+import * as z from 'zod'
 import type {AskModel, AskModelResult} from './ask-model'
 import {type CompletionUsage, hasJsonObjectStart, NO_USAGE, type ToolDefinition} from './openrouter'
 import type {FileRead} from './repository-snapshot'
@@ -26,12 +26,25 @@ export interface ReviewAgentRequest {
   runTool?: (call: AgentToolCall) => Promise<ToolResult>
   // The most model calls for the request.
   maxSteps?: number
+  // After a reply that the length limit cut, the harness makes one answer call
+  // without reasoning. That call has only this tool, and the note is its last
+  // message. An older harness ignores it.
+  answerTool?: {name: string; note: string}
+  // Milliseconds from the start of the request. At this time the harness cuts
+  // the model call that runs, except the answer call, and the next model call
+  // is the answer call. An older harness ignores it.
+  answerDeadlineMs?: number
 }
 
 interface AgentToolCall extends ReviewToolCall {
   // The model call that made the tool call, from 1. An older harness sends
   // none, and then each call counts as its own step.
   step?: number
+  answerCallWithoutReasoning?: true
+  // The harness cut a model call at the answer deadline before this call.
+  deadlineCut?: true
+  // The harness read an empty stop as a cut reply before this call.
+  emptyStopCut?: true
 }
 
 interface ToolResult {
@@ -61,6 +74,14 @@ export const reviewAgentAnswerSchema = z.object({
   reasoningTokens: z.number(),
   cachedInputTokens: z.number(),
   costUsd: z.number(),
+  answerCallWithoutReasoning: z.boolean().optional(),
+  // The token counts and the cost leave out the model call that the harness
+  // cut at the answer deadline: OpenRouter sends the usage at the end of the
+  // stream.
+  deadlineCut: z.boolean().optional(),
+  // The answer call followed a reply that ended with finish reason `stop` and
+  // had no text and no tool call.
+  emptyStopCut: z.boolean().optional(),
 })
 
 type ReviewAgentAnswer = z.infer<typeof reviewAgentAnswerSchema>
@@ -77,6 +98,10 @@ export class ReviewAgentError extends Error {
 // The Workflow stops a review step after 15 minutes, and a chunk review asks
 // twice: once for the review, then once for the checks of its findings.
 export const REVIEW_AGENT_TIMEOUT_MS = 5 * 60_000
+
+// The last minute of an ask is for the answer call. The longest answer of a
+// forced call so far (1,408 tokens) takes about 24 s at 60 tokens per second.
+const ANSWER_CALL_MS = 60_000
 
 // Each step sends the whole conversation again, so the budget also bounds the
 // cost. In the first reviews through the harness, an ask that ended before the
@@ -105,6 +130,8 @@ const CUT_OVER_BUDGET = `\n(Cut: ${BUDGET_USED_UP}.) ${ANSWER_NOW_NOTE}`
 const LAST_READ = `\n\n${ANSWER_NOW_NOTE}`
 
 const ANSWER_ONLY: Pick<ToolResult, 'onlyTool'> = {onlyTool: SUBMIT_ANSWER_TOOL.name}
+
+const ANSWER_TOOL = {name: SUBMIT_ANSWER_TOOL.name, note: ANSWER_NOW_NOTE}
 
 const ANSWER_IN = 'Your answer is in. End your turn now, with no more tool calls and no text.'
 
@@ -165,6 +192,8 @@ export function createReviewAgentAsk({
       tools: [...(tools?.definitions ?? []), SUBMIT_ANSWER_TOOL],
       runTool: runner.runTool,
       maxSteps: MAX_STEPS,
+      answerTool: ANSWER_TOOL,
+      answerDeadlineMs: Math.max(0, timeoutMs - ANSWER_CALL_MS),
     }
     const runFields = () => ({
       durationMs: Date.now() - startedAt,
@@ -172,6 +201,9 @@ export function createReviewAgentAsk({
       refusedSteps: runner.refusedSteps(),
       budgetEnded: runner.budgetEnded(),
       answerOnly: runner.answerOnly(),
+      answerCallWithoutReasoning: runner.answerCallWithoutReasoning(),
+      deadlineCut: runner.deadlineCut(),
+      emptyStopCut: runner.emptyStopCut(),
     })
     try {
       const answer = parseAnswer(
@@ -195,6 +227,10 @@ export function createReviewAgentAsk({
         }),
         finalText,
         ...runFields(),
+        answerCallWithoutReasoning:
+          answer.answerCallWithoutReasoning ?? runner.answerCallWithoutReasoning(),
+        deadlineCut: answer.deadlineCut ?? runner.deadlineCut(),
+        emptyStopCut: answer.emptyStopCut ?? runner.emptyStopCut(),
         toolCalls: answer.toolCalls,
         agentModel: answer.model,
         inputTokens: answer.inputTokens,
@@ -245,6 +281,11 @@ interface ToolRunner {
   budgetEnded: () => boolean
   // True when a tool result asked the harness to allow only submit_answer.
   answerOnly: () => boolean
+  // The marks of the harness on the tool calls. Without a tool call after
+  // them, as at the time limit, they stay false.
+  answerCallWithoutReasoning: () => boolean
+  deadlineCut: () => boolean
+  emptyStopCut: () => boolean
 }
 
 // Counts the steps that hold at least one call of a kind.
@@ -275,6 +316,9 @@ function createToolRunner(tools: ReviewTools | undefined): ToolRunner {
   const refusedSteps = createStepCounter()
   let budgetEnded = false
   let answerOnly = false
+  let answerCallWithoutReasoning = false
+  let deadlineCut = false
+  let emptyStopCut = false
   let endedWithoutAnswer: NoAnswerEnd | undefined
   const ended = () => (submitted === undefined ? endedWithoutAnswer : 'answer')
   const reads = new Map<string, FileRead>()
@@ -337,6 +381,9 @@ function createToolRunner(tools: ReviewTools | undefined): ToolRunner {
         throw new Error('The time limit of the review agent is over.')
       }
       callCount += 1
+      answerCallWithoutReasoning ||= call.answerCallWithoutReasoning === true
+      deadlineCut ||= call.deadlineCut === true
+      emptyStopCut ||= call.emptyStopCut === true
       const content = call.name === SUBMIT_ANSWER_TOOL.name ? submit(call) : await read(call)
       return {
         content,
@@ -357,6 +404,9 @@ function createToolRunner(tools: ReviewTools | undefined): ToolRunner {
     refusedSteps: refusedSteps.count,
     budgetEnded: () => budgetEnded,
     answerOnly: () => answerOnly,
+    answerCallWithoutReasoning: () => answerCallWithoutReasoning,
+    deadlineCut: () => deadlineCut,
+    emptyStopCut: () => emptyStopCut,
   }
 }
 
@@ -451,11 +501,11 @@ function describeMissingAnswer({
   const message =
     status === 'unanswered'
       ? `The review agent did not answer: ${reason ?? 'no reason given'}`
-      : endedWithoutAnswer !== undefined
-        ? `The review ended with no answer because ${NO_ANSWER_END_REASONS[endedWithoutAnswer]}`
-        : text
+      : endedWithoutAnswer === undefined
+        ? text
           ? 'The review agent gave no JSON answer'
           : 'The review agent gave an empty answer'
+        : `The review ended with no answer because ${NO_ANSWER_END_REASONS[endedWithoutAnswer]}`
   return new ReviewAgentError(message, false)
 }
 

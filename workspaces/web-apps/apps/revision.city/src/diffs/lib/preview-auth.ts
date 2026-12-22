@@ -132,10 +132,10 @@ export function decodeProxyState(value: string | null): ProxyState | undefined {
     return undefined
   }
 
-  if (typeof data !== 'object' || data === null) {
+  if (typeof data !== 'object' || data === null || !('csrf' in data) || !('proxyAuthTo' in data)) {
     return undefined
   }
-  const {csrf, proxyAuthTo} = data as Record<string, unknown>
+  const {csrf, proxyAuthTo} = data
   if (typeof csrf !== 'string' || csrf === '' || typeof proxyAuthTo !== 'string') {
     return undefined
   }

@@ -4,6 +4,10 @@ import {render} from 'vitest-browser-react'
 import type {Conversation} from '@/lib/conversations'
 import {Sidebar} from './sidebar'
 
+function noop() {}
+
+const SIDEBAR_FRAME_STYLE = {width: 288}
+
 const MINUTE = 60_000
 const minutesAgo = (minutes: number) => Date.now() - minutes * MINUTE
 
@@ -102,22 +106,25 @@ test('the header actions start a new conversation and close the drawer', async (
   expect(onClose).toHaveBeenCalledOnce()
 })
 
-test('a long title truncates inside the row instead of overflowing it', async () => {
-  // given
-  const long: Conversation = {
+const LONG_TITLE: ReadonlyArray<Conversation> = [
+  {
     id: 'long',
     title: 'A title long enough that it cannot possibly fit inside the sidebar row',
     updatedAt: minutesAgo(1),
     messages: [],
-  }
+  },
+]
+
+test('a long title truncates inside the row instead of overflowing it', async () => {
+  // given
   const screen = await render(
-    <div style={{width: 288}}>
+    <div style={SIDEBAR_FRAME_STYLE}>
       <Sidebar
-        conversations={[long]}
+        conversations={LONG_TITLE}
         activeId={null}
-        onSelect={() => {}}
-        onNew={() => {}}
-        onClose={() => {}}
+        onSelect={noop}
+        onNew={noop}
+        onClose={noop}
       />
     </div>,
   )

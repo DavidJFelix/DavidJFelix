@@ -1,10 +1,10 @@
 <script lang="ts">
-import {css} from '#styled-system/css'
-import {page} from '$app/state'
+  import {css} from '#styled-system/css'
+  import {page} from '$app/state'
 
-const section = css({py: '12', textAlign: 'center'})
-const status = css({fontSize: '[2.5rem]', m: '0', mb: '2'})
-const message = css({color: 'muted'})
+  const section = css({py: '12', textAlign: 'center'})
+  const status = css({fontSize: '[2.5rem]', m: '0', mb: '2'})
+  const message = css({color: 'muted'})
 </script>
 
 <svelte:head>

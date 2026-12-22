@@ -1,6 +1,7 @@
 import {createFileRoute, useNavigate} from '@tanstack/react-router'
 import {addDays, format, isValid, parseISO} from 'date-fns'
-import {useState} from 'react'
+import type {ChangeEvent, FormEvent, KeyboardEvent, MouseEvent} from 'react'
+import {useCallback, useState} from 'react'
 import {DEFAULT_DURATION_WEEKS, RACE_DISTANCE_MILES} from '../lib/plan/constants'
 import type {Finding} from '../lib/plan/feasibility'
 import {assessFeasibility} from '../lib/plan/feasibility'
@@ -48,10 +49,12 @@ interface PlanSearch {
   today?: string
 }
 
+function isDistance(value: string): value is RaceDistance {
+  return Object.hasOwn(RACE_DISTANCE_MILES, value)
+}
+
 function asDistance(value: unknown): RaceDistance | undefined {
-  return typeof value === 'string' && value in RACE_DISTANCE_MILES
-    ? (value as RaceDistance)
-    : undefined
+  return typeof value === 'string' && isDistance(value) ? value : undefined
 }
 
 // Shape alone is not enough: "2026-02-30" matches the pattern but is not a
@@ -110,12 +113,17 @@ interface ResolvedConfig {
   today: string
 }
 
+function toSafeWeeks(weeks: number): number {
+  return Math.min(52, Math.max(4, Math.round(weeks)))
+}
+
+function toSafeMileage(mileage: number): number {
+  return Math.max(1, mileage)
+}
+
 function resolveConfig(search: PlanSearch): ResolvedConfig {
   const distance = search.dist ?? 'marathon'
-  const durationWeeks = Math.min(
-    52,
-    Math.max(4, Math.round(search.weeks ?? DEFAULT_DURATION_WEEKS[distance])),
-  )
+  const durationWeeks = toSafeWeeks(search.weeks ?? DEFAULT_DURATION_WEEKS[distance])
   const today = search.today ?? format(new Date(), 'yyyy-MM-dd')
   const recentTimeSeconds = durationSeconds(search.rt)
   return {
@@ -124,7 +132,7 @@ function resolveConfig(search: PlanSearch): ResolvedConfig {
     today,
     raceDate: search.race ?? format(addDays(parseISO(today), durationWeeks * 7), 'yyyy-MM-dd'),
     goalTimeSeconds: durationSeconds(search.goal),
-    weeklyMileage: Math.max(1, search.wm ?? 20),
+    weeklyMileage: toSafeMileage(search.wm ?? 20),
     recentRace:
       search.rd !== undefined && recentTimeSeconds !== undefined
         ? {distanceMiles: RACE_DISTANCE_MILES[search.rd], timeSeconds: recentTimeSeconds}
@@ -153,14 +161,18 @@ function HomeComponent() {
   const plan = generatePlan(request)
   const findings = assessFeasibility(request, {today: config.today})
 
-  const updateSearch = (patch: Partial<PlanSearch>) => {
-    void navigate({search: (previous) => ({...previous, ...patch}), replace: true})
-  }
+  const updateSearch = useCallback(
+    (patch: Partial<PlanSearch>) => {
+      void navigate({search: (previous) => ({...previous, ...patch}), replace: true})
+    },
+    [navigate],
+  )
+  const applySuggestedWeeks = useCallback((weeks: number) => updateSearch({weeks}), [updateSearch])
 
   return (
     <main className="p-4 flex flex-col gap-4">
       <PlanForm config={config} search={search} onChange={updateSearch} />
-      <FindingsList findings={findings} onUseSuggestedWeeks={(weeks) => updateSearch({weeks})} />
+      <FindingsList findings={findings} onUseSuggestedWeeks={applySuggestedWeeks} />
       <PlanToolbar plan={plan} />
       <WorkoutLegend />
       <PlanGrid plan={plan} today={config.today} />
@@ -178,100 +190,85 @@ interface PlanFormProps {
 const FIELD_CLASS =
   'rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1'
 
+const preventSubmit = (event: FormEvent) => event.preventDefault()
+
 function PlanForm({config, search, onChange}: PlanFormProps) {
+  const handleDistanceChange = useCallback(
+    (event: ChangeEvent<HTMLSelectElement>) =>
+      onChange({dist: asDistance(event.target.value), weeks: undefined}),
+    [onChange],
+  )
+  const handleRaceDateChange = useCallback((race?: string) => onChange({race}), [onChange])
+  const handleGoalChange = useCallback((goal?: string) => onChange({goal}), [onChange])
+  const handleWeeksChange = useCallback((weeks?: number) => onChange({weeks}), [onChange])
+  const handleMileageChange = useCallback((wm?: number) => onChange({wm}), [onChange])
+  const handleRecentDistanceChange = useCallback(
+    (event: ChangeEvent<HTMLSelectElement>) => onChange({rd: asDistance(event.target.value)}),
+    [onChange],
+  )
+  const handleRecentTimeChange = useCallback((rt?: string) => onChange({rt}), [onChange])
+  const handleLongRunDayChange = useCallback(
+    (event: ChangeEvent<HTMLSelectElement>) => onChange({lrd: asNumber(event.target.value)}),
+    [onChange],
+  )
   return (
-    <form
-      className="grid grid-cols-2 md:grid-cols-4 gap-3 items-end"
-      onSubmit={(event) => event.preventDefault()}
-    >
+    <form className="grid grid-cols-2 md:grid-cols-4 gap-3 items-end" onSubmit={preventSubmit}>
       <label className="flex flex-col gap-1 text-sm">
         Race
-        <select
-          className={FIELD_CLASS}
-          value={config.distance}
-          onChange={(event) =>
-            onChange({dist: event.target.value as RaceDistance, weeks: undefined})
-          }
-        >
-          {(Object.keys(RACE_DISTANCE_MILES) as RaceDistance[]).map((distance) => (
+        <select className={FIELD_CLASS} value={config.distance} onChange={handleDistanceChange}>
+          {Object.entries(DISTANCE_LABELS).map(([distance, label]) => (
             <option key={distance} value={distance}>
-              {DISTANCE_LABELS[distance]}
+              {label}
             </option>
           ))}
         </select>
       </label>
-      <label className="flex flex-col gap-1 text-sm">
-        Race date
-        <input
-          type="date"
-          className={FIELD_CLASS}
-          value={config.raceDate}
-          onChange={(event) => onChange({race: event.target.value || undefined})}
-        />
-      </label>
-      <label className="flex flex-col gap-1 text-sm">
-        Goal time
-        <input
-          type="text"
-          className={FIELD_CLASS}
-          placeholder="4:30:00"
-          value={search.goal ?? ''}
-          onChange={(event) => onChange({goal: event.target.value || undefined})}
-        />
-      </label>
-      <label className="flex flex-col gap-1 text-sm">
-        Plan length (weeks)
-        <input
-          type="number"
-          min={4}
-          max={52}
-          className={FIELD_CLASS}
-          value={config.durationWeeks}
-          onChange={(event) => onChange({weeks: asNumber(event.target.value)})}
-        />
-      </label>
-      <label className="flex flex-col gap-1 text-sm">
-        Current weekly mileage
-        <input
-          type="number"
-          min={1}
-          className={FIELD_CLASS}
-          value={config.weeklyMileage}
-          onChange={(event) => onChange({wm: asNumber(event.target.value)})}
-        />
-      </label>
+      <DateField label="Race date" value={config.raceDate} onChange={handleRaceDateChange} />
+      <TextField
+        label="Goal time"
+        placeholder="4:30:00"
+        value={search.goal ?? ''}
+        onChange={handleGoalChange}
+      />
+      <NumberField
+        label="Plan length (weeks)"
+        min={4}
+        max={52}
+        value={config.durationWeeks}
+        toSafeValue={toSafeWeeks}
+        onChange={handleWeeksChange}
+      />
+      <NumberField
+        label="Current weekly mileage"
+        min={1}
+        value={config.weeklyMileage}
+        toSafeValue={toSafeMileage}
+        onChange={handleMileageChange}
+      />
       <label className="flex flex-col gap-1 text-sm">
         Recent race
         <select
           className={FIELD_CLASS}
           value={search.rd ?? ''}
-          onChange={(event) => onChange({rd: asDistance(event.target.value)})}
+          onChange={handleRecentDistanceChange}
         >
           <option value="">None</option>
-          {(Object.keys(RACE_DISTANCE_MILES) as RaceDistance[]).map((distance) => (
+          {Object.entries(DISTANCE_LABELS).map(([distance, label]) => (
             <option key={distance} value={distance}>
-              {DISTANCE_LABELS[distance]}
+              {label}
             </option>
           ))}
         </select>
       </label>
-      <label className="flex flex-col gap-1 text-sm">
-        Recent race time
-        <input
-          type="text"
-          className={FIELD_CLASS}
-          placeholder="25:00"
-          value={search.rt ?? ''}
-          onChange={(event) => onChange({rt: event.target.value || undefined})}
-        />
-      </label>
+      <TextField
+        label="Recent race time"
+        placeholder="25:00"
+        value={search.rt ?? ''}
+        onChange={handleRecentTimeChange}
+      />
       <label className="flex flex-col gap-1 text-sm">
         Long run day
-        <select
-          className={FIELD_CLASS}
-          value={config.longRunDay}
-          onChange={(event) => onChange({lrd: asNumber(event.target.value)})}
-        >
+        <select className={FIELD_CLASS} value={config.longRunDay} onChange={handleLongRunDayChange}>
           {WEEKDAY_LABELS.map((label, weekday) => (
             <option key={label} value={weekday}>
               {label}
@@ -282,6 +279,151 @@ function PlanForm({config, search, onChange}: PlanFormProps) {
     </form>
   )
 }
+
+interface NumberFieldProps {
+  label: string
+  min: number
+  max?: number
+  value: number
+  toSafeValue: (value: number) => number
+  onChange: (value: number | undefined) => void
+}
+
+// A new stored value, such as from a "Use N weeks" click or browser back, replaces the typed text.
+function useDraft(storedValue: number | string) {
+  const [draft, setDraft] = useState<string>()
+  const [previousStoredValue, setPreviousStoredValue] = useState(storedValue)
+  if (storedValue !== previousStoredValue) {
+    setPreviousStoredValue(storedValue)
+    setDraft(undefined)
+  }
+  return [draft, setDraft] as const
+}
+
+// Without the draft, the safe value would replace a partly typed number at each keystroke.
+function NumberField({label, min, max, value, toSafeValue, onChange}: NumberFieldProps) {
+  const [draft, setDraft] = useDraft(value)
+  const acceptedNumber = useCallback(
+    (text: string) => {
+      const typed = asNumber(text)
+      return typed !== undefined && toSafeValue(typed) === typed ? typed : undefined
+    },
+    [toSafeValue],
+  )
+  const storeDraft = useCallback(() => {
+    // The URL has an accepted draft already; a second write could undo a browser back or forward.
+    if (draft !== undefined && acceptedNumber(draft) === undefined) {
+      onChange(asNumber(draft))
+    }
+    setDraft(undefined)
+  }, [draft, acceptedNumber, onChange, setDraft])
+  const handleChange = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      setDraft(event.target.value)
+      const accepted = acceptedNumber(event.target.value)
+      if (accepted !== undefined) {
+        onChange(accepted)
+      }
+    },
+    [acceptedNumber, onChange, setDraft],
+  )
+  const handleKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLInputElement>) => {
+      if (event.key === 'Enter') {
+        storeDraft()
+      }
+    },
+    [storeDraft],
+  )
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      {label}
+      <input
+        type="number"
+        min={min}
+        max={max}
+        className={FIELD_CLASS}
+        value={draft ?? value}
+        onChange={handleChange}
+        onBlur={storeDraft}
+        onKeyDown={handleKeyDown}
+      />
+    </label>
+  )
+}
+
+interface TextFieldProps {
+  label: string
+  placeholder: string
+  value: string
+  onChange: (value: string | undefined) => void
+}
+
+// Without the draft, the caret jumps to the end of the text at each keystroke.
+function TextField({label, placeholder, value, onChange}: TextFieldProps) {
+  const [draft, setDraft] = useDraft(value)
+  const handleChange = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      setDraft(event.target.value)
+      onChange(event.target.value || undefined)
+    },
+    [onChange, setDraft],
+  )
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      {label}
+      <input
+        type="text"
+        className={FIELD_CLASS}
+        placeholder={placeholder}
+        value={draft ?? value}
+        onChange={handleChange}
+      />
+    </label>
+  )
+}
+
+interface DateFieldProps {
+  label: string
+  value: string
+  onChange: (value: string | undefined) => void
+}
+
+// A date with a part missing has an empty value; without the draft, the default date replaces it.
+function DateField({label, value, onChange}: DateFieldProps) {
+  const [draft, setDraft] = useDraft(value)
+  const handleChange = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      setDraft(event.target.value)
+      const date = asIsoDate(event.target.value)
+      if (date !== undefined) {
+        onChange(date)
+      }
+    },
+    [onChange, setDraft],
+  )
+  const handleBlur = useCallback(() => {
+    if (draft !== undefined && asIsoDate(draft) === undefined) {
+      onChange(undefined)
+    }
+    setDraft(undefined)
+  }, [draft, onChange, setDraft])
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      {label}
+      <input
+        type="date"
+        className={FIELD_CLASS}
+        value={draft ?? value}
+        onChange={handleChange}
+        onBlur={handleBlur}
+      />
+    </label>
+  )
+}
+
+// A blur of the edited field can store its draft and remove the button before the click.
+const keepFocusInField = (event: MouseEvent) => event.preventDefault()
 
 const FINDING_STYLES: Record<Finding['level'], string> = {
   info: 'border-sky-500 bg-sky-50 text-sky-900 dark:bg-sky-950 dark:text-sky-200',
@@ -307,13 +449,7 @@ function FindingsList({findings, onUseSuggestedWeeks}: FindingsListProps) {
         >
           <span className="grow">{finding.message}</span>
           {finding.suggestedWeeks !== undefined && (
-            <button
-              type="button"
-              className="shrink-0 rounded border border-current px-2 py-1"
-              onClick={() => onUseSuggestedWeeks(finding.suggestedWeeks ?? 0)}
-            >
-              Use {finding.suggestedWeeks} weeks
-            </button>
+            <SuggestedWeeksButton weeks={finding.suggestedWeeks} onUse={onUseSuggestedWeeks} />
           )}
         </div>
       ))}
@@ -321,9 +457,23 @@ function FindingsList({findings, onUseSuggestedWeeks}: FindingsListProps) {
   )
 }
 
+function SuggestedWeeksButton({weeks, onUse}: {weeks: number; onUse: (weeks: number) => void}) {
+  const handleClick = useCallback(() => onUse(weeks), [onUse, weeks])
+  return (
+    <button
+      type="button"
+      className="shrink-0 rounded border border-current px-2 py-1"
+      onMouseDown={keepFocusInField}
+      onClick={handleClick}
+    >
+      Use {weeks} weeks
+    </button>
+  )
+}
+
 function PlanToolbar({plan}: {plan: TrainingPlan}) {
   const totalMiles = Math.round(plan.weeks.reduce((sum, week) => sum + week.totalMiles, 0))
-  const downloadIcs = () => {
+  const downloadIcs = useCallback(() => {
     const blob = new Blob([planToIcs(plan)], {type: 'text/calendar'})
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
@@ -331,7 +481,7 @@ function PlanToolbar({plan}: {plan: TrainingPlan}) {
     anchor.download = 'ravrun-plan.ics'
     anchor.click()
     URL.revokeObjectURL(url)
-  }
+  }, [plan])
   return (
     <div className="flex flex-wrap items-center gap-3 text-sm">
       <span>
@@ -352,17 +502,20 @@ function PlanToolbar({plan}: {plan: TrainingPlan}) {
 // The URL already encodes the whole plan config; sharing it is one click.
 function CopyLinkButton() {
   const [copied, setCopied] = useState(false)
-  const copyLink = () => {
-    navigator.clipboard.writeText(window.location.href).then(
-      () => {
-        setCopied(true)
-        setTimeout(() => setCopied(false), 2000)
-      },
-      // Clipboard can be denied (permissions, insecure context); the URL bar
-      // still has the link, so failing quietly is fine.
-      () => {},
-    )
-  }
+  const copyLink = useCallback(() => {
+    const writeLink = async () => {
+      try {
+        await navigator.clipboard.writeText(window.location.href)
+      } catch {
+        // Clipboard can be denied (permissions, insecure context); the URL bar
+        // still has the link, so failing quietly is fine.
+        return
+      }
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    }
+    void writeLink()
+  }, [])
   return (
     <button
       type="button"
@@ -377,8 +530,8 @@ function CopyLinkButton() {
 function WorkoutLegend() {
   return (
     <div className="flex flex-wrap gap-2 text-xs">
-      {(Object.keys(WORKOUT_STYLES) as WorkoutType[]).map((type) => (
-        <span key={type} className={`rounded px-2 py-0.5 capitalize ${WORKOUT_STYLES[type]}`}>
+      {Object.entries(WORKOUT_STYLES).map(([type, style]) => (
+        <span key={type} className={`rounded px-2 py-0.5 capitalize ${style}`}>
           {type}
         </span>
       ))}
@@ -453,7 +606,7 @@ function PlanGrid({plan, today}: {plan: TrainingPlan; today: string}) {
   const headerDates = plan.weeks[0]?.days ?? []
   return (
     <div className="hidden md:block overflow-x-auto">
-      <div className="grid grid-cols-[auto_repeat(7,minmax(0,1fr))] gap-1 text-xs min-w-[56rem]">
+      <div className="grid grid-cols-week gap-1 text-xs min-w-4xl">
         <div />
         {headerDates.map((day) => (
           <div key={day.date} className="p-1 text-center font-semibold">

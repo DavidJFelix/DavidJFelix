@@ -1,25 +1,32 @@
 import type {ChangeTypes} from '@pierre/diffs'
 
+import {
+  assertWithinJSONBound,
+  getExpansionFailure,
+  MAX_EXPANDED_FILE_BYTES,
+} from './diff-file-expansion'
 import {type GitHubAuthOptions, resolveGitHubAuth, withSetCookieHeaders} from './github-auth'
 import {loadGitHubDiffFiles} from './github-diff-file-server'
-import {getLoaderErrorStatus} from './loader-error'
 import {isNullish} from './nullish'
 
 const CACHE_CONTROL = 'no-store'
-const CHANGE_TYPES = new Set<ChangeTypes>([
+const CHANGE_TYPES: ReadonlyArray<ChangeTypes> = [
   'change',
   'deleted',
   'new',
   'rename-changed',
   'rename-pure',
-])
+]
 
-type GitHubDiffFileRequestOptions = Pick<GitHubAuthOptions, 'credentials' | 'fetch'>
+type GitHubDiffFileRequestOptions = Pick<
+  GitHubAuthOptions,
+  'credentials' | 'fetch' | 'readAccounts'
+>
 
 // Expands a diff entry into full old/new file contents via the GitHub API so
 // the viewer can show unchanged context lines. Requires a signed-in GitHub
-// session; the token comes from the HttpOnly session cookie, never from the
-// client request itself.
+// session; the token comes from the account session that the HttpOnly cookie
+// names, never from the client request itself.
 export async function handleGitHubDiffFileRequest(
   request: Request,
   options: GitHubDiffFileRequestOptions = {},
@@ -50,21 +57,16 @@ export async function handleGitHubDiffFileRequest(
   }
 
   try {
-    return withSetCookieHeaders(
-      createJSONResponse(
-        await loadGitHubDiffFiles(
-          {name, path, prevName, type},
-          {fetch: options.fetch, token, tokenSource: 'request'},
-        ),
-      ),
-      auth.setCookieHeaders,
+    const files = await loadGitHubDiffFiles(
+      {name, path, prevName, type},
+      {fetch: options.fetch, maxFileBytes: MAX_EXPANDED_FILE_BYTES, token, tokenSource: 'request'},
     )
+    assertWithinJSONBound(files)
+    return withSetCookieHeaders(createJSONResponse(files), auth.setCookieHeaders)
   } catch (error) {
+    const failure = getExpansionFailure({error, fileName: name})
     return withSetCookieHeaders(
-      createJSONResponse(
-        {error: error instanceof Error ? error.message : 'Unknown error'},
-        {status: getLoaderErrorStatus(error)},
-      ),
+      createJSONResponse({error: failure.message}, {status: failure.status}),
       auth.setCookieHeaders,
     )
   }
@@ -74,7 +76,7 @@ function parseChangeType(value: string | null): ChangeTypes | undefined {
   if (isNullish(value)) {
     return undefined
   }
-  return CHANGE_TYPES.has(value as ChangeTypes) ? (value as ChangeTypes) : undefined
+  return CHANGE_TYPES.find((changeType) => changeType === value)
 }
 
 function createJSONResponse(body: unknown, options: {status?: number} = {}): Response {

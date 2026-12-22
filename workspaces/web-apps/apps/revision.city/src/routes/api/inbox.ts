@@ -6,7 +6,7 @@ import {createSqliteReviewRunStore} from '@/reviews/lib/review-run-store'
 
 // Lists the open pull requests of the signed-in visitor for the inbox, each one time with all its
 // reasons and the latest Revision City review. GitHub auth comes from the session cookie, never
-// from the client request. The dev worker and the previews have no `DB`, so they list no reviews.
+// from the client request. The dev worker runs no reviews, so its database lists none.
 // Runs in the worker.
 export const Route = createFileRoute('/api/inbox')({
   server: {

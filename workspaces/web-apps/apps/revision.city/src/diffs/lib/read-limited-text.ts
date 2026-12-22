@@ -29,17 +29,16 @@ export async function readLimitedText({
     return ''
   }
 
-  const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let byteCount = 0
   let text = ''
-  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-    byteCount += chunk.value.byteLength
+  // Leaving the loop by the throw cancels the body.
+  for await (const chunk of response.body) {
+    byteCount += chunk.byteLength
     if (byteCount > maxBytes) {
-      await reader.cancel()
       throw tooLarge
     }
-    text += decoder.decode(chunk.value, {stream: true})
+    text += decoder.decode(chunk, {stream: true})
   }
   return text + decoder.decode()
 }

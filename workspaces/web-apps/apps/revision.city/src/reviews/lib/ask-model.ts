@@ -1,4 +1,4 @@
-import {z} from 'zod'
+import * as z from 'zod'
 import {type CompletionUsage, matchTopLevelJson, OpenRouterError} from './openrouter'
 import type {FileRead} from './repository-snapshot'
 import {ReviewAgentError} from './review-agent'
@@ -55,8 +55,10 @@ export function isRetryable(error: unknown): boolean {
   return !(error instanceof OpenRouterError || error instanceof ReviewAgentError) || error.temporary
 }
 
+const jsonObjectSchema = z.record(z.string(), z.json())
+
 const callArgumentsSchema = z
-  .union([z.string(), z.record(z.string(), z.unknown())])
+  .union([z.string(), jsonObjectSchema])
   .transform((value) => (typeof value === 'string' ? value : JSON.stringify(value)))
 
 // The other keys of a tool call, such as `type` or `id`, can come with the name.
@@ -71,7 +73,9 @@ const submitCallTextSchema = z
 // one JSON object of the text gives its arguments.
 function unwrapSubmitCallText(text: string): string {
   const calls = matchTopLevelJson(text, submitCallTextSchema)
-  return calls.length === 1 && matchTopLevelJson(text, z.unknown()).length === 1 ? calls[0] : text
+  return calls.length === 1 && matchTopLevelJson(text, jsonObjectSchema).length === 1
+    ? calls[0]
+    : text
 }
 
 // A model can write its submit_answer call as text in place of its answer. The

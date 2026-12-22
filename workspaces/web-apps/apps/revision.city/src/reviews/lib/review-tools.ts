@@ -1,4 +1,4 @@
-import {z} from 'zod'
+import * as z from 'zod'
 import type {CodeSymbol, SymbolRange} from '../../symbols/lib/code-symbol'
 import {extractSymbols} from '../../symbols/lib/extract-symbols'
 import {detectLanguage} from '../../symbols/lib/language-registry'

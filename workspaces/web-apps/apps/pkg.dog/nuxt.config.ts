@@ -24,11 +24,11 @@ export default defineNuxtConfig({
   // Public observability config, baked at build from the NUXT_PUBLIC_SENTRY_DSN /
   // NUXT_PUBLIC_POSTHOG_KEY build env (the deploy workflow sets them from repo
   // variables -- the same source as every other app's client build). Empty until
-  // set, so the app runs uninstrumented; no runtime worker var. The client plugin
-  // (app/plugins/observability.client.ts) reads these. siteUrl is the
-  // deployment's own URL, set for preview builds by the preview action so the
-  // absolute OpenGraph tags name the preview (app/app.vue); empty means the
-  // canonical origin.
+  // set, so the app runs uninstrumented and /bugs answers 404; no runtime worker
+  // var. @davidjfelix/observability-nuxt reads these names, in the client plugin
+  // and in the /bugs route. siteUrl is the deployment's own URL, set for preview
+  // builds by the preview action so the absolute OpenGraph tags name the preview
+  // (app/app.vue); empty means the canonical origin.
   runtimeConfig: {
     public: {
       sentryDsn: process.env.NUXT_PUBLIC_SENTRY_DSN ?? '',

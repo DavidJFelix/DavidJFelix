@@ -1,7 +1,8 @@
 // Minimal fetch client for the alchemy Cloudflare state store's HTTP API
 // (alchemy-effect packages/alchemy/src/State/HttpStateApi.ts). Read-only by
 // design: this app never exposes the store's PUT/DELETE surface.
-import type {PersistedStateView} from '#lib/state.ts'
+import * as z from 'zod'
+import {type PersistedStateView, persistedStateViewSchema} from '#lib/state.ts'
 
 /** The slice of fetch this client uses; keeps test stubs cast-free. */
 export type FetchLike = (
@@ -90,6 +91,8 @@ const getJson = async (
   }
 }
 
+const versionResponseSchema = z.object({version: z.number()})
+
 export const createStateApi = (config: StateApiConfig): StateApi => {
   const resolved: ResolvedConfig = {
     baseUrl: trimTrailingSlash(config.url),
@@ -101,8 +104,8 @@ export const createStateApi = (config: StateApiConfig): StateApi => {
   return {
     getVersion: async () => {
       const body = await get('/version')
-      const version = (body as {version?: unknown} | undefined)?.version
-      if (typeof version !== 'number') {
+      const version = versionResponseSchema.safeParse(body).data?.version
+      if (version === undefined) {
         throw new StateApiError({message: 'State store /version returned an unexpected shape'})
       }
       return version
@@ -114,10 +117,7 @@ export const createStateApi = (config: StateApiConfig): StateApi => {
       asStringArray(await get(`${stagePath(stack, stage)}/resources`)),
     getResource: async (stack, stage, fqn) => {
       const body = await get(`${stagePath(stack, stage)}/resources/${encodeURIComponent(fqn)}`)
-      if (body === undefined || body === null) {
-        return
-      }
-      return body as PersistedStateView
+      return persistedStateViewSchema.optional().parse(body ?? undefined)
     },
     getStackOutput: async (stack, stage) => {
       const body = await get(`${stagePath(stack, stage)}/output`)
@@ -126,13 +126,16 @@ export const createStateApi = (config: StateApiConfig): StateApi => {
   }
 }
 
+const stringArraySchema = z.array(z.string())
+
 const asStringArray = (body: unknown): string[] => {
-  if (!Array.isArray(body) || body.some((entry) => typeof entry !== 'string')) {
+  const parsed = stringArraySchema.safeParse(body)
+  if (!parsed.success) {
     throw new StateApiError({
       message: 'State store returned an unexpected shape (expected string[])',
     })
   }
-  return body as string[]
+  return parsed.data
 }
 
 /**
@@ -152,7 +155,7 @@ export const mapWithConcurrency = async <T, R>(
     if (index >= items.length) {
       return
     }
-    results[index] = await mapper(items[index] as T)
+    results[index] = await mapper(items[index])
     return worker()
   }
   const workerCount = Math.max(1, Math.min(limit, items.length))

@@ -1,4 +1,4 @@
-import fs from 'fs'
+import fs from 'node:fs'
 import _ from 'lodash'
 
 const input = fs
@@ -17,7 +17,7 @@ console.log(passportsWithCorrectFields.length)
 
 function isValidNumberInRange(subject: string, min: number, max: number): boolean {
   const maybeNum = Number(subject)
-  if (isNaN(maybeNum)) {
+  if (Number.isNaN(maybeNum)) {
     return false
   } else {
     return min <= maybeNum && maybeNum <= max

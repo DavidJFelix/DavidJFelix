@@ -17,7 +17,7 @@ node = "26"
 # because CI's `mise install` runs at the repo root and does not read app-level
 # mise.toml [tools]. Node stays the toolchain runtime for vitest, Playwright,
 # cf, wrangler, and the framework CLIs.
-bun = "1.4.5"
+bun = "1.5.0"
 actionlint = "1"
 ghalint = "1"
 zizmor = "1.33.1"
@@ -84,7 +84,7 @@ dir = "{{config_root}}"
 
 [tasks.spell]
 description = "Spell-check repo-owned sources (cspell)"
-run = "cspell --config .config/cspell.jsonc --no-progress --dot 'workspaces/**' 'Exercism/**' 'dotfiles/**' 'docs/**' 'bin/**' '*.md' 'package.json' 'turbo.json' '*.jsonc' 'bunfig.toml' '.agents/agents/**' '.config/**' '.github/**'"
+run = "cspell --config .config/cspell.jsonc --no-progress --dot 'workspaces/**' 'Exercism/**' 'dotfiles/**' 'docs/**' 'bin/**' '*.md' 'package.json' '*.jsonc' 'bunfig.toml' '.agents/agents/**' '.config/**' '.github/**'"
 dir = "{{config_root}}"
 
 # Same check, reported as JUnit XML for Depot's test results view. The reporter
@@ -94,11 +94,11 @@ dir = "{{config_root}}"
 description = "Spell-check like `spell`, writing a JUnit report to test-results/ instead of the console (CI)"
 run = [
   "mkdir -p test-results",
-  "cspell --config .config/cspell.jsonc --no-progress --dot --reporter @cspell/cspell-junit-reporter 'workspaces/**' 'Exercism/**' 'dotfiles/**' 'docs/**' 'bin/**' '*.md' 'package.json' 'turbo.json' '*.jsonc' 'bunfig.toml' '.agents/agents/**' '.config/**' '.github/**' > test-results/cspell-junit.xml",
+  "cspell --config .config/cspell.jsonc --no-progress --dot --reporter @cspell/cspell-junit-reporter 'workspaces/**' 'Exercism/**' 'dotfiles/**' 'docs/**' 'bin/**' '*.md' 'package.json' '*.jsonc' 'bunfig.toml' '.agents/agents/**' '.config/**' '.github/**' > test-results/cspell-junit.xml",
 ]
 dir = "{{config_root}}"
 
-# oxlint is type-aware here. tsgolint reads the root tsconfig.json for bin/ and
+# oxlint is type-aware here. tsrs reads the root tsconfig.json for bin/ and
 # the hook, and workspaces/battleground/tsconfig.json for the battleground.
 [tasks."lint:scripts"]
 description = "Lint the bin/ scripts, the session hook, and the battleground scripts (oxlint)"
@@ -137,6 +137,13 @@ description = "Lint every Rust crate (clippy; in CI each finding is also a PR an
 run = "bun bin/lint-rust.ts"
 dir = "{{config_root}}"
 
+# bevy_lint runs on its own nightly toolchain, not on the rust-toolchain.toml
+# pin. The script installs that toolchain and the linter when they are missing.
+[tasks."lint:bevy"]
+description = "Lint every crate that uses Bevy (bevy_lint; in CI each finding is also a PR annotation)"
+run = "bun bin/lint-bevy.ts"
+dir = "{{config_root}}"
+
 [tasks."check:rust-lints"]
 description = "Verify no Rust source overrides a lint inline and every crate inherits the workspace lints"
 run = "bun bin/check-rust-lints.ts"
@@ -158,9 +165,9 @@ run = "cargo test --workspace --all-features --locked"
 dir = "{{config_root}}"
 
 # Workspace aggregators: turbo runs the task graph of every member of the root
-# workspace with caching, and hashes the root config named in turbo.json's
-# globalDependencies. These are the local "verify everything" commands and the
-# same entry point CI uses.
+# workspace with caching, and hashes the root config named in turbo.jsonc's
+# globalDependencies. CI runs the same turbo graph. check:all below adds what
+# turbo does not reach.
 [tasks.test]
 description = "Run every workspace member's unit tests (turbo)"
 run = "turbo run test"
@@ -169,6 +176,53 @@ dir = "{{config_root}}"
 [tasks.check]
 description = "Run every workspace member's full check (turbo: typecheck, lint, format, build, test)"
 run = "turbo run typecheck lint format build test"
+dir = "{{config_root}}"
+
+# Each harness has its own install root, so turbo does not reach it. The steps
+# are those of ci-harnesses.yml. A new harness gets a task like this one.
+[tasks."check:harness:opencode"]
+description = "Install and check the OpenCode harness as ci-harnesses.yml does (typecheck, lint, format, test, build, smoke)"
+run = [
+  "bun install --frozen-lockfile",
+  "bun run typecheck",
+  "bun run lint",
+  "bun run format",
+  "bun run test",
+  "bun run build",
+  "bun run smoke",
+]
+dir = "{{config_root}}/workspaces/harnesses/opencode"
+
+[tasks."check:harnesses"]
+description = "Check every harness (each in its own install root)"
+depends = ["check:harness:*"]
+
+# The checks that CI runs on a pull request, in one command. Not included: the
+# web-app smoke (mise run smoke), the djf.io e2e suite, the battleground build,
+# and the workflow linters of ci-actions-lint.yml. The fast checks run in
+# parallel first. The heavy ones run one at a time, because in parallel they
+# starved the CPU and timing-bound vitest tests timed out.
+[tasks."check:all"]
+description = "Run every repository check: the workspace (check), the harnesses, the repo-root files, Markdown, spelling, and Rust"
+depends = [
+  "format",
+  "format:md",
+  "lint:scripts",
+  "typecheck:scripts",
+  "test:bin",
+  "check:agents",
+  "check:runtime-pins",
+  "spell",
+  "format:rust",
+  "check:rust-lints",
+]
+run = [
+  { task = "check" },
+  { task = "check:harnesses" },
+  { task = "lint:rust" },
+  { task = "lint:bevy" },
+  { task = "test:rust" },
+]
 dir = "{{config_root}}"
 
 # Serial on purpose. Every smoke boots a real production server (workerd, node,

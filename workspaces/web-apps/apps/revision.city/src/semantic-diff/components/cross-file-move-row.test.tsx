@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest'
-import {cleanup, fireEvent, render, screen, within} from '@testing-library/react'
+import {fireEvent, render, screen, within} from '@testing-library/react'
 import type {ComponentProps} from 'react'
-import {expect, onTestFinished, test, vi} from 'vitest'
+import {expect, test, vi} from 'vitest'
 
 import {
   buildSemanticDiffPage,
@@ -54,13 +54,15 @@ async function renderMove({moved, movedTo = moved}: RenderMoveParams) {
     page: buildSemanticDiffPage({fileDiffs}),
   }
   render(<SemanticDiffPageView {...props} />)
-  onTestFinished(cleanup)
   return {onSelectItem, onSelectSymbol}
 }
 
 function rowOf(name: string): HTMLElement {
-  const row = screen.getByRole('button', {name}).closest('li')
-  if (row === null) {
+  // Nested list items come later in document order, so the last match is the innermost row.
+  const row = screen
+    .getAllByRole('listitem')
+    .findLast((item) => within(item).queryByRole('button', {name}) !== null)
+  if (row === undefined) {
     throw new Error(`No row for ${name}`)
   }
   return row
@@ -88,7 +90,7 @@ test.each([
     await renderMove({moved, movedTo})
 
     const row = rowOf('total fn')
-    expect(row.closest('ul')).toHaveAccessibleName(new RegExp(`^${group}`))
+    expect(screen.getByRole('list', {name: new RegExp(`^${group}`)})).toContainElement(row)
     expect(within(row).getByText(group)).toBeInTheDocument()
     expect(within(row).getByRole('button', {name: `total in ${OLD_PATH}`})).toBeInTheDocument()
     expect(within(row).getByText(NEW_PATH)).toBeInTheDocument()

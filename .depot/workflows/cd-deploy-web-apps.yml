@@ -2,9 +2,9 @@ name: CD Deploy web-apps
 # Production deploys, fanned out over the apps a push to main actually
 # affects. The plan job asks turbo which workspace packages changed -- a
 # packages/theme edit marks every app that depends on it -- and the matrix
-# deploys exactly those. When a push affects no app (repo-root tooling such as
-# bin/ and the actions, which belong to no workspace package), the plan deploys
-# every app in the matrix, because that change can change every build. Adding
+# deploys exactly those. Repo-root tooling (bin/, the actions) belongs to no
+# workspace package and can change every build. So when a push touches it or
+# affects no app, the plan deploys every app in the matrix. Adding
 # an app means adding a registry entry in bin/plan-affected-apps.ts, not
 # another workflow file.
 #
@@ -20,8 +20,9 @@ on:
       - '.config/mise.lock'
       - 'package.json'
       - 'bun.lock'
+      - 'patches/**'
       - 'bunfig.toml'
-      - 'turbo.json'
+      - 'turbo.jsonc'
       - 'bin/**'
       - '.depot/workflows/cd-deploy-web-apps.yml'
       - '.depot/actions/setup-web-apps/**'
@@ -139,13 +140,14 @@ jobs:
           bun run turbo run build --filter=./workspaces/web-apps/apps/${{ matrix.app.dir }} "$@"
 
       # Apply pending D1 migrations before the new code goes live, so code that
-      # reads a new table never runs against a database without it. Only
-      # production entries name a database (bin/plan-affected-apps.ts,
-      # `d1DatabaseId`); drizzle-kit writes the migrations to drizzle/. The
-      # command applies to the remote database, and answers its confirm prompt
-      # with yes in CI. It records each file name in the `d1_migrations` table,
-      # the same table and names wrangler used, so applied migrations stay
-      # applied. A failed migration fails the job before deploy.
+      # reads a new table never runs against a database without it. An entry
+      # names its worker's database (bin/plan-affected-apps.ts, `d1DatabaseId`,
+      # and `devD1DatabaseId` for a dev worker); drizzle-kit writes the
+      # migrations to drizzle/. The command applies to the remote database, and
+      # answers its confirm prompt with yes in CI. It records each file name in
+      # the `d1_migrations` table, the same table and names wrangler used, so
+      # applied migrations stay applied. A failed migration fails the job before
+      # deploy.
       - name: d1 migrations apply
         if: matrix.app.d1DatabaseId != ''
         env:
@@ -157,7 +159,8 @@ jobs:
 
       # Ships the Build Output of the build above, in the mode it recorded, so a
       # dev-worker entry deploys the dev worker without a flag here. cf keeps
-      # the worker's existing secrets.
+      # the worker's existing secrets. A change made outside a deploy, such as a
+      # secret update, makes cf stop here; push one deploy with `--force`.
       - name: cf deploy
         if: matrix.app.cli == 'cf'
         env:
@@ -178,13 +181,23 @@ jobs:
           workingDirectory: workspaces/web-apps/apps/${{ matrix.app.dir }}
 
       # Fetch the live site after the deploy: each smoke route must serve a
-      # complete page and its first hashed asset (bin/smoke-url.ts). Only a
-      # production entry of an app with a custom domain names a URL
-      # (bin/plan-affected-apps.ts, `productionUrl`). After the pages pass, the
-      # entry's `probes` must each answer their exact status. A failure marks
-      # the job red and does not roll back. The Access service token is the one
-      # the previews use: onvibes.org sits behind Cloudflare Access in
-      # production too, and hosts without Access ignore the headers.
+      # complete page and every JS and CSS file it names (bin/smoke-url.ts).
+      # Only a production entry of an app with a custom domain names a URL
+      # (bin/plan-affected-apps.ts, `productionUrl`). The entry's `probes` must
+      # each answer their exact status. A failure marks the job red and does
+      # not roll back. The Access service token is the one the previews use:
+      # onvibes.org sits behind Cloudflare Access in production too, and hosts
+      # without Access ignore the headers.
+      #
+      # After a deploy, Cloudflare serves the old and the new version together
+      # for a time. A page of one version can then name a file that the other
+      # does not have. On revision.city that lasted more than 25 seconds, so
+      # the retries wait up to two minutes.
+      #
+      # A failure also goes as one event to the app's Sentry project, through
+      # the DSN that the build gives the browser. An app without a DSN sends
+      # nothing. Each run, pass or fail, goes as one event to the Honeycomb
+      # dataset `production-smoke`; without the key it sends nothing.
       - name: smoke production
         if: matrix.app.productionUrl != ''
         working-directory: ${{ github.workspace }}
@@ -192,6 +205,12 @@ jobs:
           SMOKE_URL: ${{ matrix.app.productionUrl }}
           SMOKE_ROUTES: ${{ matrix.app.smokeRoutes }}
           SMOKE_PROBES: ${{ toJSON(matrix.app.probes) }}
+          SMOKE_ATTEMPTS: '24'
+          SMOKE_RETRY_DELAY_MS: '5000'
+          SMOKE_APP: ${{ matrix.app.dir }}
+          SMOKE_RELEASE: ${{ github.sha }}
+          SMOKE_SENTRY_DSN: ${{ vars[format('SENTRY_DSN_{0}', matrix.app.envSuffix)] }}
+          SMOKE_HONEYCOMB_KEY: ${{ secrets.HONEYCOMB_INGEST_KEY }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: bun bin/smoke-url.ts

@@ -135,7 +135,7 @@ test('builds weekly volume around the long run without unsafe ramps', () => {
       week.phase !== 'taper' &&
       week.phase !== 'race',
   )
-  for (const week of progressionWeeks.filter((week) => week.isStepback)) {
+  for (const week of progressionWeeks.filter((candidate) => candidate.isStepback)) {
     expect(week.totalMiles).toBeLessThan(plan.weeks[week.index - 1]?.totalMiles ?? 0)
     expect(week.totalMiles).toBeLessThan(plan.weeks[week.index + 1]?.totalMiles ?? 0)
   }

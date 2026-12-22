@@ -6,7 +6,7 @@
   "devDependencies": {
     "@types/lodash": "catalog:",
     "@types/node": "catalog:",
-    "oxlint-tsgolint": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:typescript-7"
   },
   "scripts": {

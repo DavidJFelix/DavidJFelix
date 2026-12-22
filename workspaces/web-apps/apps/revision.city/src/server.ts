@@ -1,18 +1,19 @@
-import {captureMessage, withSentry} from '@sentry/cloudflare'
+import {captureException, withSentry} from '@sentry/cloudflare'
 import handler from '@tanstack/react-start/server-entry'
 import {scrubSentryEvent, scrubSentrySpan, scrubServerBreadcrumb} from './lib/telemetry-scrub'
 import {resolveSentryEnvironment} from './observability/config'
 import {reportServerErrorResponse} from './observability/server-error-response'
 import {site} from './site'
 
-// The Workflow class must be a named export of the worker's main module.
+// Each Workflow class must be a named export of the worker's main module.
+export {CheckRunWorkflow} from './reviews/check-run-workflow'
 export {ReviewWorkflow} from './reviews/review-workflow'
 
 // Custom worker entry: wraps TanStack Start's generated handler so unhandled
 // errors in SSR and server routes are captured server-side, and so are handled
 // failures that answer 5xx. @sentry/cloudflare is
 // workerd-native (no @sentry/node, so it sidesteps getsentry/sentry-javascript#20038);
-// the client SDK is wired separately in src/observability. The DSN is the same
+// the client SDK starts separately in src/router.tsx. The DSN is the same
 // VITE_PUBLIC_SENTRY_DSN inlined into the client build (no runtime var); no-op
 // until it's set. `entrypoint` in cloudflare.config.ts points
 // @cloudflare/vite-plugin at this wrapper instead of @tanstack/react-start/server-entry
@@ -30,7 +31,13 @@ export default withSentry(
   {
     async fetch(request) {
       const response = await handler.fetch(request)
-      reportServerErrorResponse({request, response, captureMessage})
+      reportServerErrorResponse({
+        request,
+        response,
+        captureServerError: ({error, level, fingerprint}) => {
+          captureException(error, {level, fingerprint})
+        },
+      })
       return response
     },
   },

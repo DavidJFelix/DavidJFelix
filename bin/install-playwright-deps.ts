@@ -17,10 +17,10 @@
 // PW_DEPS_CACHE_DIR overrides the default ~/.cache/playwright-apt; it must
 // match the path the workflow's cache step saves.
 
-import {$} from 'bun'
 import {mkdir, readdir, rm} from 'node:fs/promises'
 import {homedir, userInfo} from 'node:os'
 import {join} from 'node:path'
+import {$} from 'bun'
 
 const cacheDir = process.env.PW_DEPS_CACHE_DIR ?? join(homedir(), '.cache', 'playwright-apt')
 

@@ -35,11 +35,12 @@ function ToastProvider({children}) {
     setToasts([])
   })
 
-  return (
-    <ToastContext.Provider value={{toasts, onCloseToast, popToast}}>
-      {children}
-    </ToastContext.Provider>
+  const value = React.useMemo(
+    () => ({toasts, onCloseToast, popToast}),
+    [toasts, onCloseToast, popToast],
   )
+
+  return <ToastContext.Provider value={value}>{children}</ToastContext.Provider>
 }
 
 export default ToastProvider

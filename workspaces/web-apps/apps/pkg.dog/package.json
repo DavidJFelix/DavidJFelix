@@ -22,7 +22,9 @@
   },
   "dependencies": {
     "@ark-ui/vue": "^5.37.2",
+    "@davidjfelix/observability-nuxt": "workspace:*",
     "@davidjfelix/og": "workspace:*",
+    "@davidjfelix/theme": "workspace:*",
     "@sentry/browser": "catalog:",
     "h3": "^2.0.0",
     "nuxt": "^4.4.8",
@@ -31,16 +33,18 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@davidjfelix/smoke": "workspace:*",
     "@nuxtjs/color-mode": "4.2.0",
     "@pandacss/dev": "catalog:",
+    "@pandacss/eslint-plugin": "catalog:",
     "@pandacss/preset-base": "catalog:",
     "@pandacss/preset-panda": "catalog:",
     "@playwright/test": "catalog:",
     "@vitest/coverage-v8": "catalog:",
-    "oxlint-tsgolint": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:typescript-6",
     "vitest": "catalog:",
-    "vue-tsc": "3.4.1",
+    "vue-tsc": "3.4.3",
     "wrangler": "catalog:"
   }
 }

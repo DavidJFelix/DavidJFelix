@@ -1,6 +1,6 @@
 import {expect, test, vi} from 'vitest'
-import {page, userEvent} from 'vitest/browser'
 import {render} from 'vitest-browser-react'
+import {page, userEvent} from 'vitest/browser'
 
 import {AppShell} from './app-shell'
 
@@ -8,6 +8,8 @@ import {AppShell} from './app-shell'
 // above it, a fixed column. The two viewports pin each layout.
 const SMALL = {width: 390, height: 844}
 const WIDE = {width: 1024, height: 768}
+
+const SIDEBAR = <p>sidebar</p>
 
 interface RenderShellParams {
   sidebarOpen: boolean
@@ -18,7 +20,7 @@ async function renderShell({sidebarOpen, viewport}: RenderShellParams) {
   await page.viewport(viewport.width, viewport.height)
   const onSidebarClose = vi.fn<() => void>()
   const screen = await render(
-    <AppShell sidebar={<p>sidebar</p>} sidebarOpen={sidebarOpen} onSidebarClose={onSidebarClose}>
+    <AppShell sidebar={SIDEBAR} sidebarOpen={sidebarOpen} onSidebarClose={onSidebarClose}>
       <p>main</p>
     </AppShell>,
   )

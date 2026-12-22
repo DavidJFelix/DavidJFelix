@@ -2,14 +2,14 @@ mod player;
 
 use bevy::prelude::{
     App, AppExit, ButtonInput, Camera2d, Color, Commands, Component, DefaultPlugins, KeyCode,
-    PluginGroup, Query, Res, Sprite, Startup, Time, Transform, Update, Vec2, Window, WindowPlugin,
-    With, default,
+    PluginGroup, Query, Reflect, Res, Sprite, Startup, Time, Transform, Update, Vec2, Window,
+    WindowPlugin, With, default,
 };
 use player::{ARENA_HALF_SIZE, MoveParams, next_position};
 
 const PLAYER_SIZE: f32 = 32.0;
 
-#[derive(Component, Debug)]
+#[derive(Clone, Component, Copy, Debug, Default, Reflect)]
 struct Player;
 
 fn main() -> AppExit {
@@ -23,6 +23,7 @@ fn main() -> AppExit {
             }),
             ..default()
         }))
+        .register_type::<Player>()
         .add_systems(Startup, setup)
         .add_systems(Update, move_player)
         .run()

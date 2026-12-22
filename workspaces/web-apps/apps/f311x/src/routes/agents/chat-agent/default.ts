@@ -1,6 +1,6 @@
 import {toServerSentEventsResponse} from '@tanstack/ai'
 import {createFileRoute} from '@tanstack/react-router'
-import {chatAgentStream, type RunAgentInput} from '@/lib/chat-agent'
+import {chatAgentStream, runAgentInputSchema} from '@/lib/chat-agent'
 
 // The chat UI (`src/routes/index.tsx`) POSTs an AG-UI `RunAgentInput` here and
 // reads the reply as Server-Sent Events. For now this is an echo stub: it
@@ -11,7 +11,8 @@ export const Route = createFileRoute('/agents/chat-agent/default')({
   server: {
     handlers: {
       POST: async ({request}) => {
-        const input = (await request.json().catch(() => ({}))) as RunAgentInput
+        const body: unknown = await request.json().catch(() => ({}))
+        const input = runAgentInputSchema.safeParse(body).data ?? {}
         return toServerSentEventsResponse(chatAgentStream(input))
       },
     },

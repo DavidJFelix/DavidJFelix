@@ -6,7 +6,7 @@ from this file.
 ## Repository overview
 
 Personal monorepo containing web applications, exercises, and configuration. The repo root is the
-one bun workspace, driven by Turborepo from the root `turbo.json`: its members are the web apps and
+one bun workspace, driven by Turborepo from the root `turbo.jsonc`: its members are the web apps and
 the packages they share (`workspaces/web-apps/`) and the JavaScript and TypeScript exercises
 (`workspaces/joy-of-react/`, `workspaces/advent-of-code/2020/*/typescript`), all on one `bun.lock`.
 Every Rust crate is a member of the root Cargo workspace. The harnesses under

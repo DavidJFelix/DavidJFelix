@@ -6,6 +6,7 @@ import {type ReactNode, useCallback, useEffect, useMemo, useRef, useSyncExternal
 
 import {css, cx} from 'styled-system/css'
 import {CODEBERG_HOST, canReadCodebergFiles} from '@/diffs/lib/codeberg-diff-source'
+import {setSeparatorFailureLabel} from '@/diffs/lib/diff-file-load-error'
 import {
   createCodebergDiffFileLoader,
   createGitHubDiffFileLoader,
@@ -147,11 +148,12 @@ function ReviewUIInner({domain, path}: ReviewUIProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const viewerRef = useRef<DiffsViewerHandle | null>(null)
   const loadDiffFiles = useMemo(() => {
+    const loaderOptions = {onFailure: setSeparatorFailureLabel}
     if (domain === CODEBERG_HOST) {
-      return createCodebergDiffFileLoader(path)
+      return createCodebergDiffFileLoader(path, loaderOptions)
     }
     return isNullish(domain) && githubSession.status === 'authenticated'
-      ? createGitHubDiffFileLoader(path)
+      ? createGitHubDiffFileLoader(path, loaderOptions)
       : undefined
   }, [domain, githubSession.status, path])
   const handleCloseFileTreeOverlay = useStableCallback(() => {

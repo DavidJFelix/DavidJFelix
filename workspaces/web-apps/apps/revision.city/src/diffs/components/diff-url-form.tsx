@@ -2,10 +2,13 @@ import {IconX} from '@pierre/icons'
 import {useNavigate} from '@tanstack/react-router'
 import {useSelector, useStore} from '@xstate/store-react'
 import {
+  type ChangeEvent,
+  type KeyboardEvent,
   type ReactNode,
   type SubmitEvent,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useTransition,
@@ -95,7 +98,7 @@ export function DiffUrlForm({
   // viewport position, so we re-measure on those events.
   useEffect(() => {
     if (errorAnchor === null) {
-      return
+      return undefined
     }
 
     const updatePosition = () => {
@@ -124,6 +127,45 @@ export function DiffUrlForm({
       store.trigger.submitted()
     },
     [store],
+  )
+
+  const handleChange = useCallback(
+    ({currentTarget}: ChangeEvent<HTMLInputElement>) => {
+      store.trigger.changed({url: currentTarget.value})
+    },
+    [store],
+  )
+
+  const handleBlur = useCallback(() => {
+    store.trigger.blurred()
+  }, [store])
+
+  const handleKeyDown = useCallback(
+    (e: KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === 'Escape') {
+        store.trigger.escaped()
+        inputRef.current?.blur()
+      } else if (e.key === 'Enter') {
+        store.trigger.enterPressed()
+      }
+    },
+    [store],
+  )
+
+  const handleClear = useCallback(() => {
+    store.trigger.cleared()
+    inputRef.current?.focus()
+  }, [store])
+
+  const handleErrorTransitionEnd = useCallback(() => {
+    if (!invalid) {
+      setErrorAnchor(null)
+    }
+  }, [invalid])
+
+  const errorStyle = useMemo(
+    () => (errorAnchor === null ? undefined : {top: errorAnchor.top + 8, left: errorAnchor.left}),
+    [errorAnchor],
   )
 
   // Show the clear button when the input has content. When an initialUrl is
@@ -168,20 +210,9 @@ export function DiffUrlForm({
         enterKeyHint="go"
         value={url}
         type="url"
-        onChange={({currentTarget}) => {
-          store.trigger.changed({url: currentTarget.value})
-        }}
-        onBlur={() => {
-          store.trigger.blurred()
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            store.trigger.escaped()
-            inputRef.current?.blur()
-          } else if (e.key === 'Enter') {
-            store.trigger.enterPressed()
-          }
-        }}
+        onChange={handleChange}
+        onBlur={handleBlur}
+        onKeyDown={handleKeyDown}
         placeholder={placeholder}
       />
       {showClear && (
@@ -205,10 +236,7 @@ export function DiffUrlForm({
               opacity: '0.75',
             },
           })}
-          onClick={() => {
-            store.trigger.cleared()
-            inputRef.current?.focus()
-          }}
+          onClick={handleClear}
         >
           <IconX className={css({w: '4', h: '4'})} />
         </Button>
@@ -220,7 +248,7 @@ export function DiffUrlForm({
         createPortal(
           <div
             aria-live="polite"
-            style={{top: errorAnchor.top + 8, left: errorAnchor.left}}
+            style={errorStyle}
             className={cx(
               css({
                 bg: 'diffs.foreground',
@@ -237,11 +265,7 @@ export function DiffUrlForm({
               }),
               invalid ? css({opacity: '1'}) : css({opacity: '0'}),
             )}
-            onTransitionEnd={() => {
-              if (!invalid) {
-                setErrorAnchor(null)
-              }
-            }}
+            onTransitionEnd={handleErrorTransitionEnd}
           >
             <div
               className={css({

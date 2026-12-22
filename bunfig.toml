@@ -23,6 +23,13 @@
 #   and alchemy in one group, so the pins stay aligned (see the "alchemy
 #   packages" rule in .github/renovate.json).
 
+# Root package.json "packageExtensions" context: eslint-plugin-drizzle (0.2.3
+# and the 1.0.0 release candidates) loads @typescript-eslint/utils at runtime,
+# but declares it only as a dev dependency (drizzle-team/drizzle-orm#1910 is
+# still open). Without the extension, the plugin finds the package only through
+# a copy that other lint plugins bring in. The entry has no version range, so a
+# plugin bump keeps it. Remove it when a release declares the dependency.
+
 # Astro app "devDependencies" context: each Astro app declares @astrojs/check
 # beside typescript from the typescript-6 catalog, the same hold the Svelte and
 # Nuxt apps carry for svelte-check and vue-tsc. astro check is built on the TypeScript JS compiler

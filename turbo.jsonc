@@ -1,0 +1,134 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  // Root config that shapes every task's result: the tool pins (mise; the root
+  // package.json, whose devDependencies are the linters, formatters, and turbo
+  // every package script runs), and the lint, format, and install configs.
+  "globalDependencies": [
+    ".config/mise.toml",
+    ".config/mise.lock",
+    "package.json",
+    "patches/**",
+    "bunfig.toml",
+    "biome.jsonc",
+    ".oxlintrc.jsonc",
+    ".oxfmtrc.json",
+    ".prettierrc.json",
+  ],
+  // Off: when turbo detects an AI agent it writes a managed block into the
+  // AGENTS.md beside this file, which is the repo's own agent entry point.
+  "agentGuidance": false,
+  "tasks": {
+    // Load-bearing, despite doing nothing: a task's hash only folds in a
+    // dependency package's files when a dependency EDGE reaches it. Without
+    // this chain, editing packages/theme re-runs the theme's own tasks and
+    // every consumer restores a stale cache hit -- verified, not assumed.
+    // packages/theme ships TypeScript source through its exports, so nothing
+    // needs it *built*; this expresses the ordering and hashing alone.
+    "topological": {
+      "dependsOn": ["^topological"],
+    },
+    // After build, not beside it: the framework checkers regenerate the same
+    // files build regenerates (`svelte-kit sync` and `vite build` both rewrite
+    // .svelte-kit/generated; `astro check` and `astro build` both write .astro;
+    // vite rewrites routeTree.gen.ts under a running tsc), and none of them
+    // write atomically. Run in parallel, build once read a half-written
+    // error-template.js and failed with "default is not exported" -- a race,
+    // not a code error. Sequencing removes the overlap.
+    "typecheck": {
+      "dependsOn": ["topological", "build"],
+    },
+    "lint": {
+      "dependsOn": ["topological"],
+      // Member .oxlintrc.jsonc files extend the .config/oxlint-* files, and the turbo lint rule
+      // reads turbo.jsonc, so a change to one must rerun lint.
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.config/oxlint-drizzle.jsonc",
+        "$TURBO_ROOT$/.config/oxlint-panda.jsonc",
+        "$TURBO_ROOT$/.config/oxlint-tanstack-router.jsonc",
+        "$TURBO_ROOT$/turbo.jsonc",
+      ],
+    },
+    "format": {},
+    // Every directory any app builds into. This list has to be COMPLETE: on a
+    // cache hit turbo restores exactly what is declared here and nothing else,
+    // so an app whose artifacts live outside it "succeeds" with an empty build
+    // tree -- which fails the smoke gate at best and deploys nothing at worst.
+    // Turbo warns ("no output files found for task X#build") when a package
+    // produces nothing matching; treat that warning as a bug, not noise.
+    "build": {
+      "dependsOn": ["topological", "^build"],
+      // The dev workers build with `--mode dev` (cloudflare.config.ts), passed
+      // after `--` on the turbo command line. Turbo folds those arguments into
+      // the hash, so a dev-worker build never shares a cache entry with
+      // production -- a hit there would deploy production's config as the dev
+      // worker. If SENTRY_ORG, SENTRY_PROJECT and the token below are set, the
+      // Astro apps upload their source maps. The Sentry plugin then writes debug
+      // IDs into the output. STANDARD_SITE_RESOLVE makes djf.io link each post
+      // to its record. All three change the output, so they are in the hash.
+      // The public names after them are the settings that each framework puts
+      // into the build output (Astro PUBLIC_, Vite VITE_PUBLIC_, Nuxt
+      // NUXT_PUBLIC_). In strict env mode, turbo hashes and passes an unlisted
+      // name only if it detects the app's framework. List each new public name
+      // here. Vite and Parcel keep a NODE_ENV that is set, and pick one from
+      // the command only when it is not.
+      "env": [
+        "NODE_ENV",
+        "SENTRY_ORG",
+        "SENTRY_PROJECT",
+        "STANDARD_SITE_RESOLVE",
+        "PUBLIC_SENTRY_DSN",
+        "PUBLIC_SENTRY_ENVIRONMENT",
+        "PUBLIC_POSTHOG_KEY",
+        "PUBLIC_SITE_URL",
+        "VITE_PUBLIC_SENTRY_DSN",
+        "VITE_PUBLIC_POSTHOG_KEY",
+        "VITE_PUBLIC_SITE_URL",
+        "NUXT_PUBLIC_SENTRY_DSN",
+        "NUXT_PUBLIC_POSTHOG_KEY",
+        "NUXT_PUBLIC_SITE_URL",
+      ],
+      // The token is a secret: it reaches the task, but turbo keeps it out of
+      // the hash.
+      "passThroughEnv": ["SENTRY_AUTH_TOKEN"],
+      "outputs": [
+        "dist/**",
+        "dist-ssr/**",
+        ".output/**",
+        ".svelte-kit/**",
+        ".astro/**",
+        ".nuxt/**",
+        ".tanstack/**",
+        ".vinxi/**",
+        // The Cloudflare vite plugin writes the Build Output (the worker bundle,
+        // its assets, and the resolved config that `cf deploy --prebuilt` and
+        // `vite preview` read) and the generated worker types. Only those two --
+        // .cloudflare/state/ is miniflare runtime state from the prerender step,
+        // not a build artifact.
+        ".cloudflare/output/**",
+        ".cloudflare/types/**",
+      ],
+    },
+    "test": {
+      "dependsOn": ["topological"],
+      // Vitest keeps a NODE_ENV that is set, and uses `test` only when it is not.
+      "env": ["NODE_ENV"],
+    },
+    // Gates that must actually execute, never replay a hash hit: the smoke
+    // boot and the e2e suites are what prove a deployable app still works.
+    "smoke": {
+      "cache": false,
+      "dependsOn": ["build"],
+    },
+    "test:e2e": {
+      "cache": false,
+      "dependsOn": ["build"],
+      // Strict env mode removes each variable that a task does not list, except
+      // CI. Without this list, the Playwright configs ignore PREVIEW_URL and
+      // test a local build.
+      "env": ["CI", "PREVIEW_URL", "PLAYWRIGHT_PORT", "PLAYWRIGHT_CHROMIUM_EXECUTABLE"],
+      // Secrets: they reach the task, but turbo keeps them out of the hash.
+      "passThroughEnv": ["CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET", "E2E_SESSION_SECRET"],
+    },
+  },
+}

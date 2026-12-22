@@ -307,9 +307,10 @@ test('renderPullRequestDescription stops at the character limit and counts what 
   ])
 })
 
+// Each marker with a whole copy of itself in its middle.
+const split = (marker: string) => `${marker.slice(0, 7)}${marker}${marker.slice(7)}`
+
 test('renderPullRequestDescription does not let the text around a removed marker join into a new one', () => {
-  // Each marker with a whole copy of itself in its middle.
-  const split = (marker: string) => `${marker.slice(0, 7)}${marker}${marker.slice(7)}`
   const rendered = renderPullRequestDescription({
     title: 'Fix',
     description: `${split(DESCRIPTION_END)}\n${split(DESCRIPTION_START)}`,

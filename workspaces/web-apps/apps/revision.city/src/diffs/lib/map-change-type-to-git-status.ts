@@ -16,5 +16,7 @@ export function mapChangeTypeToGitStatus(type: ChangeTypes): GitStatus {
       return 'renamed'
     case 'change':
       return 'modified'
+    default:
+      return type satisfies never
   }
 }

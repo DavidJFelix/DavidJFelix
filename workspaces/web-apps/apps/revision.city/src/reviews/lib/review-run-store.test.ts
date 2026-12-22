@@ -1,8 +1,5 @@
-import {DatabaseSync, type SQLInputValue} from 'node:sqlite'
-import {fileURLToPath} from 'node:url'
-import {drizzle} from 'drizzle-orm/sqlite-proxy'
-import {migrate} from 'drizzle-orm/sqlite-proxy/migrator'
 import {expect, test} from 'vitest'
+import {createMigratedDatabase} from '@/lib/test-database'
 import {
   createMemoryReviewRunStore,
   createSqliteReviewRunStore,
@@ -11,40 +8,6 @@ import {
   type ReviewRunStore,
   type StartReviewRunParams,
 } from './review-run-store'
-
-interface RecordedQuery {
-  parameterCount: number
-  rowCount: number
-}
-
-// D1 is SQLite, so the store runs the same SQL here as in the worker. The
-// helper records the number of parameters and rows of each query.
-async function createMigratedDatabase() {
-  const sqlite = new DatabaseSync(':memory:')
-  const queries: RecordedQuery[] = []
-  const db = drizzle(async (sql, params: SQLInputValue[], method) => {
-    const statement = sqlite.prepare(sql)
-    if (method === 'run') {
-      statement.run(...params)
-      return {rows: []}
-    }
-    const rows = statement.all(...params).map((row) => Object.values(row))
-    queries.push({parameterCount: params.length, rowCount: rows.length})
-    return {rows}
-  })
-  const migrationsFolder = fileURLToPath(new URL('../../../drizzle', import.meta.url))
-  await migrate(
-    db,
-    async (migrationQueries) => {
-      for (const query of migrationQueries) {
-        sqlite.exec(query)
-      }
-    },
-    {migrationsFolder},
-  )
-  queries.length = 0
-  return {db, queries}
-}
 
 const stores: [string, () => Promise<ReviewRunStore>][] = [
   ['sqlite', async () => createSqliteReviewRunStore((await createMigratedDatabase()).db)],

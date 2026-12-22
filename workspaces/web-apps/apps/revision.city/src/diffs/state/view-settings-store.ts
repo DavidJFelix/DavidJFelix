@@ -2,7 +2,11 @@ import type {DiffIndicators} from '@pierre/diffs'
 import {createStoreLogic, type StoreFromStoreLogicCreator} from '@xstate/store'
 import * as z from 'zod/mini'
 
-const diffIndicatorsSchema = z.custom<DiffIndicators>()
+const diffIndicatorsSchema = z.enum([
+  'classic',
+  'bars',
+  'none',
+]) satisfies z.ZodMiniType<DiffIndicators>
 
 const collapseModeSchema = z.enum(['expanded', 'collapsed'])
 

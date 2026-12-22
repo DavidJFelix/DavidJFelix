@@ -1,4 +1,4 @@
-import {z} from 'zod'
+import * as z from 'zod'
 import {type GitHubRepository, type GitHubRequest, repositoryPath} from './github-api'
 
 export type RepositoryEntry =
@@ -76,10 +76,7 @@ export async function loadRepositorySnapshot({
     if (cached) {
       return cached
     }
-    const loaded = request({
-      path: `${repositoryPath(repository)}/git/blobs/${encodeURIComponent(sha)}`,
-      schema: blobSchema,
-    }).then(({content}) => Uint8Array.from(atob(content), toCharCode))
+    const loaded = readGitBlob({request, repository, sha})
     // The catch removes a failed read from `blobs`, so that the next call tries
     // again.
     blobs.set(sha, loaded)
@@ -87,6 +84,28 @@ export async function loadRepositorySnapshot({
     return loaded
   }
   return {entries, readBlob}
+}
+
+export interface ReadGitBlobParams {
+  request: GitHubRequest
+  repository: GitHubRepository
+  sha: string
+}
+
+export async function readGitBlob({
+  request,
+  repository,
+  sha,
+}: ReadGitBlobParams): Promise<Uint8Array> {
+  const {content} = await request({
+    path: `${repositoryPath(repository)}/git/blobs/${encodeURIComponent(sha)}`,
+    schema: blobSchema,
+  })
+  return decodeBase64(content)
+}
+
+export function decodeBase64(content: string): Uint8Array {
+  return Uint8Array.from(atob(content), toCharCode)
 }
 
 function toCharCode(character: string): number {

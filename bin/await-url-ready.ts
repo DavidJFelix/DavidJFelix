@@ -28,7 +28,8 @@
 // Usage: READY_URL=https://app-pr-1.acct.workers.dev READY_ROUTES=/,/chat \
 //        bun bin/await-url-ready.ts
 
-import {ACCESS_LOGIN_DETAIL, accessHeaders, isAccessLogin} from './cloudflare-access'
+import {type SmokeFetch, fetchSameOrigin} from '@davidjfelix/smoke'
+import {accessHeaders} from './cloudflare-access'
 
 export interface Probe {
   ok: boolean
@@ -59,26 +60,25 @@ function seconds(ms: number): string {
 
 /**
  * One readiness probe: does the URL currently serve a successful response?
- * A plain fetch on purpose -- same request shape as bin/smoke-url.ts and the
- * browser, so the gate sees the same (possibly cached) response they will.
- * Status-only, also on purpose: content correctness is the smoke test's job.
- * The one addition is Cloudflare Access: the service-token headers downstream
- * sends too, and a landing on the Access login page counts as not ready
- * rather than as the 200 it reads as.
+ * The same request as bin/smoke-url.ts, so the gate sees the same (possibly
+ * cached) response it will. Status-only on purpose: content correctness is
+ * the smoke test's job. The request carries the Cloudflare Access
+ * service-token headers, so it follows redirects only on the same origin. A
+ * redirect to another origin, the Access login page included, counts as not
+ * ready.
  */
-export async function probeUrl(
-  url: string,
-  fetchImpl: (url: string, init?: RequestInit) => Promise<Response> = fetch,
-): Promise<Probe> {
+export async function probeUrl(url: string, fetchImpl: SmokeFetch = fetch): Promise<Probe> {
   try {
-    const res = await fetchImpl(url, {
-      signal: AbortSignal.timeout(10_000),
+    const fetched = await fetchSameOrigin({
+      url: new URL(url),
+      fetch: fetchImpl,
       headers: accessHeaders(process.env),
     })
-    if (isAccessLogin(res)) {
-      return {ok: false, detail: ACCESS_LOGIN_DETAIL}
+    if ('problem' in fetched) {
+      return {ok: false, detail: fetched.problem}
     }
-    return {ok: res.ok, detail: `HTTP ${res.status}`}
+    await fetched.response.body?.cancel()
+    return {ok: fetched.response.ok, detail: `HTTP ${fetched.response.status}`}
   } catch (err) {
     return {ok: false, detail: err instanceof Error ? err.message : String(err)}
   }
@@ -94,42 +94,48 @@ export async function probeUrl(
 export async function awaitReady(options: AwaitReadyOptions): Promise<AwaitReadyResult> {
   const {url, routes, deadlineMs, consecutive, intervalMs, probe, sleep, log} = options
   const start = Date.now()
-  let streak = 0
-  let rounds = 0
-  let lastDetail = 'never probed'
-  while (Date.now() - start < deadlineMs) {
+  // Each round runs after the last one, and its streak builds on the last one's.
+  const runRound = async ({streak, rounds, lastDetail}: RoundState): Promise<AwaitReadyResult> => {
+    if (Date.now() - start >= deadlineMs) {
+      return {ready: false, rounds, elapsedMs: Date.now() - start, lastDetail}
+    }
     const results = await Promise.all(
       routes.map(async (route) => ({route, ...(await probe(new URL(route, url).toString()))})),
     )
-    rounds += 1
+    const round = rounds + 1
     const failures = results.filter((result) => !result.ok)
     const detail =
       failures.length === 0
         ? `all ${routes.length} route(s) OK`
         : failures.map((failure) => `${failure.route} -> ${failure.detail}`).join('; ')
     if (failures.length === 0) {
-      if (streak === 0 && rounds > 1) {
+      if (streak === 0 && round > 1) {
         log(`first all-OK round after ${seconds(Date.now() - start)}`)
       }
-      streak += 1
-      if (streak >= consecutive) {
-        return {ready: true, rounds, elapsedMs: Date.now() - start, lastDetail: detail}
+      if (streak + 1 >= consecutive) {
+        return {ready: true, rounds: round, elapsedMs: Date.now() - start, lastDetail: detail}
       }
-    } else {
-      if (streak > 0) {
-        log(
-          `readiness flapped after ${streak} all-OK round(s): ${detail} at ` +
-            `${seconds(Date.now() - start)} — restarting the streak`,
-        )
-      } else if (detail !== lastDetail) {
-        log(`not ready (${detail}) at ${seconds(Date.now() - start)}`)
-      }
-      streak = 0
+      await sleep(intervalMs)
+      return runRound({streak: streak + 1, rounds: round, lastDetail: detail})
     }
-    lastDetail = detail
+    if (streak > 0) {
+      log(
+        `readiness flapped after ${streak} all-OK round(s): ${detail} at ` +
+          `${seconds(Date.now() - start)} — restarting the streak`,
+      )
+    } else if (detail !== lastDetail) {
+      log(`not ready (${detail}) at ${seconds(Date.now() - start)}`)
+    }
     await sleep(intervalMs)
+    return runRound({streak: 0, rounds: round, lastDetail: detail})
   }
-  return {ready: false, rounds, elapsedMs: Date.now() - start, lastDetail}
+  return runRound({streak: 0, rounds: 0, lastDetail: 'never probed'})
+}
+
+interface RoundState {
+  streak: number
+  rounds: number
+  lastDetail: string
 }
 
 if (import.meta.main) {

@@ -45,7 +45,7 @@ export function getPatchViewerHref(input: string): string | undefined {
     const parsedURL = new URL(trimmed)
     const githubPath = getGitHubPathFromURL(parsedURL)
     if (!isNullish(githubPath)) {
-      return `${githubPath}`
+      return githubPath
     }
     if (parsedURL.pathname !== '/') {
       return `${parsedURL.pathname.slice(1)}?domain=${encodeURIComponent(parsedURL.hostname)}`
@@ -65,7 +65,7 @@ export function getPatchViewerHref(input: string): string | undefined {
       const parsedURL = new URL(`https://${trimmed}`)
       const githubPath = getGitHubPathFromURL(parsedURL)
       if (!isNullish(githubPath)) {
-        return `${githubPath}`
+        return githubPath
       }
       if (parsedURL.pathname !== '/') {
         return `${parsedURL.pathname.slice(1)}?domain=${encodeURIComponent(parsedURL.hostname)}`
@@ -81,7 +81,7 @@ export function getPatchViewerHref(input: string): string | undefined {
   const bareMatch = BARE_GITHUB_PATH_PATTERN.exec(trimmed)
   if (!isNullish(bareMatch)) {
     const [, owner, repo, rest = ''] = bareMatch
-    return `${normalizeGitHubPath(`/${owner}/${repo}${rest}`).slice(1)}`
+    return normalizeGitHubPath(`/${owner}/${repo}${rest}`).slice(1)
   }
 
   return undefined

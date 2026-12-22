@@ -5,12 +5,13 @@ export default getViteConfig({
   test: {
     include: ['src/**/*.test.ts'],
     exclude: ['**/*.e2e.test.ts', '**/node_modules/**'],
-    // Coverage gate for the app's pure logic: the observability relays in
-    // src/lib. The on-demand routes are exercised by smoke/e2e, not unit
-    // coverage.
+    // The app has no unit tests now: the relays moved to
+    // @davidjfelix/observability-astro, and smoke/e2e exercise the on-demand
+    // routes. The runner and the thresholds stay for the first test, over the
+    // files it loads.
+    passWithNoTests: true,
     coverage: {
       provider: 'v8',
-      include: ['src/lib/**'],
       reporter: ['text', 'text-summary'],
       thresholds: {statements: 100, branches: 90, functions: 100, lines: 100},
     },

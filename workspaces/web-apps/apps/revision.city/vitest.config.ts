@@ -7,6 +7,8 @@ export default defineConfig({
   plugins: [react()],
   resolve: {tsconfigPaths: true},
   test: {
+    // Testing Library cleans up after each test only when Vitest gives it a global afterEach.
+    globals: true,
     // The file name picks the environment: `*.test.tsx` and `*.dom.test.ts` run
     // in jsdom, and the other `*.test.ts` files run in node.
     projects: [
@@ -50,7 +52,7 @@ export default defineConfig({
         'src/inbox/lib/**',
         'src/semantic-diff/lib/**',
         'src/flags/{flags,resolve-flags}.ts',
-        'src/diffs/lib/{annotation,base-moved-on-text,codeberg-diff-file-endpoint,codeberg-diff-source,constants,diff-share-text,get-patch-viewer-href,github-access-remedy,github-app-budget,github-app-installations,github-auth,github-compare-status-endpoint,github-diff-file-endpoint,github-diff-source,gutter-detector,loader-error,normalize-github-path,nullish,pull-request-reference,read-limited-text,resolve-diffs-viewer-route,site,status-panel-text,theme-names,types,worker-failure}.ts',
+        'src/diffs/lib/{annotation,base-moved-on-text,codeberg-diff-file-endpoint,codeberg-diff-source,constants,diff-file-expansion,diff-file-load-error,diff-share-text,get-patch-viewer-href,github-access-remedy,github-app-budget,github-app-installations,github-auth,github-compare-status-endpoint,github-diff-file-endpoint,github-diff-source,gutter-detector,loader-error,normalize-github-path,nullish,pull-request-reference,read-limited-text,resolve-diffs-viewer-route,site,status-panel-text,theme-names,types,worker-failure}.ts',
         'src/diffs/lib/theme/chrome-theme-props.ts',
         'src/**/state/*-store.ts',
         'src/symbols/lib/{change-presentation,code-symbol,diff-symbols,language-registry,symbol-declaration}.ts',

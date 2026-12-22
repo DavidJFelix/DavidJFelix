@@ -30,8 +30,8 @@ test('hashes a session id to the same hex SHA-256 each time, which is not the id
   expect(hash).not.toBe(sessionId)
 })
 
-test('reads back every value with the shape of a session id', () => {
-  assert(
+test('reads back every value with the shape of a session id', async () => {
+  await assert(
     property(uint8Array({minLength: 32, maxLength: 32}), (bytes) => {
       const sessionId = encodeBase64Url(bytes)
 

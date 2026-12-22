@@ -1,5 +1,5 @@
 import {ogSite, ogTags} from '@davidjfelix/og'
-import {createThemeBootstrapScript} from '@davidjfelix/theme/bootstrap'
+import {createThemeBootstrapScript, type ThemeBootstrapOptions} from '@davidjfelix/theme/bootstrap'
 import {ThemeProvider} from '@davidjfelix/theme/react'
 import {
   createRootRoute,
@@ -26,7 +26,9 @@ const TanStackRouterDevtools =
         })),
       )
 
-const themeBootstrapScript = createThemeBootstrapScript({storageKey: 'theme'})
+const THEME_OPTIONS: ThemeBootstrapOptions = {storageKey: 'theme'}
+
+const themeBootstrapScript = createThemeBootstrapScript(THEME_OPTIONS)
 
 export const Route = createRootRoute({
   head: () => ({
@@ -59,33 +61,25 @@ function RootDocument({children}: {children: React.ReactNode}) {
             shell at build, so the script ships in the static HTML exactly
             like the Start apps' server-rendered documents. */}
         <ScriptOnce>{themeBootstrapScript}</ScriptOnce>
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider {...THEME_OPTIONS}>{children}</ThemeProvider>
         <Scripts />
       </body>
     </html>
   )
 }
 
+const ACTIVE_LINK_PROPS = {className: 'font-bold'}
+const EXACT_MATCH = {exact: true}
+
 function RootComponent() {
   return (
     <>
       <div className="p-2 flex gap-4 text-lg items-baseline">
         <span className="font-bold tracking-tight">ravrun</span>
-        <Link
-          to="/"
-          activeProps={{
-            className: 'font-bold',
-          }}
-          activeOptions={{exact: true}}
-        >
+        <Link to="/" activeProps={ACTIVE_LINK_PROPS} activeOptions={EXACT_MATCH}>
           Home
         </Link>{' '}
-        <Link
-          to="/about"
-          activeProps={{
-            className: 'font-bold',
-          }}
-        >
+        <Link to="/about" activeProps={ACTIVE_LINK_PROPS}>
           About
         </Link>
         <ThemeToggle />

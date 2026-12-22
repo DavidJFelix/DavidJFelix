@@ -10,12 +10,11 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     // Playwright specs (*.e2e.test.ts) are driven by Playwright, not Vitest.
     exclude: ['**/*.e2e.test.ts', '**/node_modules/**'],
-    // Coverage gate for the app's pure logic: the observability relays and the
-    // client-config resolver (src/lib + src/observability/config). The SPA render
-    // and the worker glue are exercised by e2e/smoke, not unit coverage.
+    // Coverage gate for the app's pure logic in src/lib. The SPA render and the
+    // worker glue are exercised by e2e/smoke, not unit coverage.
     coverage: {
       provider: 'v8',
-      include: ['src/lib/**', 'src/observability/config.ts'],
+      include: ['src/lib/**'],
       reporter: ['text', 'text-summary'],
       thresholds: {statements: 100, branches: 90, functions: 100, lines: 100},
     },

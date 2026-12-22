@@ -1,4 +1,4 @@
-import {themeModeSchema} from '@davidjfelix/theme/schema'
+import {readStoredThemeMode} from '@davidjfelix/theme/storage'
 import {createThemeController, type ThemePersistence} from '@pierre/theming'
 import {isNullish} from '@/diffs/lib/nullish'
 import {docsThemeCatalog} from '../components/theme-catalog'
@@ -53,15 +53,14 @@ function catalogThemeNameOr(name: string | null, fallback: string): string {
 // reads), and the theme names under the diffs-prefixed keys.
 const docsPersistence: ThemePersistence = {
   load() {
-    const mode = readKey(MODE_KEY)
+    const mode = readStoredThemeMode(MODE_KEY)
     const light = readKey(LIGHT_THEME_KEY)
     const dark = readKey(DARK_THEME_KEY)
     if (isNullish(mode) && isNullish(light) && isNullish(dark)) {
       return null
     }
-    const validMode = themeModeSchema.parse(mode)
     return {
-      mode: validMode,
+      mode: mode ?? 'system',
       lightThemeName: catalogThemeNameOr(light, docsThemeCatalog.defaultLightThemeName),
       darkThemeName: catalogThemeNameOr(dark, docsThemeCatalog.defaultDarkThemeName),
     }

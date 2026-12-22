@@ -28,19 +28,27 @@ Applies to every JS/TS app (Astro, React, Vue, Svelte, TanStack Start, Nuxt, pla
 | ----------------------------------------------------------------------- | ---------------------------- | --------------------------------------------------------------------- |
 | Lint, primary (JS/TS/JSX/TSX + astro/vue/svelte script blocks)          | Oxlint                       | root `.oxlintrc.jsonc`                                                |
 | Lint, residual (CSS lint + the JS rules oxlint lacks; pruned rule list) | Biome                        | root `biome.jsonc`, app `biome.json` extends it                       |
-| Format (JS/TS/JSX/TSX, JSON/JSONC, CSS, Vue)                            | oxfmt                        | root `.oxfmtrc.json`                                                  |
-| Format (`.astro` frontmatter, `.svelte` script blocks)                  | Biome                        | root `biome.jsonc` (`formatter.includes`)                             |
-| Import organizing                                                       | Biome assist                 | root `biome.jsonc`                                                    |
+| Format (JS/TS/JSX/TSX, JSON/JSONC, CSS, Vue, Astro, Svelte)             | oxfmt                        | root `.oxfmtrc.json`                                                  |
+| Import sorting                                                          | oxfmt (`sortImports`)        | root `.oxfmtrc.json`                                                  |
 | Type checking                                                           | tsc (`typescript` 7, native) | app `tsconfig.json` extends `@davidjfelix/tsconfig` or its framework  |
 | Markdown / MDX formatting                                               | Prettier (md/mdx only)       | root `.prettierrc.json` (`proseWrap: always`), root `.prettierignore` |
 
 Oxlint is the primary linter and oxfmt the primary formatter; Biome remains only where oxc does not
-reach -- CSS linting, a pruned list of JS rules oxlint has no equivalent for, `.astro`/`.svelte`
-formatting, and import organizing. Rule-level coverage was proven during the migration by a
-lint-parity kit (one violating fixture per previously-active Biome rule, asserted against the engine
-that took it over); the kit was removed after passing and lives in git history on the migration PR.
-Revisit the Biome remainder as oxlint/oxfmt grow (svelte/astro formatting, CSS linting, import
-sorting).
+reach -- CSS linting and a pruned list of JS rules oxlint has no equivalent for. Rule-level coverage
+was proven during the migration by a lint-parity kit (one violating fixture per previously-active
+Biome rule, asserted against the engine that took it over); the kit was removed after passing and
+lives in git history on the migration PR. Revisit the Biome remainder as oxlint/oxfmt grow (CSS
+linting). oxfmt formats `.svelte` through its bundled `prettier-plugin-svelte`, which loads the
+`svelte` package each Svelte app declares.
+
+oxfmt sorts imports in this order: protocol imports (`node:`, `bun:`, `cloudflare:`), packages, the
+`#`, `@/`, `$`, and `~` aliases, parent paths, then sibling paths. It does not sort the names inside
+the braces. A blank line starts a new block, and oxfmt does not move an import across it. An import
+with no bindings keeps its position in the block, but oxfmt can move other imports past it. When the
+evaluation order matters, put a blank line before and after that import.
+
+oxlint's `import/no-duplicates` reports two imports of the same module, and `oxlint --fix` merges
+them. A separate `import type` line is not a duplicate.
 
 Type checking is the native `tsc` (`typescript` 7) wherever the check is bare tsc. Framework apps
 keep their framework checker -- `astro check`, `svelte-check`, `vue-tsc` (via `nuxt typecheck`) --
@@ -63,13 +71,15 @@ SvelteKit, and Nuxt apps extend the config that their framework generates.
 | --------- | ------------------------- | ----------------------------------------------------------- |
 | Toolchain | rustup (mise installs it) | root `rust-toolchain.toml` (one pinned stable release)      |
 | Lint      | clippy                    | lint levels in root `Cargo.toml`, behavior in `clippy.toml` |
+| Bevy lint | bevy_lint                 | `[workspace.metadata.bevy_lint]` in root `Cargo.toml`       |
 | Format    | rustfmt                   | none: stock defaults                                        |
 
 Every Rust crate (Exercism, Advent of Code) is a member of the one root Cargo workspace, with one
 `Cargo.lock`. A crate opts in to the lint tables with `[lints] workspace = true`;
 `mise run check:rust-lints` fails when a crate does not, or when a source file overrides a lint
-inline. The mise tasks are `lint:rust`, `check:rust-lints`, `format:rust`, and `test:rust`, and the
-`CI rust` workflow runs them. Renovate updates the toolchain pin.
+inline. The mise tasks are `lint:rust`, `lint:bevy`, `check:rust-lints`, `format:rust`, and
+`test:rust`, and the `CI rust` workflow runs them. Renovate updates the toolchain pin, and the
+bevy_lint pin in `bin/lint-bevy.ts` (with the nightly toolchain that comes with it).
 
 ### Go _(aspirational — no Go in the repo today)_
 
@@ -131,6 +141,13 @@ The ownership map above covers quality tooling; this covers the rest of what age
   the OpenCode harness (`workspaces/harnesses/opencode`) keeps its own install root: the root
   overrides pin `effect` to 4.2.0 for every member, `@opencode/sdk` depends on `effect` 4.1.0
   exactly, and a bun override cannot be scoped to one member.
+- **Patched packages**: if an update breaks a transitive dependency that has no maintainer, patch
+  that dependency with `bun patch`. Do not hold the update back. Patches live in the root `patches/`
+  directory, each under a kebab-case name. The root package.json `patchedDependencies` field maps
+  each patch to one exact package version. When the package releases its own fix, delete the patch.
+  The one patch today is `mischnic-json-sourcemap.patch`. Parcel's JSON parser asks `@lezer/lr` for
+  a `json` dialect that its grammar does not define, and `@lezer/lr` 1.4.14 throws on an unknown
+  dialect. The patch removes that request.
 - **Lockfiles**: one per package-manager root. That is one `bun.lock` at the repo root for the whole
   workspace, plus one for each harness under `workspaces/harnesses/`. If a root has both
   `pnpm-lock.yaml` and `bun.lock`, keep `bun.lock` and delete `pnpm-lock.yaml`.
@@ -175,13 +192,15 @@ The ownership map above covers quality tooling; this covers the rest of what age
   do **not** carry their own cspell dependency or `spell` script; the root gate covers them.
 - **Oxlint + Biome + oxfmt + typecheck + tests** are per-project scripts in each project's
   package.json, mirrored as mise tasks in its `mise.toml` for working inside one app. Turborepo
-  orchestrates them across the workspace from the root `turbo.json`: `mise run check` at the repo
-  root runs the whole graph, and one `ci-web-apps.yml` workflow does the same in CI. What actually
-  executes is decided by the dependency graph and the cache, not by path filters -- a change to a
-  shared package re-runs its consumers because they depend on it.
+  orchestrates them across the workspace from the root `turbo.jsonc`: `mise run check` at the repo
+  root runs the whole graph, and one `ci-web-apps.yml` workflow does the same in CI.
+  `mise run check:all` runs that graph, each harness check (`ci-harnesses.yml`), and the root-level
+  checks in one command. What actually executes is decided by the dependency graph and the cache,
+  not by path filters -- a change to a shared package re-runs its consumers because they depend on
+  it.
 - **Repo-root files** that no workspace member owns are gated by `ci-repo.yml`. The root
   `mise run format` task runs oxfmt over two globs: every file at the root (`package.json`,
-  `turbo.json`, `tsconfig.json`, the lint and format configs), and the root-owned directories
+  `turbo.jsonc`, `tsconfig.json`, the lint and format configs), and the root-owned directories
   (`bin/`, the session hook in `.claude/hooks/`, `.config/`, `.github/`, `.vscode/`, and the
   battleground scripts). Biome lints its own configs. The TypeScript in `bin/`, the session hook,
   and `workspaces/battleground` gets the same checks as a web app: `mise run typecheck:scripts`

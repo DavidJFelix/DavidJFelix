@@ -34,13 +34,12 @@ export const baseMovedOnLogic = createStoreLogic({
   on: {
     requested: (context, {path, range}, enqueue): BaseMovedOnContext => {
       const requestId = context.requestId + 1
-      enqueue.effect(({trigger}) => {
-        void fetchBehindBy(path).then((behindBy) => {
-          trigger.answered({
-            requestId,
-            notice:
-              !isNullish(behindBy) && behindBy > 0 ? baseMovedOnText({range, behindBy}) : undefined,
-          })
+      enqueue.effect(async ({trigger}) => {
+        const behindBy = await fetchBehindBy(path)
+        trigger.answered({
+          requestId,
+          notice:
+            !isNullish(behindBy) && behindBy > 0 ? baseMovedOnText({range, behindBy}) : undefined,
         })
       })
       return {status: 'loading', requestId, path}

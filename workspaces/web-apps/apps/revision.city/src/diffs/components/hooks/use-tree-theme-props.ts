@@ -22,7 +22,7 @@ export function useTreeThemeProps(
   // object's own type wins once loaded.
   const override = useMemo(() => {
     if (isNullish(theme)) {
-      return
+      return undefined
     }
     return fixedSource(theme, {resolver, colorScheme})
   }, [theme, resolver, colorScheme])

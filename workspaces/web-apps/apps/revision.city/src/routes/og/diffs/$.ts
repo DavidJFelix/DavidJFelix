@@ -1,8 +1,8 @@
 import {ogCards} from '@davidjfelix/og/card'
 import {viteRuntime} from '@davidjfelix/og/runtime/vite'
+import {readDeployedVersion} from '@davidjfelix/og/version'
 import {createFileRoute} from '@tanstack/react-router'
 
-import {readDeployedVersion} from '@/deployed-version'
 import {getDiffShareText, parseDiffCardPath} from '@/diffs/lib/diff-share-text'
 import {readGitHubAppCredentials} from '@/diffs/lib/github-auth'
 import {fetchPublicPullRequest} from '@/diffs/lib/github-public-pull-request'

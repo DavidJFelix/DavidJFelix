@@ -1,13 +1,13 @@
 {
   "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
-  "extends": ["../../../../.oxlintrc.jsonc"],
-  "jsPlugins": ["oxlint-tailwindcss"],
+  "extends": ["../../../../.oxlintrc.jsonc", "../../../../.config/oxlint-tanstack-router.jsonc"],
+  "jsPlugins": ["@tanstack/eslint-plugin-router", "oxlint-tailwindcss"],
   "settings": {
     "tailwindcss": {
       "entryPoint": "src/styles.css",
     },
   },
   "rules": {
-    "tailwindcss/no-arbitrary-value": "warn",
+    "tailwindcss/no-arbitrary-value": "error",
   },
 }

@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom/vitest'
 import {act} from 'react'
 import {createRoot} from 'react-dom/client'
 import {expect, test} from 'vitest'
@@ -6,7 +7,7 @@ import {SiteMark} from './site-mark'
 
 // React's act() only suppresses its "not wrapped in act" warning when this
 // flag is set; jsdom doesn't set it for us.
-;(globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true
+Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
 
 function renderMark(): SVGSVGElement {
   const container = document.createElement('div')
@@ -44,14 +45,14 @@ test('site mark draws the same glyph the favicon does', () => {
 test('site mark takes its size and color from the text beside it', () => {
   const svg = renderMark()
 
-  expect(svg.getAttribute('width')).toBe('1em')
-  expect(svg.getAttribute('height')).toBe('1em')
-  expect(svg.getAttribute('stroke')).toBe('currentColor')
+  expect(svg).toHaveAttribute('width', '1em')
+  expect(svg).toHaveAttribute('height', '1em')
+  expect(svg).toHaveAttribute('stroke', 'currentColor')
 })
 
 // Every placement pairs the mark with the site or section name in text, so the
 // glyph itself must stay out of the accessibility tree rather than announcing a
 // second, redundant name.
 test('site mark is decorative', () => {
-  expect(renderMark().getAttribute('aria-hidden')).toBe('true')
+  expect(renderMark()).toHaveAttribute('aria-hidden', 'true')
 })

@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom/vitest'
 // cSpell:ignore unstub -- vi.unstubAllGlobals
 import {
   createMemoryHistory,
@@ -15,7 +16,7 @@ vi.mock('@pierre/icons', () => ({IconCiWarningFill: () => null}))
 
 // React's act() only suppresses its "not wrapped in act" warning when this
 // flag is set; jsdom doesn't set it for us.
-;(globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true
+Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
 
 function ThrowingPage(): never {
   throw new Error('render failed')
@@ -44,7 +45,7 @@ test('a render error shows the app panel and is reported once', async () => {
     createRoot(container).render(<RouterProvider router={router} />)
   })
 
-  expect(container.textContent).toContain('Couldn’t show this page')
+  expect(container).toHaveTextContent('Couldn’t show this page')
   expect(reportError).toHaveBeenCalledOnce()
   expect(reportError).toHaveBeenCalledWith(expect.objectContaining({message: 'render failed'}))
   vi.unstubAllGlobals()

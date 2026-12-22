@@ -7,6 +7,7 @@ import {
 import {useStableCallback} from '@pierre/diffs/react'
 import {useSelector, useStore} from '@xstate/store-react'
 import {type RefObject, useCallback, useEffect, useRef, useState} from 'react'
+import * as z from 'zod'
 
 import {CODE_VIEW_BATCH_COUNT, getInitialBatchSize} from '@/diffs/lib/constants'
 import {
@@ -418,7 +419,14 @@ export function usePatchLoader({
           publishTreeSourceIfNeeded()
         }
 
-        const fallbackPatchContent = await streamGitPatchFiles(response.body, appendStreamedFile)
+        let fallbackPatchContent: string | undefined
+        for await (const item of streamGitPatchFiles(response.body)) {
+          if (item.kind === 'file') {
+            await appendStreamedFile(item.fileText)
+          } else {
+            fallbackPatchContent = item.patchContent
+          }
+        }
         await publishPendingData()
         publishTreeSource()
         if (!isNullish(fallbackPatchContent)) {
@@ -448,6 +456,7 @@ export function usePatchLoader({
     }
   }, [
     domain,
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a retry bumps loadAttempt to run the load again; the patch-load-store tests cover the retry
     loadAttempt,
     onLoadStart,
     path,
@@ -548,12 +557,11 @@ async function createPatchRequestError(response: Response): Promise<Error> {
   return new Error(body === '' ? `Request failed (${response.status}).` : body)
 }
 
+const jsonObjectSchema = z.record(z.string(), z.json())
+
 function parseJSONObject(body: string): Record<string, unknown> | undefined {
   try {
-    const parsed: unknown = JSON.parse(body)
-    return typeof parsed === 'object' && parsed !== null
-      ? (parsed as Record<string, unknown>)
-      : undefined
+    return jsonObjectSchema.safeParse(JSON.parse(body)).data
   } catch {
     return undefined
   }

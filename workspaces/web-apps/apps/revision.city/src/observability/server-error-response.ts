@@ -1,13 +1,19 @@
+import {SENTRY_TUNNEL_ROUTE} from '@davidjfelix/observability'
 import type {SeverityLevel} from '@sentry/cloudflare'
-import {SENTRY_TUNNEL_ROUTE} from '@/lib/sentry-tunnel'
 import {templateSiteUrl} from '@/lib/telemetry-scrub'
 
-export type CaptureMessage = (message: string, level: SeverityLevel) => void
+export interface ServerErrorReport {
+  error: Error
+  level: SeverityLevel
+  fingerprint: string[]
+}
+
+export type CaptureServerError = (report: ServerErrorReport) => void
 
 export interface ReportServerErrorResponseParams {
   request: Request
   response: Response
-  captureMessage: CaptureMessage
+  captureServerError: CaptureServerError
 }
 
 // withSentry captures only thrown errors. A route that catches a failure and
@@ -17,9 +23,9 @@ export interface ReportServerErrorResponseParams {
 // and no repository path or query value, such as an OAuth code, gets into the
 // title. The console breadcrumbs of the request go with the event.
 //
-// The Sentry tunnel is not reported. Its 5xx is the answer of Sentry ingest,
-// which the tunnel passes on to the browser. A report of that answer goes to
-// the same Sentry that failed, and it is not a failure of this app.
+// The Sentry tunnel is not reported. Its 5xx means that Sentry ingest failed or
+// did not answer in time. A report of that answer goes to the same Sentry that
+// failed, and it is not a failure of this app.
 //
 // This does not report a request whose visitor disconnected. TanStack Start stops
 // such a request with the abort reason and answers 500, but nobody receives
@@ -27,7 +33,7 @@ export interface ReportServerErrorResponseParams {
 export function reportServerErrorResponse({
   request,
   response,
-  captureMessage,
+  captureServerError,
 }: ReportServerErrorResponseParams): void {
   if (response.status < 500 || request.signal.aborted) {
     return
@@ -37,5 +43,11 @@ export function reportServerErrorResponse({
     return
   }
   const route = templateSiteUrl({url: pathname, origin})
-  captureMessage(`${request.method} ${route} answered ${response.status}`, 'error')
+  const error = new Error(`${request.method} ${route} answered ${response.status}`)
+  error.name = 'ServerErrorResponse'
+  captureServerError({
+    error,
+    level: 'error',
+    fingerprint: ['server-error-response', request.method, route, String(response.status)],
+  })
 }

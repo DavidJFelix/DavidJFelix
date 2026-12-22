@@ -1,4 +1,4 @@
-import {cleanup, renderHook, waitFor} from '@testing-library/react'
+import {renderHook, waitFor} from '@testing-library/react'
 import {HttpResponse, http} from 'msw'
 import {setupServer} from 'msw/node'
 import {expect, type Mock, onTestFinished, test, vi} from 'vitest'
@@ -23,18 +23,16 @@ function serveStatus(respond: Respond): Mock<Respond> {
 }
 
 function mount(params: Parameters<typeof useBaseMovedOn>[0]) {
-  const hook = renderHook(() => useBaseMovedOn(params))
-  onTestFinished(cleanup)
-  return hook
+  return renderHook(() => useBaseMovedOn(params))
 }
 
 test('a signed-in compare whose base moved on gets a notice', async () => {
   serveStatus(() => HttpResponse.json({behindBy: 3}))
 
-  const hook = mount({path: COMPARE_PATH, signedIn: true})
+  const {result} = mount({path: COMPARE_PATH, signedIn: true})
 
   await waitFor(() => {
-    expect(hook.result.current).toBe('main moved on 3 commits since the merge base')
+    expect(result.current).toBe('main moved on 3 commits since the merge base')
   })
 })
 
@@ -47,14 +45,14 @@ test.each([
 ])('$name gets no notice', async ({respond}) => {
   const handler = serveStatus(respond)
 
-  const hook = mount({path: COMPARE_PATH, signedIn: true})
+  const {result} = mount({path: COMPARE_PATH, signedIn: true})
 
   await waitFor(() => {
     expect(handler).toHaveBeenCalledOnce()
   })
   // A later answer would land after the request settles, so give it a turn.
   await new Promise((resolve) => setTimeout(resolve, 10))
-  expect(hook.result.current).toBeUndefined()
+  expect(result.current).toBeUndefined()
 })
 
 test.each([
@@ -64,11 +62,11 @@ test.each([
 ])('$name makes no request', async ({path, signedIn, domain}) => {
   const handler = serveStatus(() => HttpResponse.json({behindBy: 3}))
 
-  const hook = mount({domain, path, signedIn})
+  const {result} = mount({domain, path, signedIn})
 
   await new Promise((resolve) => setTimeout(resolve, 10))
   expect(handler).not.toHaveBeenCalled()
-  expect(hook.result.current).toBeUndefined()
+  expect(result.current).toBeUndefined()
 })
 
 test('an answer that lands after unmount is dropped', async () => {
@@ -80,49 +78,47 @@ test('an answer that lands after unmount is dropped', async () => {
       }),
   )
 
-  const hook = mount({path: COMPARE_PATH, signedIn: true})
+  const {unmount, result} = mount({path: COMPARE_PATH, signedIn: true})
   await waitFor(() => {
     expect(handler).toHaveBeenCalledOnce()
   })
-  hook.unmount()
+  unmount()
   release?.()
 
   await new Promise((resolve) => setTimeout(resolve, 10))
-  expect(hook.result.current).toBeUndefined()
+  expect(result.current).toBeUndefined()
 })
 
 test('a new path shows no notice until its own answer', async () => {
   serveStatus(() => HttpResponse.json({behindBy: 3}))
-  const hook = renderHook(({path}) => useBaseMovedOn({path, signedIn: true}), {
+  const {result, rerender} = renderHook(({path}) => useBaseMovedOn({path, signedIn: true}), {
     initialProps: {path: COMPARE_PATH},
   })
-  onTestFinished(cleanup)
   await waitFor(() => {
-    expect(hook.result.current).toBeDefined()
+    expect(result.current).toBeDefined()
   })
 
-  hook.rerender({path: '/owner/repo/compare/feature'})
+  rerender({path: '/owner/repo/compare/feature'})
 
-  expect(hook.result.current).toBeUndefined()
+  expect(result.current).toBeUndefined()
   await waitFor(() => {
-    expect(hook.result.current).toBe('The base branch moved on 3 commits since the merge base')
+    expect(result.current).toBe('The base branch moved on 3 commits since the merge base')
   })
 })
 
 test('the same path under an alternate domain hides the notice', async () => {
   serveStatus(() => HttpResponse.json({behindBy: 3}))
-  const hook = renderHook(
+  const {result, rerender} = renderHook(
     ({domain}) => useBaseMovedOn({domain, path: COMPARE_PATH, signedIn: true}),
     {
       initialProps: {domain: undefined as string | undefined},
     },
   )
-  onTestFinished(cleanup)
   await waitFor(() => {
-    expect(hook.result.current).toBeDefined()
+    expect(result.current).toBeDefined()
   })
 
-  hook.rerender({domain: 'codeberg.org'})
+  rerender({domain: 'codeberg.org'})
 
-  expect(hook.result.current).toBeUndefined()
+  expect(result.current).toBeUndefined()
 })

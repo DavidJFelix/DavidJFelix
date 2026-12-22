@@ -20,6 +20,7 @@ import {
 } from './github-app-budget'
 import {
   type GitHubAppCredentials,
+  type GitHubAuthOptions,
   type GitHubAuthSession,
   readGitHubAppCredentials,
   resolveGitHubAuth,
@@ -58,6 +59,7 @@ export interface DiffRequestOptions {
   // not given.
   credentials?: GitHubAppCredentials
   fetch?: GitHubFetch
+  readAccounts?: GitHubAuthOptions['readAccounts']
   // Where the edge remembers GitHub's verdicts on those credentials, shared
   // with the share-card lookup so both back off together. The Workers cache
   // when not given.
@@ -508,6 +510,8 @@ function createGitHubDiffApiUrl(source: GitHubDiffSource): string {
       return createGitHubApiUrl({
         path: `/repos/${encodeURLSegment(source.repo.owner)}/${encodeURLSegment(source.repo.repo)}/compare/${encodeURLSegment(source.range)}`,
       })
+    default:
+      return source satisfies never
   }
 }
 
@@ -569,41 +573,35 @@ async function createPatchStreamResponse({
     return budgetHold
   }
 
-  let activeRequest: PatchFetchTarget = patchRequest
   const fallbackRequests = [...(patchRequest.fallbacks ?? [])]
-  let response: Response | undefined
-  let responseTarget: DirectPatchFetchTarget | undefined
-  for (;;) {
+  // Each attempt that fails hands over to the next fallback, in order.
+  const attempt = async (target: PatchFetchTarget): Promise<PatchAttempt> => {
+    let fetchResult: Awaited<ReturnType<typeof fetchPatchTarget>>
     try {
-      const fetchResult = await fetchPatchTarget({
-        target: activeRequest,
-        signal: upstreamController.signal,
-        fetcher,
-      })
-      response = fetchResult.response
-      responseTarget = fetchResult.target
+      fetchResult = await fetchPatchTarget({target, signal: upstreamController.signal, fetcher})
     } catch (error) {
       // A visitor leaving mid-fetch aborts the upstream too; that is not GitHub's failure.
       if (!requestSignal.aborted) {
-        logUpstreamFailure({target: activeRequest, viewer, error})
+        logUpstreamFailure({target, viewer, error})
       }
       const fallbackRequest = await takeNextFallback({queue: fallbackRequests, readBudgetHold})
       if (!isNullish(fallbackRequest)) {
-        activeRequest = fallbackRequest
-        continue
+        return attempt(fallbackRequest)
       }
-
-      requestSignal.removeEventListener('abort', abortUpstream)
-      return createErrorResponse({message: 'Failed to fetch patch.', status: 502})
+      return {
+        ok: false,
+        errorResponse: createErrorResponse({message: 'Failed to fetch patch.', status: 502}),
+      }
     }
 
+    const {response, target: responseTarget} = fetchResult
     if (responseTarget.auth === 'app') {
       await noteAppBudgetAnswer({cache, response, offered: true})
     }
 
     const failure = readPatchResponseFailure(response, responseTarget)
     if (isNullish(failure)) {
-      break
+      return {ok: true, response, target: responseTarget}
     }
 
     logUpstreamFailure({target: responseTarget, viewer, response})
@@ -614,21 +612,29 @@ async function createPatchStreamResponse({
     })
     if (!isNullish(fallbackRequest)) {
       await response.body?.cancel().catch(() => {})
-      activeRequest = fallbackRequest
-      continue
+      return attempt(fallbackRequest)
     }
-
-    requestSignal.removeEventListener('abort', abortUpstream)
-    return createErrorResponse({
-      ...(await explainPatchFailure({failure, response, target: responseTarget, viewer, fetcher})),
-      sourceURL: responseTarget.sourceURL ?? responseTarget.patchURL,
-    })
+    return {
+      ok: false,
+      errorResponse: createErrorResponse({
+        ...(await explainPatchFailure({
+          failure,
+          response,
+          target: responseTarget,
+          viewer,
+          fetcher,
+        })),
+        sourceURL: responseTarget.sourceURL ?? responseTarget.patchURL,
+      }),
+    }
   }
 
-  if (isNullish(response) || isNullish(responseTarget)) {
+  const patchAttempt = await attempt(patchRequest)
+  if (!patchAttempt.ok) {
     requestSignal.removeEventListener('abort', abortUpstream)
-    return createErrorResponse({message: 'Failed to fetch patch.', status: 502})
+    return patchAttempt.errorResponse
   }
+  const {response, target: responseTarget} = patchAttempt
 
   const options = {
     sourceURL: responseTarget.sourceURL ?? responseTarget.patchURL,
@@ -651,29 +657,32 @@ async function createPatchStreamResponse({
   const stopListening = () => {
     requestSignal.removeEventListener('abort', abortUpstream)
   }
+  // The stream does not call pull again after a pull that enqueues nothing,
+  // so an empty chunk reads on to the next one.
+  const pullNextChunk = async (
+    controller: ReadableStreamDefaultController<Uint8Array>,
+  ): Promise<void> => {
+    const result = await reader.read()
+    if (result.done) {
+      stopListening()
+      if (sawContent) {
+        controller.close()
+      } else {
+        controller.error(new Error(EMPTY_PATCH_MESSAGE))
+      }
+      return
+    }
+    if (result.value.byteLength === 0) {
+      await pullNextChunk(controller)
+      return
+    }
+    sawContent = true
+    controller.enqueue(result.value)
+  }
   const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
-        // The stream does not call pull again after a pull that enqueues nothing,
-        // so skip empty chunks here.
-        for (;;) {
-          const result = await reader.read()
-          if (result.done) {
-            stopListening()
-            if (sawContent) {
-              controller.close()
-            } else {
-              controller.error(new Error(EMPTY_PATCH_MESSAGE))
-            }
-            return
-          }
-
-          if (result.value.byteLength > 0) {
-            sawContent = true
-            controller.enqueue(result.value)
-            return
-          }
-        }
+        await pullNextChunk(controller)
       } catch (error) {
         stopListening()
         controller.error(error)
@@ -689,6 +698,10 @@ async function createPatchStreamResponse({
   return createTextResponse(stream, options)
 }
 
+type PatchAttempt =
+  | {ok: true; response: Response; target: DirectPatchFetchTarget}
+  | {ok: false; errorResponse: Response}
+
 interface TakeNextFallbackParams {
   queue: PatchFetchTarget[]
   // What the failed attempt answered; nothing when it did not answer at all.
@@ -703,20 +716,19 @@ async function takeNextFallback({
   upstreamStatus,
   readBudgetHold,
 }: TakeNextFallbackParams): Promise<PatchFetchTarget | undefined> {
-  for (;;) {
-    const next = queue.shift()
-    if (isNullish(next)) {
-      return undefined
-    }
-    if (upstreamStatus === 404 && next.skipAfterNotFound === true) {
-      continue
-    }
-    const hold = next.auth === 'app' ? await readBudgetHold() : undefined
-    if (isNullish(hold)) {
-      return next
-    }
-    logAppFallbackWithheld({target: next, hold})
+  const next = queue.shift()
+  if (isNullish(next)) {
+    return undefined
   }
+  if (upstreamStatus === 404 && next.skipAfterNotFound === true) {
+    return takeNextFallback({queue, upstreamStatus, readBudgetHold})
+  }
+  const hold = next.auth === 'app' ? await readBudgetHold() : undefined
+  if (isNullish(hold)) {
+    return next
+  }
+  logAppFallbackWithheld({target: next, hold})
+  return takeNextFallback({queue, upstreamStatus, readBudgetHold})
 }
 
 interface FetchPatchTargetParams<T extends PatchFetchTarget> {

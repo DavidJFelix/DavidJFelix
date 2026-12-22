@@ -11,6 +11,10 @@
 // hides the URL needed to investigate it. Uses the Actions-provided
 // GITHUB_TOKEN (needs `pull-requests: write`).
 
+import * as z from 'zod'
+import type {GhClient} from './github-api'
+import {ghError, isOk, listAll, makeGhClient} from './github-api'
+
 export interface CommentBodyParams {
   marker: string
   title: string
@@ -49,34 +53,6 @@ export function buildCommentBody(params: CommentBodyParams): string {
   )
 }
 
-type GhClient = (method: string, path: string, payload?: unknown) => Promise<unknown>
-
-function makeGhClient(token: string): GhClient {
-  return async (method, path, payload) => {
-    const res = await fetch(`https://api.github.com${path}`, {
-      method,
-      headers: {
-        authorization: `Bearer ${token}`,
-        accept: 'application/vnd.github+json',
-        'user-agent': 'preview-comment',
-      },
-      ...(payload === undefined ? {} : {body: JSON.stringify(payload)}),
-    })
-    if (!res.ok) {
-      // A duplicate we're deleting may already be gone -- a concurrent same-app
-      // run (racing us in the concurrency cancel window) or a manual delete. The
-      // goal state, comment absent, is already met, so a DELETE 404 is a no-op
-      // rather than an abort of the otherwise-idempotent cleanup.
-      if (method === 'DELETE' && res.status === 404) {
-        return
-      }
-      throw new Error(`GitHub API ${method} ${path} -> HTTP ${res.status} ${await res.text()}`)
-    }
-    // DELETE replies 204 No Content; don't try to parse an empty body as JSON.
-    return res.status === 204 ? undefined : res.json()
-  }
-}
-
 interface UpsertParams {
   gh: GhClient
   repo: string
@@ -85,46 +61,51 @@ interface UpsertParams {
   body: string
 }
 
+const commentSchema = z.object({
+  id: z.number(),
+  body: z.string().optional(),
+  user: z.object({type: z.string().optional()}).nullish(),
+})
+type Comment = z.infer<typeof commentSchema>
+
+const commentPageSchema = z.array(commentSchema)
+
+// Only an app installed on the repository posts as a Bot. A person who posts or
+// quotes the marker must not take over the sticky comment or lose theirs.
+const isStickyComment = (comment: Comment, marker: string): boolean =>
+  comment.user?.type === 'Bot' && comment.body?.startsWith(marker) === true
+
 export async function upsertStickyComment(params: UpsertParams): Promise<void> {
   const {gh, repo, prNumber, marker, body} = params
 
-  // The list-issue-comments endpoint returns comments oldest-first with no sort
-  // option, so we must walk every page: on a PR with >100 comments the sticky
-  // comment falls off page 1, and reading only the first page would never find it
-  // -- posting a fresh duplicate on every run. Collect all marker-bearing comments
-  // across all pages instead.
-  interface Comment {
-    id: number
-    body?: string
-    user?: {type?: string} | null
-  }
-  const marked: Comment[] = []
-  for (let page = 1; ; page++) {
-    const batch = (await gh(
-      'GET',
-      `/repos/${repo}/issues/${prNumber}/comments?per_page=100&page=${page}`,
-    )) as Comment[]
-    // Only an app installed on the repository posts as a Bot. A person who posts
-    // or quotes the marker must not take over the sticky comment or lose theirs.
-    marked.push(
-      ...batch.filter((c) => c.user?.type === 'Bot' && c.body?.startsWith(marker) === true),
-    )
-    if (batch.length < 100) {
-      break
-    }
-  }
+  // The list is oldest first with no sort option, so the sticky comment can be
+  // past page 1 on a PR with more than 100 comments.
+  const comments = await listAll({
+    gh,
+    path: `/repos/${repo}/issues/${prNumber}/comments`,
+    items: (page) => commentPageSchema.parse(page),
+  })
 
-  // Keep the oldest marked comment (stable position in the thread), edit it in
-  // place, and delete the rest -- this fixes forward and cleans up duplicates that
-  // earlier runs already posted.
-  const [keep, ...duplicates] = marked
-  for (const dup of duplicates) {
-    await gh('DELETE', `/repos/${repo}/issues/comments/${dup.id}`)
-  }
-  if (keep) {
-    await gh('PATCH', `/repos/${repo}/issues/comments/${keep.id}`, {body})
-  } else {
-    await gh('POST', `/repos/${repo}/issues/${prNumber}/comments`, {body})
+  // The oldest marked comment stays, so the sticky comment keeps its place in
+  // the thread.
+  const [keep, ...duplicates] = comments.filter((comment) => isStickyComment(comment, marker))
+  await Promise.all(
+    duplicates.map(async (dup) => {
+      const path = `/repos/${repo}/issues/comments/${dup.id}`
+      const res = await gh('DELETE', path)
+      // A concurrent run or a person can delete the duplicate first; a 404 means
+      // the comment is already gone, which is the goal.
+      if (!isOk(res) && res.status !== 404) {
+        throw ghError('DELETE', path, res)
+      }
+    }),
+  )
+  const [method, path] = keep
+    ? ['PATCH', `/repos/${repo}/issues/comments/${keep.id}`]
+    : ['POST', `/repos/${repo}/issues/${prNumber}/comments`]
+  const res = await gh(method, path, {body})
+  if (!isOk(res)) {
+    throw ghError(method, path, res)
   }
 
   const removed = duplicates.length
@@ -165,5 +146,6 @@ async function main(): Promise<void> {
     e2eOutcome: process.env.PREVIEW_E2E_OUTCOME,
   })
 
-  await upsertStickyComment({gh: makeGhClient(token), repo, prNumber, marker, body})
+  const gh = makeGhClient({token, userAgent: 'preview-comment'})
+  await upsertStickyComment({gh, repo, prNumber, marker, body})
 }

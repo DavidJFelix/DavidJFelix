@@ -59,31 +59,30 @@ export function useInboxItems(enabled: boolean): InboxItemsState {
     let isCancelled = false
     let isLoading = false
     let lastStartTime = 0
-    const load = () => {
+    const load = async () => {
       if (isLoading) {
         return
       }
       isLoading = true
       lastStartTime = Date.now()
       setState((previous) => (previous.status === 'loaded' ? previous : LOADING_STATE))
-      void fetchInboxItems().then((loaded) => {
-        isLoading = false
-        if (isCancelled) {
-          return
-        }
-        setState((previous) =>
-          loaded.status === 'error' && previous.status === 'loaded' ? previous : loaded,
-        )
-      })
+      const loaded = await fetchInboxItems()
+      isLoading = false
+      if (isCancelled) {
+        return
+      }
+      setState((previous) =>
+        loaded.status === 'error' && previous.status === 'loaded' ? previous : loaded,
+      )
     }
 
     const reloadOnFocus = () => {
       if (Date.now() - lastStartTime >= FOCUS_RELOAD_GAP_MS) {
-        load()
+        void load()
       }
     }
 
-    load()
+    void load()
     window.addEventListener('focus', reloadOnFocus)
     return () => {
       isCancelled = true

@@ -42,18 +42,20 @@ const shared = {
 
 // Bindings both workers share.
 const sharedEnv = {
-  // The deployed version's id, for the share card routes
-  // (src/deployed-version.ts).
+  // The deployed version's id, for the share card routes.
   CF_VERSION_METADATA: bindings.versionMetadata(),
 }
 
 // GitHub App sign-in (src/diffs/lib/github-auth.ts, served under
-// /api/auth/github) reads two secrets from the worker env: GITHUB_APP_CLIENT_ID
-// and GITHUB_APP_CLIENT_SECRET. Set them with `cf workers secrets update`.
-// Without them the auth routes return 503, the viewer stays public-only, and a
-// signed-out diff has no API fallback when the public github.com route fails.
-// The app's public slug is not config -- it is a constant in
-// src/diffs/lib/github-repo-access.ts, since one app serves every deploy today.
+// /api/auth/github) reads three secrets from the worker env:
+// GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET, and GITHUB_TOKEN_KEYS.
+// GITHUB_TOKEN_KEYS holds the keys that encrypt the GitHub tokens in the `DB`
+// database (src/accounts/lib/token-cipher.ts). Set them with `cf workers
+// secrets update`. Without the two client secrets a signed-out diff has no API
+// fallback when the public github.com route fails. Without any of the three or
+// the `DB` binding, login and callback answer 503 and no one can sign in.
+// Each mode sets GITHUB_APP_SLUG, the public name of its own app, for the
+// install link (src/diffs/lib/github-repo-access.ts).
 //
 // The worker gets a local value from .dev.vars (see .dev.vars.example) only for
 // a declared secret, and a deploy fails if a declared secret is not set. A
@@ -62,6 +64,7 @@ const sharedEnv = {
 const localSecrets = {
   GITHUB_APP_CLIENT_ID: bindings.secret(),
   GITHUB_APP_CLIENT_SECRET: bindings.secret(),
+  GITHUB_TOKEN_KEYS: bindings.secret(),
   GITHUB_APP_PRIVATE_KEY: bindings.secret(),
   GITHUB_WEBHOOK_SECRET: bindings.secret(),
   OPENROUTER_API_KEY: bindings.secret(),
@@ -89,6 +92,8 @@ export default defineConfig(({mode}) => {
         previewUrls: true,
         env: {
           ...sharedEnv,
+          // The dev GitHub App, which every preview signs in through.
+          GITHUB_APP_SLUG: bindings.text('dev-revision-city'),
           // The dev worker has no `REVIEW_AGENT` binding, so it keeps
           // "tool-loop": a review with "harness" and no binding fails.
           REVIEW_ENGINE: bindings.text('tool-loop'),
@@ -99,6 +104,11 @@ export default defineConfig(({mode}) => {
           // of this worker on this subdomain. Production has no value here, so
           // it never proxies or runs sign-in for previews.
           PREVIEW_AUTH_PROXY_URL: bindings.text('https://revision-city-dev.nullserve.workers.dev'),
+          // A database apart from production's. Main's deploy applies the
+          // drizzle/ migrations to it (`devD1DatabaseId` in
+          // bin/plan-affected-apps.ts). The previews share it and apply no
+          // migrations of their own.
+          DB: bindings.d1({name: 'revision-city-dev', id: '049aa621-3f9d-4f84-84b5-a36140cac59d'}),
         },
       },
     }
@@ -114,7 +124,8 @@ export default defineConfig(({mode}) => {
       previewUrls: false,
       // Pull request reviews (src/reviews). GitHub sends the app's webhooks to
       // /api/github/webhook, which starts one ReviewWorkflow instance for each
-      // review. D1 keeps each chunk review and one row for each review run. A
+      // review, and one CheckRunWorkflow instance for each thread sync or
+      // dismissal. D1 keeps each chunk review and one row for each review run. A
       // saved chunk review stays valid while the chunk and the files that its
       // reviewer read do not change. The one-time setup in #790 created the
       // database. The production deploy applies pending drizzle/ migrations
@@ -122,9 +133,20 @@ export default defineConfig(({mode}) => {
       // secrets: GITHUB_APP_CLIENT_ID (above), GITHUB_APP_PRIVATE_KEY,
       // GITHUB_WEBHOOK_SECRET, OPENROUTER_API_KEY, and REVIEW_MODEL (an
       // OpenRouter model slug that supports tool calls).
-      exports: {ReviewWorkflow: exports.workflow({name: 'revision-city-review'})},
+      exports: {
+        ReviewWorkflow: exports.workflow({name: 'revision-city-review'}),
+        // One instance runs at a time, so that two writes to a check run cannot
+        // happen in the wrong order. GitHub has no conditional write of a check
+        // run. An instance that waits to retry a step frees its place.
+        CheckRunWorkflow: exports.workflow({
+          name: 'revision-city-check-run',
+          concurrency: {limit: 1},
+        }),
+      },
       env: {
         ...sharedEnv,
+        // cSpell:ignore revisioncity -- the production GitHub App's slug
+        GITHUB_APP_SLUG: bindings.text('revisioncity'),
         // Which engine asks the model for a review: "tool-loop"
         // (src/reviews/lib/tool-loop.ts), "harness" (the `ReviewAgent` below),
         // or "shadow": the tool loop reviews and posts, and then the harness
@@ -135,6 +157,11 @@ export default defineConfig(({mode}) => {
           name: 'revision-city-review',
           worker: 'revision-city',
           exportName: 'ReviewWorkflow',
+        }),
+        CHECK_RUN_WORKFLOW: bindings.workflow({
+          name: 'revision-city-check-run',
+          worker: 'revision-city',
+          exportName: 'CheckRunWorkflow',
         }),
         // The harness Worker `revision-city-harness-opencode`
         // (workspaces/harnesses/opencode) has the `ReviewAgent` Durable

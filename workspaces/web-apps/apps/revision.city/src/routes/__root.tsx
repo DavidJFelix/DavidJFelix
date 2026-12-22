@@ -39,6 +39,10 @@ function getSharePath(leaf: {pathname: string; search: object} | undefined): str
 }
 
 export const Route = createRootRoute({
+  // The flags change only with the flag-overrides cookie, so they load once for
+  // each page load. A change to the cookie shows after a reload.
+  loader: () => loadFlags(),
+  shouldReload: false,
   // The leaf match carries the requested path, so og:url and the canonical
   // link name the page being shared rather than the site root.
   head: ({matches}) => {
@@ -60,10 +64,6 @@ export const Route = createRootRoute({
       ],
     }
   },
-  // The flags change only with the flag-overrides cookie, so they load once for
-  // each page load. A change to the cookie shows after a reload.
-  loader: () => loadFlags(),
-  shouldReload: false,
   shellComponent: RootDocument,
   component: RootLayout,
 })
@@ -75,6 +75,10 @@ function RootLayout() {
     </FlagsProvider>
   )
 }
+
+const DEVTOOLS_CONFIG = {position: 'bottom-right'} as const
+
+const DEVTOOLS_PLUGINS = [{name: 'Tanstack Router', render: <TanStackRouterDevtoolsPanel />}]
 
 function RootDocument({children}: {children: React.ReactNode}) {
   return (
@@ -88,15 +92,7 @@ function RootDocument({children}: {children: React.ReactNode}) {
             here on the shell rather than by per-route head scripts. */}
         <ScriptOnce>{themeBootstrapScript}</ScriptOnce>
         {children}
-        <TanStackDevtools
-          config={{position: 'bottom-right'}}
-          plugins={[
-            {
-              name: 'Tanstack Router',
-              render: <TanStackRouterDevtoolsPanel />,
-            },
-          ]}
-        />
+        <TanStackDevtools config={DEVTOOLS_CONFIG} plugins={DEVTOOLS_PLUGINS} />
         <Scripts />
       </body>
     </html>

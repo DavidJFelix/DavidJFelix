@@ -1,3 +1,4 @@
+import {startBrowserObservability} from '@davidjfelix/observability-tanstack-start/browser'
 import {createRouter as createTanStackRouter} from '@tanstack/react-router'
 import {routeTree} from './routeTree.gen'
 
@@ -8,6 +9,12 @@ export function getRouter() {
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
   })
+
+  // Browser-only: SSR builds dead-code-eliminate this, so the SDKs never enter
+  // the worker bundle.
+  if (!import.meta.env.SSR) {
+    startBrowserObservability({router})
+  }
 
   return router
 }

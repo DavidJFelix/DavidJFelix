@@ -15,13 +15,12 @@ export default defineConfig({
   test: {
     // Playwright specs (*.e2e.test.ts) are driven by Playwright, not Vitest.
     exclude: ['**/*.e2e.test.ts', '**/node_modules/**'],
-    // Coverage gate for the app's pure logic: the conversation model, the
-    // observability relays in src/lib, and the config resolution. Components,
-    // routes, and the worker are exercised by the browser project, smoke, and
-    // e2e rather than unit coverage.
+    // Coverage gate for the app's pure logic: the conversation model in src/lib.
+    // Components, routes, and the worker are exercised by the browser project,
+    // smoke, and e2e rather than unit coverage.
     coverage: {
       provider: 'v8',
-      include: ['src/lib/**', 'src/observability/config.ts'],
+      include: ['src/lib/**'],
       reporter: ['text', 'text-summary'],
       thresholds: {statements: 100, branches: 90, functions: 100, lines: 100},
     },

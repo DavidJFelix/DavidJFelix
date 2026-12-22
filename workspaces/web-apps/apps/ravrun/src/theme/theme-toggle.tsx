@@ -55,7 +55,7 @@ function MonitorIcon() {
 }
 
 export function ThemeToggle() {
-  const {mode, setMode} = useTheme()
+  const {mode, cycleMode} = useTheme()
   // Until mounted the mode is unknown to React (the SSR markup must be
   // deterministic), so the label falls back to the generic action. Screen
   // readers query the label at interaction time, post-hydration, where it
@@ -68,9 +68,7 @@ export function ThemeToggle() {
       aria-label={label}
       title={label}
       className="ml-auto self-center rounded border border-gray-400 p-1.5 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:border-gray-600 dark:hover:bg-gray-800"
-      onClick={() => {
-        setMode(NEXT_THEME_MODE[mode ?? 'system'])
-      }}
+      onClick={cycleMode}
     >
       <SunIcon />
       <MoonIcon />

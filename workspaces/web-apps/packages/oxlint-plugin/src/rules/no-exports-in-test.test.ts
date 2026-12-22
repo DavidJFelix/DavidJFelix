@@ -8,7 +8,7 @@ testRule({
   valid: [
     "test('a', () => {})",
     'export const a = 1',
-    "test('a', () => {}); a.b = 1; a.exports = 1; module.a = 1; module['exports'] = 1",
+    "test('a', () => {}); a.b = 1; a.exports = 1; module.a = 1; module[exports] = 1",
     "/a/.test('a'); export const a = 1",
     "export const test = base.extend({}); test.use({}); test.skip(a, 'b')",
     "export function testAll() { test('a', () => {}) }",
@@ -29,6 +29,7 @@ testRule({
     "test('a', () => {}); export = 1",
     {code: "test('a', () => {}); module.exports = 1", filename: 'file.cjs'},
     {code: "test('a', () => {}); module.exports.a = 1", filename: 'file.cjs'},
+    {code: "test('a', () => {}); module['exports'] = 1", filename: 'file.cjs'},
     {code: "test('a', () => {}); exports.a = 1", filename: 'file.cjs'},
     {code: "test('a', () => {}); exports.a.b = 1", filename: 'file.cjs'},
   ],

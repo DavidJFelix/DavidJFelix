@@ -1,5 +1,7 @@
 import type {ESTree, Rule} from '@oxlint/plugins'
 
+import {getStaticString} from '../get-static-string.ts'
+
 const TEST_FUNCTIONS = new Set(['describe', 'it', 'test'])
 
 function getRootName(node: ESTree.Node): string | undefined {
@@ -32,14 +34,12 @@ function isCommonJsExport(node: ESTree.Node): boolean {
   if (node.type !== 'MemberExpression') {
     return false
   }
-  const {object, property} = node
+  const {computed, object, property} = node
   if (object.type !== 'Identifier') {
     return isCommonJsExport(object)
   }
-  return (
-    object.name === 'exports' ||
-    (object.name === 'module' && property.type === 'Identifier' && property.name === 'exports')
-  )
+  const name = computed ? getStaticString(property) : property.name
+  return object.name === 'exports' || (object.name === 'module' && name === 'exports')
 }
 
 export const noExportsInTest = {

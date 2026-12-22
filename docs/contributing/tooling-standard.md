@@ -34,14 +34,14 @@ Applies to every JS/TS app (Astro, React, Vue, Svelte, TanStack Start, Nuxt, pla
 | Type checking                                                  | tsc (`typescript` 7, native) | app `tsconfig.json` extends `@davidjfelix/tsconfig` or its framework           |
 | Markdown / MDX formatting                                      | Prettier (md/mdx only)       | root `.prettierrc.json` (`proseWrap: always`), root `.prettierignore`          |
 
-Oxlint is the primary linter and oxfmt the primary formatter. Biome remains only for CSS linting and
-a pruned list of JS rules that are not moved yet. A JS rule that oxlint lacks goes in the local
-plugin (`workspaces/web-apps/packages/oxlint-plugin`). Rule-level coverage was proven during the
-migration by a lint-parity kit (one violating fixture per previously-active Biome rule, asserted
-against the engine that took it over); the kit was removed after passing and lives in git history on
-the migration PR. Revisit the Biome remainder as oxlint/oxfmt grow (CSS linting). oxfmt formats
-`.svelte` through its bundled `prettier-plugin-svelte`, which loads the `svelte` package each Svelte
-app declares.
+Oxlint is the primary linter and oxfmt the primary formatter. Biome remains only for CSS linting,
+the check of its own configs, and the JS rules that oxlint covers only in part. A JS rule that
+oxlint lacks goes in the local plugin (`workspaces/web-apps/packages/oxlint-plugin`). Rule-level
+coverage was proven during the migration by a lint-parity kit (one violating fixture per
+previously-active Biome rule, asserted against the engine that took it over); the kit was removed
+after passing and lives in git history on the migration PR. Revisit the Biome remainder as
+oxlint/oxfmt grow (CSS linting). oxfmt formats `.svelte` through its bundled
+`prettier-plugin-svelte`, which loads the `svelte` package each Svelte app declares.
 
 oxfmt sorts imports in this order: protocol imports (`node:`, `bun:`, `cloudflare:`), packages, the
 `#`, `@/`, `$`, and `~` aliases, parent paths, then sibling paths. It does not sort the names inside

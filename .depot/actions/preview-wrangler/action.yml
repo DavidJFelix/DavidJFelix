@@ -118,19 +118,17 @@ runs:
         CF_SEND_TELEMETRY: "false"
       run: bun "$GITHUB_WORKSPACE/bin/upload-preview.ts"
 
-    # The pr-<N> alias hostname is brand new on the PR's first upload, and a
-    # fresh workers.dev hostname starts serving at the edge eventually -- not
-    # monotonically, per exact URL (an early 200 can be followed by 404s, and
-    # one route can serve a stale cached 404 while its siblings are fine).
-    # Gate every downstream check behind sustained readiness of the same bare
-    # route URLs they fetch, so smoke/screenshot failures always mean app
-    # bugs, never propagation lag. Later uploads to the same alias converge
-    # on the first rounds.
+    # Cloudflare needs time to serve a new upload everywhere. The first upload of
+    # a PR can answer 404 on its new pr-<N> hostname. A later upload shares that
+    # hostname with the previous one, which can still answer. The steps below
+    # start only after every route serves and only this upload answers
+    # (bin/await-url-ready.ts).
     - name: await preview ready
       shell: bash
       env:
         READY_URL: ${{ steps.deploy.outputs.url }}
         READY_ROUTES: ${{ inputs.smoke-routes }}
+        READY_UPLOAD_ID: ${{ steps.deploy.outputs.upload-id }}
         CF_ACCESS_CLIENT_ID: ${{ inputs.cf-access-client-id }}
         CF_ACCESS_CLIENT_SECRET: ${{ inputs.cf-access-client-secret }}
       run: bun "$GITHUB_WORKSPACE/bin/await-url-ready.ts"

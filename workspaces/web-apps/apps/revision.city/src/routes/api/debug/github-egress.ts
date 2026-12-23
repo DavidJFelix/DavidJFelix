@@ -226,7 +226,63 @@ async function runRounds({round, rounds}: RunRoundsParams): Promise<RoundResult[
   return [{round, at, probes}, ...(await runRounds({round: round + 1, rounds}))]
 }
 
+interface Fetcher {
+  fetch: (input: string, init?: RequestInit) => Promise<Response>
+}
+
+function isFetcher(value: unknown): value is Fetcher {
+  return typeof value === 'object' && value !== null && 'fetch' in value
+}
+
+// Sends the same requests once through a plain fetch() and once through the
+// Gateway binding, at the same moment, to compare the two egress paths.
+async function probeGateway(): Promise<unknown> {
+  const {env} = await import('cloudflare:workers')
+  const egress: unknown = Reflect.get(env, 'EGRESS')
+  if (!isFetcher(egress)) {
+    return {skipped: 'no EGRESS binding on this deploy'}
+  }
+  const targets = [
+    {name: 'echo ifconfig', url: 'https://ifconfig.me/all.json'},
+    ...TARGETS.filter(({name}) => name === 'github token form' || name === 'github diff'),
+    ...appTargets().filter(({name}) => name === 'github token form app'),
+  ]
+  const through = async (path: string, fetcher: Fetcher): Promise<ProbeResult[]> =>
+    Promise.all(
+      targets.map(async ({name, url, init}) => {
+        const started = performance.now()
+        try {
+          const response = await fetcher.fetch(url, init)
+          const text = await response.text()
+          return {
+            name: `${path}: ${name}`,
+            status: response.status,
+            ms: Math.round(performance.now() - started),
+            headers: Object.fromEntries(
+              [...response.headers].filter(([key]) => key !== 'set-cookie'),
+            ),
+            bodyStart: text.slice(0, BODY_START_LENGTH),
+          }
+        } catch (error) {
+          return {
+            name: `${path}: ${name}`,
+            ms: Math.round(performance.now() - started),
+            error: String(error),
+          }
+        }
+      }),
+    )
+  const [plain, gateway] = await Promise.all([
+    through('fetch', {fetch: (input, init) => fetch(input, init)}),
+    through('gateway', egress),
+  ])
+  return {at: new Date().toISOString(), plain, gateway}
+}
+
 async function handleProbe(request: Request): Promise<Response> {
+  if (new URL(request.url).searchParams.get('gateway') === '1') {
+    return Response.json(await probeGateway(), {headers: {'Cache-Control': 'no-store'}})
+  }
   if (new URL(request.url).searchParams.get('installation') === '1') {
     return Response.json(await probeInstallationToken(), {headers: {'Cache-Control': 'no-store'}})
   }

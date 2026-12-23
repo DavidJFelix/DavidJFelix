@@ -159,8 +159,11 @@ jobs:
 
       # Ships the Build Output of the build above, in the mode it recorded, so a
       # dev-worker entry deploys the dev worker without a flag here. cf keeps
-      # the worker's existing secrets. A change made outside a deploy, such as a
-      # secret update, makes cf stop here; push one deploy with `--force`.
+      # the worker's existing secrets. A config change made in the dashboard
+      # makes cf stop here; push one deploy with `--force`. A secret update
+      # alone does not, while the config matches what Cloudflare keeps (see
+      # the `DB` bindings of revision.city and monicandavid.com, which name
+      # each D1 database by id only).
       - name: cf deploy
         if: matrix.app.cli == 'cf'
         env:

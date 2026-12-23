@@ -1,35 +1,34 @@
 #!/usr/bin/env bun
-// Readiness gate for freshly deployed *.workers.dev preview URLs. A deploy or
-// version upload returns once the Cloudflare API accepts the script, but a NEW
-// hostname (a fresh `<worker>-pr-<N>` Worker, or a version preview alias on
-// the PR's first upload) starts serving at the edge eventually -- and not
-// monotonically: an early 200 can be followed by 404s from paths that have
-// not converged yet. That gap made the preview pipelines flaky: one lucky 200
-// in the smoke retries waved Playwright through into a still-flapping edge,
-// and a plain rerun (hostname propagated by then) passed.
+// Readiness gate for new preview uploads on *.workers.dev. The Cloudflare API
+// accepts an upload before every Cloudflare machine serves it. Until then, two
+// things can go wrong:
 //
-// Two hard-won rules shape this gate:
+// - A new hostname answers 404, also after an early 200.
+// - A hostname that an earlier upload used still serves that upload. It answers
+//   200, but a page of one upload can name a file that the other does not have.
 //
-// 1. SUSTAINED success, not a bigger retry budget: readiness means N
-//    consecutive all-routes-OK rounds spaced apart in time. A failure after a
-//    success restarts the streak, so a single 200 never counts as ready.
-// 2. Probe EXACTLY what downstream fetches. Responses are cached per full
-//    URL, so a 404 cached during propagation can outlive it for that one URL
-//    while the same worker serves every other URL fine (observed on PR #341:
-//    /chat 200 while bare / served 404 for 25+ seconds -- yet cache-busted
-//    probes of / returned 200 and waved the checks through). No query-string
-//    busting, no special headers: the gate's job is to observe the reality
-//    the smoke and screenshot checks are about to hit, not engineer around it.
+// Three rules shape this gate:
 //
-// Downstream checks then never race propagation, so their failures always
-// mean app bugs, never platform lag. A redeploy to an already-propagated
-// hostname converges on the first rounds, in seconds.
+// 1. Ready means N good rounds in a row, spaced in time. A failure after a good
+//    round starts the count again.
+// 2. Probe exactly the URLs that the later checks fetch. Cloudflare can cache a
+//    404 for one full URL while the others serve (PR #341), so a probe adds no
+//    query string.
+// 3. Each round asks many times which upload answers, on a new connection each
+//    time, because the old and the new upload can serve side by side. The id
+//    comes from bin/upload-preview.ts. Without READY_UPLOAD_ID the gate skips
+//    this check (f311x deploys through alchemy and has no id).
 //
-// Usage: READY_URL=https://app-pr-1.acct.workers.dev READY_ROUTES=/,/chat \
-//        bun bin/await-url-ready.ts
+// Usage: READY_URL=https://pr-1-app.acct.workers.dev READY_ROUTES=/,/chat \
+//        READY_UPLOAD_ID=<id> bun bin/await-url-ready.ts
 
 import {type SmokeFetch, fetchSameOrigin} from '@davidjfelix/smoke'
 import {accessHeaders} from './cloudflare-access'
+import {UPLOAD_ID_FILE} from './upload-preview'
+
+// Up to 115 seconds after an upload, 1 request of 50 still got the previous one
+// (measured in PR #1440), so a small sample misses it.
+const UPLOAD_ID_REQUESTS = 50
 
 export interface Probe {
   ok: boolean
@@ -43,6 +42,7 @@ export interface AwaitReadyOptions {
   consecutive: number
   intervalMs: number
   probe: (url: string) => Promise<Probe>
+  probeUpload?: () => Promise<Probe>
   sleep: (ms: number) => Promise<unknown>
   log: (line: string) => void
 }
@@ -58,6 +58,9 @@ function seconds(ms: number): string {
   return `${(ms / 1000).toFixed(1)}s`
 }
 
+// The smoke test and Playwright open new connections, so the gate does too.
+const fetchOnNewConnection: SmokeFetch = (url, init) => fetch(url, {...init, keepalive: false})
+
 /**
  * One readiness probe: does the URL currently serve a successful response?
  * The same request as bin/smoke-url.ts, so the gate sees the same (possibly
@@ -67,7 +70,10 @@ function seconds(ms: number): string {
  * redirect to another origin, the Access login page included, counts as not
  * ready.
  */
-export async function probeUrl(url: string, fetchImpl: SmokeFetch = fetch): Promise<Probe> {
+export async function probeUrl(
+  url: string,
+  fetchImpl: SmokeFetch = fetchOnNewConnection,
+): Promise<Probe> {
   try {
     const fetched = await fetchSameOrigin({
       url: new URL(url),
@@ -84,24 +90,54 @@ export async function probeUrl(url: string, fetchImpl: SmokeFetch = fetch): Prom
   }
 }
 
-/**
- * Poll every route until one round has all of them OK `consecutive` times in
- * a row, `intervalMs` apart, or the deadline passes. Any route failing after
- * a good round is propagation flapping -- the streak restarts, because
- * "ready" means the edge serves every route consistently, not that each
- * served once.
- */
+export interface ProbeUploadIdParams {
+  base: string
+  uploadId: string
+  requests: number
+  fetch?: SmokeFetch
+}
+
+export async function probeUploadId({
+  base,
+  uploadId,
+  requests,
+  fetch: fetchImpl = fetchOnNewConnection,
+}: ProbeUploadIdParams): Promise<Probe> {
+  const url = new URL(UPLOAD_ID_FILE, base)
+  const servesUpload = async (): Promise<boolean> => {
+    try {
+      const fetched = await fetchSameOrigin({
+        url,
+        fetch: fetchImpl,
+        headers: accessHeaders(process.env),
+      })
+      return 'response' in fetched && (await fetched.response.text()) === uploadId
+    } catch {
+      return false
+    }
+  }
+  const answers = await Promise.all(Array.from({length: requests}, servesUpload))
+  const missed = answers.filter((isThisUpload) => !isThisUpload).length
+  return {ok: missed === 0, detail: `${missed} of ${requests} requests missed this upload`}
+}
+
+// A failure after a good round starts the count again, because one good round
+// does not prove that every Cloudflare machine serves the upload.
 export async function awaitReady(options: AwaitReadyOptions): Promise<AwaitReadyResult> {
-  const {url, routes, deadlineMs, consecutive, intervalMs, probe, sleep, log} = options
+  const {url, routes, deadlineMs, consecutive, intervalMs, probe, probeUpload, sleep, log} = options
   const start = Date.now()
   // Each round runs after the last one, and its streak builds on the last one's.
   const runRound = async ({streak, rounds, lastDetail}: RoundState): Promise<AwaitReadyResult> => {
     if (Date.now() - start >= deadlineMs) {
       return {ready: false, rounds, elapsedMs: Date.now() - start, lastDetail}
     }
-    const results = await Promise.all(
-      routes.map(async (route) => ({route, ...(await probe(new URL(route, url).toString()))})),
-    )
+    const results = await Promise.all([
+      ...routes.map(async (route) => ({
+        route,
+        ...(await probe(new URL(route, url).toString())),
+      })),
+      ...(probeUpload ? [probeUpload().then((result) => ({route: 'upload id', ...result}))] : []),
+    ])
     const round = rounds + 1
     const failures = results.filter((result) => !result.ok)
     const detail =
@@ -149,9 +185,10 @@ async function main(): Promise<void> {
     process.exit(1)
   }
   const routes = (process.env.READY_ROUTES ?? '/').split(',')
-  const deadlineMs = Number(process.env.READY_DEADLINE_MS ?? 180_000)
+  const deadlineMs = Number(process.env.READY_DEADLINE_MS ?? 300_000)
   const consecutive = Number(process.env.READY_CONSECUTIVE ?? 4)
   const intervalMs = Number(process.env.READY_INTERVAL_MS ?? 3_000)
+  const uploadId = process.env.READY_UPLOAD_ID
 
   console.log(
     `awaiting ${consecutive} consecutive all-OK rounds for ${routes.join(', ')} at ${url} ` +
@@ -164,6 +201,9 @@ async function main(): Promise<void> {
     consecutive,
     intervalMs,
     probe: probeUrl,
+    probeUpload: uploadId
+      ? () => probeUploadId({base: url, uploadId, requests: UPLOAD_ID_REQUESTS})
+      : undefined,
     sleep: Bun.sleep,
     log: console.log,
   })
@@ -173,7 +213,8 @@ async function main(): Promise<void> {
         `(${result.rounds} rounds; last result: ${result.lastDetail}). A fresh ` +
         'workers.dev hostname that never converges usually means the deploy did ' +
         'not actually enable workers.dev for the worker, or Cloudflare routing ' +
-        'is degraded.',
+        'is degraded. Requests that miss this upload mean that the hostname ' +
+        'still serves an earlier one.',
     )
     process.exit(1)
   }

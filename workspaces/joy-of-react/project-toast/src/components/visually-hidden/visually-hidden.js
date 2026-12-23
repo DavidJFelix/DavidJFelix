@@ -6,24 +6,26 @@ const VisuallyHidden = ({children, className = '', ...delegated}) => {
   const [forceShow, setForceShow] = React.useState(false)
 
   React.useEffect(() => {
-    if (process.env.NODE_ENV !== 'production') {
-      const handleKeyDown = (ev) => {
-        if (ev.key === 'Alt') {
-          setForceShow(true)
-        }
-      }
+    if (process.env.NODE_ENV === 'production') {
+      return undefined
+    }
 
-      const handleKeyUp = () => {
-        setForceShow(false)
+    const handleKeyDown = (ev) => {
+      if (ev.key === 'Alt') {
+        setForceShow(true)
       }
+    }
 
-      window.addEventListener('keydown', handleKeyDown)
-      window.addEventListener('keyup', handleKeyUp)
+    const handleKeyUp = () => {
+      setForceShow(false)
+    }
 
-      return () => {
-        window.removeEventListener('keydown', handleKeyDown)
-        window.removeEventListener('keyup', handleKeyUp)
-      }
+    window.addEventListener('keydown', handleKeyDown)
+    window.addEventListener('keyup', handleKeyUp)
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('keyup', handleKeyUp)
     }
   }, [])
 

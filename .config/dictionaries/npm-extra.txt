@@ -8,6 +8,8 @@ mischnic
 nitropack
 # Bun shell's method that returns a failed command's result instead of throwing
 nothrow
+# The ESTree field for the text parts of a template literal
+quasis
 resvg
 takumi
 tsgolint

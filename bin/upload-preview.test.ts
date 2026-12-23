@@ -1,5 +1,14 @@
 import {expect, test} from 'bun:test'
-import {isPreviewCli, parsePreviewUrl, uploadCommand} from './upload-preview'
+import {mkdirSync, mkdtempSync, readFileSync, rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {
+  ASSETS_DIRS,
+  isPreviewCli,
+  parsePreviewUrl,
+  uploadCommand,
+  writeUploadId,
+} from './upload-preview'
 
 test('uploads the prebuilt Build Output as a non-active version under the pr alias with cf', () => {
   expect(uploadCommand({prNumber: '42', cli: 'cf'})).toEqual([
@@ -33,6 +42,30 @@ test('accepts only the two upload CLIs', () => {
   // The action passes its inputs through verbatim, and an unset input is ''.
   expect(isPreviewCli('')).toBe(false)
   expect(isPreviewCli(undefined)).toBe(false)
+})
+
+test.each(['cf', 'wrangler'] as const)(
+  'writes the upload id beside the static assets that %s uploads',
+  (cli) => {
+    const appDir = mkdtempSync(join(tmpdir(), 'upload-preview-'))
+    mkdirSync(join(appDir, ASSETS_DIRS[cli]), {recursive: true})
+
+    writeUploadId({appDir, cli, uploadId: 'an-id'})
+
+    expect(readFileSync(join(appDir, ASSETS_DIRS[cli], 'preview-upload-id.txt'), 'utf8')).toBe(
+      'an-id',
+    )
+    rmSync(appDir, {recursive: true})
+  },
+)
+
+test('refuses to write the upload id when the build left no static assets', () => {
+  const appDir = mkdtempSync(join(tmpdir(), 'upload-preview-'))
+
+  expect(() => {
+    writeUploadId({appDir, cli: 'cf', uploadId: 'an-id'})
+  }).toThrow(/no static assets/u)
+  rmSync(appDir, {recursive: true})
 })
 
 test('constructs the alias URL from the subdomain in the version URLs that cf prints', () => {

@@ -1287,3 +1287,70 @@ test.each([
   expect(review.findings.map(({title, endLine}) => [title, endLine])).toEqual([['Bug', 6]])
   expect(review.failures).toEqual([])
 })
+
+interface ReviewWithAnswerParams {
+  engine: ReviewEngine['name']
+  text: string
+  log: LogWideEvent
+}
+
+const reviewWithAnswer = ({engine, text, log}: ReviewWithAnswerParams) =>
+  reviewPullRequest({
+    files: files(5),
+    reviewers: REVIEWERS.slice(0, 1),
+    model: 'vendor/model',
+    description: DESCRIPTION,
+    store: createMemoryChunkReviewStore(),
+    engine: {name: engine, askModel: vi.fn<AskModel>(async () => ({text, usage, reads: []}))},
+    scope: 'test',
+    log,
+  })
+
+// The texts are real answers from 2026-12-22 that failed their chunk reviews.
+test.each([
+  {engine: 'harness', text: String.raw`{"input":"{\"findings\": []}"}`, key: 'input'},
+  {engine: 'harness', text: String.raw`{"payload":"{\"findings\": []}"}`, key: 'payload'},
+  {engine: 'tool-loop', text: String.raw`{"false": "{\"findings\": []}"}`, key: 'false'},
+] as const)(
+  'reviewPullRequest reads an answer that the $engine model put under the key $key, and logs the key',
+  async ({engine, text, key}) => {
+    const log = vi.fn<LogWideEvent>()
+
+    const review = await reviewWithAnswer({engine, text, log})
+
+    expect(review.failures).toEqual([])
+    expect(log).toHaveBeenCalledWith({
+      event: 'answer unwrapped',
+      reviewer: REVIEWERS[0].id,
+      path: 'a.ts',
+      chunk: 1,
+      chunkLines: 2,
+      engine,
+      answerWrapperKey: key,
+    })
+  },
+)
+
+test.each([
+  {name: 'JSON text', text: JSON.stringify({input: JSON.stringify({findings: [LOW_FINDING]})})},
+  {name: 'an object', text: JSON.stringify({input: {findings: [LOW_FINDING]}})},
+])('reviewPullRequest posts the findings of a wrapped answer given as $name', async ({text}) => {
+  const review = await reviewWithAnswer({engine: 'harness', text, log: vi.fn<LogWideEvent>()})
+
+  expect(review.findings.map(({title, startLine}) => [title, startLine])).toEqual([['Bug', 6]])
+})
+
+test.each([
+  {name: 'an empty string', text: '{"input": ""}'},
+  {name: 'two keys', text: String.raw`{"input": "{\"findings\": []}", "note": "done"}`},
+  {name: 'a field of the answer', text: String.raw`{"title": "{\"findings\": []}"}`},
+  {name: 'an inner value that is not an answer', text: '{"input": "not json"}'},
+  {name: 'a second object in the text', text: String.raw`{"input": "{\"findings\": []}"} {"a": 1}`},
+])('reviewPullRequest does not unwrap an answer with $name', async ({text}) => {
+  const log = vi.fn<LogWideEvent>()
+
+  const review = await reviewWithAnswer({engine: 'harness', text, log})
+
+  expect(review.failures).toHaveLength(1)
+  expect(log.mock.calls.map(([{event}]) => event)).not.toContain('answer unwrapped')
+})

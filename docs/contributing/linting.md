@@ -1,11 +1,8 @@
 # Linting
 
-Oxlint is the primary linter (root `.oxlintrc.jsonc`); Biome runs alongside it with a pruned rule
-list covering only what oxlint cannot check -- CSS lint rules and a handful of JS rules with no
-oxlint equivalent. The split was proven rule-by-rule during the migration by a lint-parity kit (one
-violating fixture per previously-active Biome rule, asserted against the engine that took it over);
-the kit was removed once every fixture passed, and lives in git history on the migration PR if a
-future oxlint/Biome bump needs to re-verify coverage.
+Oxlint is the primary linter (root `.oxlintrc.jsonc`). A rule that oxlint lacks goes in the local
+plugin (see [Local plugin](#local-plugin)). Biome runs alongside it with a pruned rule list: the CSS
+lint rules and the rules that check the Biome configs.
 
 Oxlint's type-aware rules (`options.typeAware` in the root config) get their type information from
 `tsrs`, oxc's Rust port of the TypeScript compiler. Oxlint uses it when the package is installed.
@@ -28,9 +25,8 @@ disappear -- fix the actual issue. Two shortcuts are specifically banned:
   [code-style.md](code-style.md)); `.config/oxlint-outside-turbo.jsonc` turns
   `turbo/no-undeclared-env-vars` off for the code that turbo does not run (see
   [Turborepo](#turborepo)). Do not add per-app variants of either config to dodge a finding.
-- **Excluding files to dodge a real finding.** e.g. don't add `!**/*.svg` to skip
-  `noSvgWithoutTitle` -- give the SVG a `<title>` or `role="img"` + `aria-label` instead (see any
-  `apps/*/public/favicon.svg`).
+- **Excluding files to dodge a real finding.** For example, do not add an `ignorePatterns` entry to
+  skip `no-svg-without-title`. Give the SVG a `<title>`, or `role="img"` and an `aria-label`.
 
 A single-line `// oxlint-disable-next-line <rule> -- <why>` is the one escape hatch, and it has two
 uses only: a finding you can prove is wrong, or a case that the rule's own documentation names as a
@@ -53,6 +49,20 @@ sync).
 
 Prefer pinning the tool back if a linter bump makes a rule newly wrong across many files -- the
 escape hatch is for one-offs.
+
+## Local plugin
+
+`@davidjfelix/oxlint-plugin` ([README](../../workspaces/web-apps/packages/oxlint-plugin/README.md))
+holds the rules that this repository writes itself. The root `.oxlintrc.jsonc` loads it by relative
+path, so every project that extends the root config runs the rules, the OpenCode harness included.
+All of them run at `error`. Look for a built-in oxlint rule before you add one. Two rules have a
+built-in twin that the repo cannot use. `jest/no-export` needs the `jest` plugin, which reports each
+finding of its `vitest` twin rules a second time. `nextjs/google-font-display` needs the `nextjs`
+plugin, whose other rules are wrong for an app that does not use Next.js.
+
+The plugin does not check `.svg` and `.html` files, or the templates of `.astro`, `.svelte`, and
+`.vue` files, because oxlint gives JS plugins only JavaScript and TypeScript. Give an SVG in those
+files a `<title>` too.
 
 ## Panda CSS
 

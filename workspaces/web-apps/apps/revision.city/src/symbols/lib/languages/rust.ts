@@ -100,7 +100,7 @@ function itemList(node: SyntaxNode): SyntaxNode | null {
 // `pub` of any form but `pub(self)`, which is the same as no `pub`.
 function hasPub(node: SyntaxNode): boolean {
   const visibility = node.getChild('Vis')
-  return visibility !== null && visibility.getChild('self') === null
+  return visibility?.getChild('self') === null
 }
 
 // A `macro_rules!` macro has no `pub`: `#[macro_export]` makes it visible to

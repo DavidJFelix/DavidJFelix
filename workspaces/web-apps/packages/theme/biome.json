@@ -4,12 +4,5 @@
   "extends": "//",
   "files": {
     "includes": ["**", "!node_modules"]
-  },
-  "linter": {
-    "rules": {
-      "correctness": {
-        "useHookAtTopLevel": "error"
-      }
-    }
   }
 }

@@ -9,15 +9,5 @@
     "parser": {
       "tailwindDirectives": true
     }
-  },
-  "linter": {
-    "rules": {
-      "style": {
-        "useFragmentSyntax": "error"
-      },
-      "correctness": {
-        "useHookAtTopLevel": "error"
-      }
-    }
   }
 }

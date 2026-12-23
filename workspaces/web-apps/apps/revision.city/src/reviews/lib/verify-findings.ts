@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import {type AskModel, isRetryable} from './ask-model'
+import {type AskModel, isRetryable, readWrappedAnswer} from './ask-model'
 import {
   bySeverity,
   type FindingProof,
@@ -168,7 +168,8 @@ export async function verifyFindings({
         },
       }
     }
-    const answer = parseVerifyAnswer(check.text)
+    const {answer, wrapperKey} = readVerifyAnswer(check.text)
+    const wrapperField = wrapperKey === undefined ? {} : {answerWrapperKey: wrapperKey}
     if (answer === undefined) {
       return {
         finding: reject(finding),
@@ -177,7 +178,7 @@ export async function verifyFindings({
       }
     }
     if (!answer.confirmed) {
-      return {finding: reject(finding), verdict: 'rejected'}
+      return {finding: reject(finding), verdict: 'rejected', ...wrapperField}
     }
     if (
       !namesFile({
@@ -192,14 +193,16 @@ export async function verifyFindings({
           error: `Finding check ${index + 1} gave a proof that names no file that it saw`,
           retryable: false,
         },
+        ...wrapperField,
       }
     }
     return {
       finding: {...finding, proof: resolveProof({answer, chunkPath, reads: check.reads})},
       verdict: 'confirmed',
+      ...wrapperField,
     }
   })
-  verified.forEach(({finding, verdict}, index) => {
+  verified.forEach(({finding, verdict, answerWrapperKey}, index) => {
     if (verdict !== undefined) {
       log({
         event: 'finding check',
@@ -207,6 +210,7 @@ export async function verifyFindings({
         finding: index + 1,
         severity: finding.severity,
         verdict,
+        answerWrapperKey,
       })
     }
   })
@@ -228,6 +232,8 @@ interface CheckResult {
   finding: ModelFinding
   // Set for each finding that the review would post.
   verdict?: 'confirmed' | 'rejected' | 'failed' | 'unparsed' | 'over-limit'
+  // The key that the check put its whole answer under, when it did.
+  answerWrapperKey?: string
   failure?: CheckFailure
 }
 
@@ -309,6 +315,21 @@ function reject(finding: ModelFinding): ModelFinding {
 
 function findingForPrompt({severity, title, body, label, endLabel}: ModelFinding) {
   return {severity, title, body, label, endLabel: endLabel ?? label}
+}
+
+const VERIFY_ANSWER_KEYS: ReadonlySet<string> = new Set(['confirmed', 'proof', 'conclusion'])
+
+interface ReadVerifyAnswer {
+  answer?: VerifyAnswer
+  wrapperKey?: string
+}
+
+function readVerifyAnswer(text: string): ReadVerifyAnswer {
+  const answer = parseVerifyAnswer(text)
+  const wrapped =
+    answer === undefined ? readWrappedAnswer({text, answerKeys: VERIFY_ANSWER_KEYS}) : undefined
+  const inner = wrapped === undefined ? undefined : parseVerifyAnswer(wrapped.text)
+  return inner === undefined ? {answer} : {answer: inner, wrapperKey: wrapped?.key}
 }
 
 function parseVerifyAnswer(text: string): VerifyAnswer | undefined {

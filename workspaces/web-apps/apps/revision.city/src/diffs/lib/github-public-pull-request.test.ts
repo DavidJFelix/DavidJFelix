@@ -175,6 +175,27 @@ test('reads a pull request from a private repository as absent, even when the ap
   })
 })
 
+test('reads a 403 to the app token as absent, like the private repository it hides', async () => {
+  const {cache, entries} = fakeCache()
+  const fetchImpl = stubGitHub(() =>
+    Response.json({message: 'Resource not accessible by integration'}, {status: 403}),
+  )
+
+  const pull = await fetchPublicPullRequest({
+    repo: REPO,
+    number: NUMBER,
+    fetch: fetchImpl,
+    appToken: APP_TOKEN,
+    cache,
+  })
+
+  expect(pull).toBeUndefined()
+  expect(await cachedEntry(entries)).toEqual({
+    body: {pull: null},
+    cacheControl: 'public, max-age=300',
+  })
+})
+
 test('keeps a hit for an hour and serves the next lookup from the cache', async () => {
   const {cache, entries} = fakeCache()
   const fetchImpl = stubGitHub(() => Response.json(pullPayload({merged: true})))

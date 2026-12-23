@@ -116,20 +116,27 @@ async function lookupPullRequest({
       isNullish(appToken) || hold === 'credentials-rejected'
         ? undefined
         : await untilAborted({promise: appToken(), signal: controller.signal})
+    let offered = !isNullish(token)
     let answer = await fetchJSON({url, fetcher, token, signal: controller.signal})
-    let noted = await noteAnswer({cache, answer, offered: !isNullish(token)})
+    let noted = await noteAnswer({cache, answer, offered})
     // GitHub rejecting the app's token would otherwise take every card down
     // with it: one anonymous retry keeps public cards working at the lower
     // limit, and the rejection is remembered so later lookups skip the attempt
     // for an hour.
     if (noted === 'credentials-rejected') {
+      offered = false
       answer = await fetchJSON({url, fetcher, token: undefined, signal: controller.signal})
-      noted = await noteAnswer({cache, answer, offered: false})
+      noted = await noteAnswer({cache, answer, offered})
     }
     if (isNullish(answer)) {
       return {kind: 'unavailable'}
     }
     if (answer.response.status === 404) {
+      return {kind: 'missing'}
+    }
+    // The app's token reaches a private repository in the installation, but
+    // its metadata-only permission gets 403 on the pull request there.
+    if (offered && answer.response.status === 403 && noted !== 'rate-limited') {
       return {kind: 'missing'}
     }
     if (noted === 'rate-limited' || !answer.response.ok) {

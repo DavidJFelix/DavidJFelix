@@ -12,14 +12,4 @@
       "!node_modules",
     ],
   },
-  "linter": {
-    "rules": {
-      "style": {
-        "useFragmentSyntax": "error",
-      },
-      "correctness": {
-        "useHookAtTopLevel": "error",
-      },
-    },
-  },
 }

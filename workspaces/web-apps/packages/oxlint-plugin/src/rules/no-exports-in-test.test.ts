@@ -11,6 +11,7 @@ testRule({
     "test('a', () => {}); a.b = 1; a.exports = 1; module.a = 1; module[exports] = 1",
     "/a/.test('a'); export const a = 1",
     "export const test = base.extend({}); test.use({}); test.skip(a, 'b'); test.skip(a, b)",
+    'export const test = base.extend({}); test.skip(true, b)',
     "test.todo('a'); test(); export const a = 1",
     "export function testAll() { test('a', () => {}) }",
     'a(); export const b = 1',

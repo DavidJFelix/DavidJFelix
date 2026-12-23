@@ -12,8 +12,8 @@
   "assist": {"enabled": false},
   "formatter": {"enabled": false},
   // Oxlint (root .oxlintrc.jsonc) is the primary linter. Biome's linter is
-  // pruned to the CSS rules, the rules that lint the Biome configs, and the JS
-  // rules that oxlint covers only in part, at their old recommended severities.
+  // pruned to the CSS rules and the rules that lint the Biome configs, at
+  // their old recommended severities.
   "linter": {
     "enabled": true,
     "rules": {
@@ -24,10 +24,6 @@
       },
       "complexity": {
         "noImportantStyles": "warn",
-        "useArrowFunction": "warn",
-        "useLiteralKeys": "info",
-        // oxlint's typescript/prefer-optional-chain misses `!a || !a.b || a.b.c`
-        "useOptionalChain": "warn",
       },
       "correctness": {
         "noInvalidDirectionInLinearGradient": "error",
@@ -45,12 +41,8 @@
       },
       "style": {
         "noDescendingSpecificity": "warn",
-        // oxlint's typescript/consistent-type-exports does not report `export {type A}`
-        "useExportType": "warn",
       },
       "suspicious": {
-        "noAssignInExpressions": "error",
-        "noOctalEscape": "warn",
         "noDeprecatedMediaType": "warn",
         "noDuplicateAtImportRules": "error",
         "noDuplicateCustomProperties": "error",

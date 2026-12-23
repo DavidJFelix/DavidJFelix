@@ -228,7 +228,7 @@ test('scrubServerBreadcrumb keeps the origin of logged URLs and drops the reposi
         'diff upstream attempt failed',
         {
           url: GITHUB_PATCH_URL,
-          source: `https://github.com/owner/private-repo/pull/7`,
+          source: 'https://github.com/owner/private-repo/pull/7',
           viewer: `${ORIGIN}/diffs/${REPOSITORY_PATH}`,
           repository: 'owner/private-repo',
           hold: {until: 1},

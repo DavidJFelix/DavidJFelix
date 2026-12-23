@@ -110,6 +110,8 @@ export default defineConfig(({mode}) => {
           // migrations of their own. The binding names the database by id
           // only (D1 database `revision-city-dev`): see `DB` below.
           DB: bindings.d1({id: '049aa621-3f9d-4f84-84b5-a36140cac59d'}),
+          // Probe only: sends a request out through Cloudflare Gateway.
+          EGRESS: bindings.vpcNetwork({networkId: 'cf1:network'}),
         },
       },
     }

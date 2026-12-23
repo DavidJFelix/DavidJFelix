@@ -1,5 +1,10 @@
 import * as z from 'zod'
-import {isRetryable, type ReviewEngine, withSubmitCallTextUnwrapped} from './ask-model'
+import {
+  isRetryable,
+  type ReviewEngine,
+  readWrappedAnswer,
+  withSubmitCallTextUnwrapped,
+} from './ask-model'
 import {type ChunkReviewStore, chunkReviewKey} from './chunk-review-store'
 import {
   anchorFindings,
@@ -130,7 +135,16 @@ export async function reviewChunk({
       retryable: isRetryable(result.error),
     }
   }
-  const answer = parseModelAnswer(result.text)
+  const unwrapped = unwrapChunkAnswer(result.text)
+  if (unwrapped.wrapperKey !== undefined) {
+    log({
+      event: 'answer unwrapped',
+      ...eventFields,
+      engine: engine.name,
+      answerWrapperKey: unwrapped.wrapperKey,
+    })
+  }
+  const answer = parseModelAnswer(unwrapped.text)
   const placed = placeFindings({chunk, rendered, findings: answer.findings})
   for (const [index, place] of placed.entries()) {
     if (place.outcome !== 'kept') {
@@ -154,6 +168,7 @@ export async function reviewChunk({
     model,
     tools,
     eventFields,
+    log: (event) => log({...event, engine: engine.name}),
   })
   const usage = addUsage(result.usage, verified.usage)
   const error = answer.error ?? verified.error
@@ -197,6 +212,28 @@ function warnStoreFailure(error: unknown): undefined {
 interface ParsedModelAnswer {
   findings: ModelFinding[]
   error?: string
+}
+
+const CHUNK_ANSWER_KEYS: ReadonlySet<string> = new Set([
+  'findings',
+  'finding',
+  'answer',
+  ...Object.keys(reviewerFindingSchema.shape),
+])
+
+interface ChunkAnswerText {
+  text: string
+  wrapperKey?: string
+}
+
+function unwrapChunkAnswer(text: string): ChunkAnswerText {
+  if (readFindingItems(text) !== undefined) {
+    return {text}
+  }
+  const wrapped = readWrappedAnswer({text, answerKeys: CHUNK_ANSWER_KEYS})
+  return wrapped !== undefined && readFindingItems(wrapped.text) !== undefined
+    ? {text: wrapped.text, wrapperKey: wrapped.key}
+    : {text}
 }
 
 function parseModelAnswer(text: string): ParsedModelAnswer {

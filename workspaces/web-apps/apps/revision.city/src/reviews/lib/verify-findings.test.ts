@@ -483,3 +483,40 @@ test('verifyFindings keeps a usable quote whatever else the answer holds', async
     }),
   )
 })
+
+test('verifyFindings reads a check answer that the model put under a key of its own, and logs the key', async () => {
+  const log = vi.fn<LogWideEvent>()
+
+  const verified = await verifyFindings({
+    findings: [finding()],
+    prompt: 'File: src/a.ts',
+    chunkPath: 'src/a.ts',
+    askModel: createToolLoop({chat: answering(JSON.stringify({input: CONFIRMED}))}),
+    model: 'vendor/model',
+    log,
+  })
+
+  expect(verified.error).toBeUndefined()
+  expect(verified.findings[0].checked).toBe(true)
+  expect(log).toHaveBeenCalledWith(
+    expect.objectContaining({
+      event: 'finding check',
+      verdict: 'confirmed',
+      answerWrapperKey: 'input',
+    }),
+  )
+})
+
+test.each([
+  {name: 'an empty string', text: '{"input": ""}'},
+  {name: 'two keys', text: JSON.stringify({input: CONFIRMED, note: 'done'})},
+  {name: 'a field of the answer', text: JSON.stringify({conclusion: CONFIRMED})},
+  {
+    name: 'an inner value that is not an answer',
+    text: String.raw`{"input": "{\"confirmed\": \"yes\"}"}`,
+  },
+])('verifyFindings does not unwrap a check answer with $name', async ({text}) => {
+  const verified = await verify([finding()], answering(text))
+
+  expect(verified).toMatchObject({error: 'Finding check 1 did not parse', retryable: false})
+})

@@ -78,6 +78,43 @@ function unwrapSubmitCallText(text: string): string {
     : text
 }
 
+const oneKeyObjectSchema = z
+  .record(z.string(), z.union([z.string(), jsonObjectSchema]))
+  .refine((object) => Object.keys(object).length === 1, {
+    error: 'The object does not have exactly one key',
+  })
+
+export interface WrappedAnswer {
+  key: string
+  text: string
+}
+
+export interface ReadWrappedAnswerParams {
+  text: string
+  // The keys that an answer can have. An object whose one key is one of them is not a wrapper.
+  answerKeys: ReadonlySet<string>
+}
+
+// A model can send its whole answer as JSON text under one key of its own, such
+// as {"input": "{\"findings\": []}"}. The caller checks the inner text as it
+// checks a direct answer, and uses it only when that check passes.
+export function readWrappedAnswer({
+  text,
+  answerKeys,
+}: ReadWrappedAnswerParams): WrappedAnswer | undefined {
+  const [wrapper] = matchTopLevelJson(text, oneKeyObjectSchema)
+  const [entry] = wrapper === undefined ? [] : Object.entries(wrapper)
+  if (
+    entry === undefined ||
+    answerKeys.has(entry[0]) ||
+    matchTopLevelJson(text, jsonObjectSchema).length !== 1
+  ) {
+    return undefined
+  }
+  const [key, value] = entry
+  return {key, text: typeof value === 'string' ? value : JSON.stringify(value)}
+}
+
 // A model can write its submit_answer call as text in place of its answer. The
 // answer is then the arguments of that call. A call to another tool stays as it
 // is, so the parser of the answer reports it.

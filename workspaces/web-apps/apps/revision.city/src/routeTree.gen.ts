@@ -15,6 +15,7 @@ import { Route as DiffsRouteRouteImport } from './routes/diffs/route'
 import { Route as FlagsRouteImport } from './routes/flags'
 import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SignInRateLimitedRouteImport } from './routes/sign-in-rate-limited'
 import { Route as ApiInboxRouteImport } from './routes/api/inbox'
 import { Route as DiagSplatRouteImport } from './routes/diag/$'
 import { Route as DiffsIndexRouteImport } from './routes/diffs/index'
@@ -63,6 +64,11 @@ const InboxRoute = InboxRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignInRateLimitedRoute = SignInRateLimitedRouteImport.update({
+  id: '/sign-in-rate-limited',
+  path: '/sign-in-rate-limited',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiInboxRoute = ApiInboxRouteImport.update({
@@ -172,6 +178,7 @@ export interface FileRoutesByFullPath {
   '/flags': typeof FlagsRoute
   '/inbox': typeof InboxRoute
   '/settings': typeof SettingsRoute
+  '/sign-in-rate-limited': typeof SignInRateLimitedRoute
   '/api/inbox': typeof ApiInboxRoute
   '/diag/$': typeof DiagSplatRoute
   '/diffs/$': typeof DiffsSplatRoute
@@ -198,6 +205,7 @@ export interface FileRoutesByTo {
   '/flags': typeof FlagsRoute
   '/inbox': typeof InboxRoute
   '/settings': typeof SettingsRoute
+  '/sign-in-rate-limited': typeof SignInRateLimitedRoute
   '/api/inbox': typeof ApiInboxRoute
   '/diag/$': typeof DiagSplatRoute
   '/diffs/$': typeof DiffsSplatRoute
@@ -226,6 +234,7 @@ export interface FileRoutesById {
   '/flags': typeof FlagsRoute
   '/inbox': typeof InboxRoute
   '/settings': typeof SettingsRoute
+  '/sign-in-rate-limited': typeof SignInRateLimitedRoute
   '/api/inbox': typeof ApiInboxRoute
   '/diag/$': typeof DiagSplatRoute
   '/diffs/$': typeof DiffsSplatRoute
@@ -255,6 +264,7 @@ export interface FileRouteTypes {
     | '/flags'
     | '/inbox'
     | '/settings'
+    | '/sign-in-rate-limited'
     | '/api/inbox'
     | '/diag/$'
     | '/diffs/$'
@@ -281,6 +291,7 @@ export interface FileRouteTypes {
     | '/flags'
     | '/inbox'
     | '/settings'
+    | '/sign-in-rate-limited'
     | '/api/inbox'
     | '/diag/$'
     | '/diffs/$'
@@ -308,6 +319,7 @@ export interface FileRouteTypes {
     | '/flags'
     | '/inbox'
     | '/settings'
+    | '/sign-in-rate-limited'
     | '/api/inbox'
     | '/diag/$'
     | '/diffs/$'
@@ -336,6 +348,7 @@ export interface RootRouteChildren {
   FlagsRoute: typeof FlagsRoute
   InboxRoute: typeof InboxRoute
   SettingsRoute: typeof SettingsRoute
+  SignInRateLimitedRoute: typeof SignInRateLimitedRoute
   ApiInboxRoute: typeof ApiInboxRoute
   DiagSplatRoute: typeof DiagSplatRoute
   OgDefaultDotpngRoute: typeof OgDefaultDotpngRoute
@@ -397,6 +410,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-in-rate-limited': {
+      id: '/sign-in-rate-limited'
+      path: '/sign-in-rate-limited'
+      fullPath: '/sign-in-rate-limited'
+      preLoaderRoute: typeof SignInRateLimitedRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/inbox': {
@@ -556,6 +576,7 @@ const rootRouteChildren: RootRouteChildren = {
   FlagsRoute: FlagsRoute,
   InboxRoute: InboxRoute,
   SettingsRoute: SettingsRoute,
+  SignInRateLimitedRoute: SignInRateLimitedRoute,
   ApiInboxRoute: ApiInboxRoute,
   DiagSplatRoute: DiagSplatRoute,
   OgDefaultDotpngRoute: OgDefaultDotpngRoute,

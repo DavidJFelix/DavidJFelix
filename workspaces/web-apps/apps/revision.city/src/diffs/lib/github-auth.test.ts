@@ -1,5 +1,7 @@
 import {assert, expect, onTestFinished, test, vi} from 'vitest'
 
+import {getSignInRateLimitedURL} from '@/sign-in/lib/rate-limit'
+
 import {
   handleGitHubAuthConfigRequest,
   handleGitHubLoginRequest,
@@ -386,15 +388,24 @@ test('callback never logs a JSON body that the exchange refuses', async () => {
   consoleError.mockRestore()
 })
 
-test('callback names the GitHub rate limit when every exchange attempt is throttled', async () => {
+test('callback redirects to the rate limit page when every exchange attempt is throttled', async () => {
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-  const stub = stubGitHubFetch({tokenStatus: 429, token: {}})
+  const stub = stubGitHubFetch()
+  stub.mockImplementation(async () =>
+    Response.json({}, {status: 429, headers: {'Retry-After': '300'}}),
+  )
 
   const {callbackResponse} = await signIn(stub)
 
-  expect(callbackResponse.status).toBe(503)
-  expect(await callbackResponse.text()).toContain('GitHub is limiting sign-in requests')
+  expect(callbackResponse.status).toBe(302)
+  expect(callbackResponse.headers.get('location')).toBe(
+    getSignInRateLimitedURL({returnTo: '/diffs/o/r/pull/1', retryAfterSeconds: 300}),
+  )
+  expect(getSetCookies(callbackResponse)).toEqual([
+    expect.stringContaining('diffs-github-oauth-state=; Max-Age=0'),
+  ])
   expect(stub).toHaveBeenCalledTimes(3)
+  expect(consoleError).toHaveBeenCalledTimes(3)
   consoleError.mockRestore()
 })
 

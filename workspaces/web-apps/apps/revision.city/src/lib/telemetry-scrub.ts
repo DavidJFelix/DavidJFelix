@@ -1,7 +1,10 @@
 import type {BrowserOptions, ErrorEvent} from '@sentry/react'
 
+import {SIGN_IN_RATE_LIMITED_PATH} from '@/sign-in/lib/rate-limit'
+
 // Sentry gets route templates, not repository paths: the viewer and share-card paths name the
-// owner, the repository, the pull request and the files, and the diff API query names them too.
+// owner, the repository, the pull request and the files, and the queries of the diff API and of
+// sign-in name them too. The query of the sign-in callback also holds the OAuth code.
 
 // What a URL on another host keeps. The browser keeps the full URL. The server keeps the origin
 // only, because the paths and queries of its calls to GitHub, Codeberg and the model provider name
@@ -12,7 +15,7 @@ type SentrySpan = Parameters<NonNullable<BrowserOptions['beforeSendSpan']>>[0]
 
 const PATH_TEMPLATE = '$path'
 const TEMPLATED_PATH_PREFIXES = ['/diffs/', '/og/diffs/']
-const DIFF_API_PREFIX = '/api/diffs/'
+const PRIVATE_QUERY_PREFIXES = ['/api/diffs/', '/api/auth/github/', SIGN_IN_RATE_LIMITED_PATH]
 const PATH_PARAMETER_ATTRIBUTE_PREFIXES = ['url.path.parameter.', 'params.']
 const QUERY_ATTRIBUTES = new Set(['url.query', 'http.query'])
 const FRAGMENT_ATTRIBUTES = new Set(['url.fragment', 'http.fragment'])
@@ -41,8 +44,10 @@ const beforeFirst = (value: string, separator: string): string => {
   return index === -1 ? value : value.slice(0, index)
 }
 
-const isDiffApiUrl = (params: SiteUrlParams): boolean =>
-  sitePath(params)?.startsWith(DIFF_API_PREFIX) ?? false
+function hasPrivateQuery(params: SiteUrlParams): boolean {
+  const path = sitePath(params)
+  return path !== undefined && PRIVATE_QUERY_PREFIXES.some((prefix) => path.startsWith(prefix))
+}
 
 export function templateSiteUrl({url, origin}: SiteUrlParams): string {
   const path = sitePath({url, origin})
@@ -51,7 +56,7 @@ export function templateSiteUrl({url, origin}: SiteUrlParams): string {
   }
   const pathAndQuery = beforeFirst(path, '#')
   const pathname = beforeFirst(pathAndQuery, '?')
-  const query = pathname.startsWith(DIFF_API_PREFIX) ? '' : pathAndQuery.slice(pathname.length)
+  const query = hasPrivateQuery({url, origin}) ? '' : pathAndQuery.slice(pathname.length)
   const prefix = TEMPLATED_PATH_PREFIXES.find(
     (candidate) => pathname.startsWith(candidate) && pathname.length > candidate.length,
   )
@@ -82,8 +87,8 @@ function templateUrlOrName(params: TemplateParams): string {
   return `${method} ${templateUrl({...params, url})}`
 }
 
-const isStringAttributeObject = (value: unknown): value is {value: string} =>
-  typeof value === 'object' && value !== null && 'value' in value && typeof value.value === 'string'
+const isAttributeObject = (value: unknown): value is {value: unknown} =>
+  typeof value === 'object' && value !== null && 'value' in value
 
 interface ScrubSentrySpanParams {
   span: SentrySpan
@@ -102,7 +107,7 @@ export function scrubSentrySpan({
       (value) => typeof value === 'string' && isMatch({url: value, origin}),
     )
   const dropsQuery =
-    callsWith(isDiffApiUrl) || (otherHostUrls === 'origin' && callsWith(isOtherHostUrl))
+    callsWith(hasPrivateQuery) || (otherHostUrls === 'origin' && callsWith(isOtherHostUrl))
   const isKept = (key: string): boolean =>
     !PATH_PARAMETER_ATTRIBUTE_PREFIXES.some((prefix) => key.startsWith(prefix)) &&
     !FRAGMENT_ATTRIBUTES.has(key) &&
@@ -111,8 +116,11 @@ export function scrubSentrySpan({
     if (typeof value === 'string') {
       return template(value)
     }
-    if (isStringAttributeObject(value)) {
-      return {...value, value: template(value.value)}
+    if (Array.isArray(value)) {
+      return value.map(templateValue)
+    }
+    if (isAttributeObject(value)) {
+      return {...value, value: templateValue(value.value)}
     }
     return value
   }
@@ -172,14 +180,14 @@ export function scrubSentryEvent({
   const {transaction, request, breadcrumbs} = event
   const template = (url: string): string => templateUrlOrName({url, origin, otherHostUrls})
   const {query_string: queryString, ...requestWithoutQuery} = request ?? {}
-  const callsDiffApi = request?.url !== undefined && isDiffApiUrl({url: request.url, origin})
+  const dropsQuery = request?.url !== undefined && hasPrivateQuery({url: request.url, origin})
   return {
     ...event,
     ...(transaction !== undefined && {transaction: template(transaction)}),
     ...(request !== undefined && {
       request: {
         ...requestWithoutQuery,
-        ...(queryString !== undefined && !callsDiffApi && {query_string: queryString}),
+        ...(queryString !== undefined && !dropsQuery && {query_string: queryString}),
         ...(request.url !== undefined && {url: template(request.url)}),
         ...(request.headers !== undefined && {
           headers: templateStrings({record: request.headers, origin, otherHostUrls}),

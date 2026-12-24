@@ -41,6 +41,7 @@ exact model that wrote it, my own solution included.
 | 2   | Claude Haiku 5.5 (`claude-haiku-5-5`)   | xhigh  | Claude Code | [`prompt.md`](rust/day2/claude-haiku-5-5/prompt.md)  |
 | 2   | Claude Sonnet 5.6 (`claude-sonnet-5-6`) | xhigh  | Claude Code | [`prompt.md`](rust/day2/claude-sonnet-5-6/prompt.md) |
 | 2   | Claude Opus 5.6 (`claude-opus-5-6`)     | xhigh  | Claude Code | [`prompt.md`](rust/day2/claude-opus-5-6/prompt.md)   |
+| 2   | Claude Fable 5.2 (`claude-fable-5-2`)   | xhigh  | Claude Code | [`prompt.md`](rust/day2/claude-fable-5-2/prompt.md)  |
 
 ## Layout
 

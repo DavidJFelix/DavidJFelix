@@ -2,8 +2,9 @@
 
 Claude Fable 5.2 (`claude-fable-5-2`) solved both parts of day 2 in its own crate,
 `claude-fable-5-2-aoc2026-day2`, in `rust/day2/claude-fable-5-2/solution`. The model got the puzzle
-text and did not read the other day 2 solutions. The 2026 README now names the model for days 1
-and 2.
+text and did not read the other day 2 solutions. The conversation is in
+`rust/day2/claude-fable-5-2/prompt.md`. The 2026 README has a row for the model and now names it for
+days 1 and 2.
 
 The crate uses the standard library, and the `test-case` crate for its tests. The robot starts on a
 red waypoint. For each instruction, the crate counts the waypoints from the robot to the next

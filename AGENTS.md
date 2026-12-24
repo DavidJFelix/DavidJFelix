@@ -80,7 +80,8 @@ The non-negotiable rules, one line each. Follow the link before working in that 
   [spelling.md](docs/contributing/spelling.md)
 - **Project docs are ephemeral**: plans and progress live in `docs/projects/<name>/`; when done,
   capture in the changelog and delete -- [project-docs.md](docs/contributing/project-docs.md)
-- **Deployment**: Cloudflare. Vercel has been dropped -- remove references when encountered
+- **Deployment**: Cloudflare, except the services in `workspaces/services/`, which run on AWS.
+  Vercel has been dropped -- remove references when encountered
 
 ## Where things are documented
 

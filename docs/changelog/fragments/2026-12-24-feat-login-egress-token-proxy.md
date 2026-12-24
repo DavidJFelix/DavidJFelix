@@ -10,4 +10,4 @@ exchange ID, status, duration, and outcome, and never the code, a token, or the 
 The service is the first member of `workspaces/services/`, a new tree for services that run in
 containers. The web app tree is for Cloudflare Workers: the deploy planner needs a Worker name,
 routes, and a deploy command for each directory there. CI, Renovate, and the Markdown check now
-cover the new tree.
+cover the new tree, and the agent rules name it as the exception to "deploy to Cloudflare".

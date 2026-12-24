@@ -251,9 +251,9 @@
       "groupName": "node major"
     },
     {
-      "description": "the bun runtime (mise), the packageManager pins (repo-root and harness package.json), and @types/bun track the same major, so group major updates across both managers",
+      "description": "the bun runtime (mise), the packageManager pins (repo-root and harness package.json), each Dockerfile in workspaces/services/, and @types/bun track the same major, so group major updates across all managers",
       "matchUpdateTypes": ["major"],
-      "matchPackageNames": ["bun", "@types/bun"],
+      "matchPackageNames": ["bun", "oven/bun", "@types/bun"],
       "groupName": "bun major"
     }
   ]

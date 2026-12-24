@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::error::Error;
 use std::fmt::{Display, Formatter, Result as FmtResult};
 use std::iter::{once, successors};
@@ -81,11 +82,22 @@ pub fn total_distance(program: &[Color]) -> usize {
         .sum()
 }
 
+pub fn rearrange_furthest_first(program: &[Color]) -> Vec<Color> {
+    let mut rearranged = program.to_vec();
+    // One sort by distance from the start gives the furthest instruction at each step. After the
+    // robot moves to the furthest instruction, the unused instructions keep their order of distance
+    // from the robot.
+    rearranged.sort_unstable_by_key(|&color| Reverse(START.distance_to_next(color)));
+    rearranged
+}
+
 #[cfg(test)]
 mod tests {
+    use std::iter::once;
+
     use test_case::test_case;
 
-    use super::{Color, UnknownColor, parse, total_distance};
+    use super::{Color, START, UnknownColor, parse, rearrange_furthest_first, total_distance};
 
     // cSpell:disable
     #[test_case("obbvb", 16; "the example that the puzzle walks through")]
@@ -116,6 +128,64 @@ mod tests {
             from.distance_to_next(target),
             distance,
             "the next {target:?} waypoint after a {from:?} waypoint is {distance} away"
+        );
+    }
+
+    // cSpell:disable
+    #[test_case("rybryb", 32; "the example that the puzzle walks through")]
+    #[test_case("vrvbvg", 33; "the example with three violet instructions")]
+    #[test_case("groovyyoyo", 55; "the example without a blue instruction")]
+    #[test_case("roygbvroygbvroygbv", 103; "the pattern three times")]
+    // cSpell:enable
+    fn rearranged_example_program_travels_the_distance_that_the_puzzle_gives(
+        letters: &str,
+        distance: usize,
+    ) {
+        assert_eq!(
+            parse(letters).map(|program| total_distance(&rearrange_furthest_first(&program))),
+            Ok(distance),
+            "the puzzle gives a total distance of {distance} for the rearranged program {letters}"
+        );
+    }
+
+    // cSpell:disable
+    #[test_case("rybryb", "rrbbyy"; "the example that the puzzle walks through")]
+    #[test_case("vrvbvg", "rvvvbg"; "the example with three violet instructions")]
+    // cSpell:enable
+    fn example_program_gets_the_order_that_the_puzzle_gives(letters: &str, rearranged: &str) {
+        assert_eq!(
+            parse(letters).map(|program| rearrange_furthest_first(&program)),
+            parse(rearranged),
+            "the puzzle rearranges the program {letters} into {rearranged}"
+        );
+    }
+
+    // cSpell:disable
+    #[test_case("rybryb"; "the example that the puzzle walks through")]
+    #[test_case("vrvbvg"; "the example with three violet instructions")]
+    #[test_case("groovyyoyo"; "the example without a blue instruction")]
+    #[test_case("roygbvroygbvroygbv"; "the pattern three times")]
+    #[test_case("boggy"; "a program without a red or a violet instruction")]
+    // cSpell:enable
+    fn each_rearranged_instruction_is_the_furthest_of_the_unused_instructions(letters: &str) {
+        let positions_with_a_further_instruction = parse(letters).map(|program| {
+            let rearranged = rearrange_furthest_first(&program);
+            once(&START)
+                .chain(&rearranged)
+                .zip(&rearranged)
+                .zip(0..)
+                .filter(|&((&robot, &instruction), used)| {
+                    rearranged.iter().skip(used).any(|&unused| {
+                        robot.distance_to_next(unused) > robot.distance_to_next(instruction)
+                    })
+                })
+                .map(|(_, used)| used)
+                .collect::<Vec<usize>>()
+        });
+        assert_eq!(
+            positions_with_a_further_instruction,
+            Ok(vec![]),
+            "an unused instruction must not take the robot further than the instruction it gets"
         );
     }
 

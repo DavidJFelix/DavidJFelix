@@ -5,7 +5,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use crate::robot::{parse, total_distance};
+use crate::robot::{parse, rearrange_furthest_first, total_distance};
 
 const DEFAULT_INPUT_PATH: &str =
     concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../inputs/day2.txt");
@@ -22,6 +22,10 @@ fn main() -> ExitCode {
     match program {
         Ok(program) => {
             println!("part one: {}", total_distance(&program));
+            println!(
+                "part two: {}",
+                total_distance(&rearrange_furthest_first(&program))
+            );
             ExitCode::SUCCESS
         }
         Err(message) => {

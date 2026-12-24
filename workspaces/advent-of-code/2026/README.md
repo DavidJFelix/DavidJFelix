@@ -22,6 +22,7 @@ This year I solve the puzzles with AI agents, in Rust.
    - Claude Opus 5.5 (`claude-opus-5-5`)
    - Claude Fable 5.2 (`claude-fable-5-2`), for day 1
    - Claude Sonnet 5.6 (`claude-sonnet-5-6`), for day 2
+   - Claude Opus 5.6 (`claude-opus-5-6`), for day 2
 3. Outside of Claude Code, I give the same prompt to some open models.
 
 All the solutions for a day stay in the Advent of Code folder for that day. Each solution names the
@@ -39,6 +40,7 @@ exact model that wrote it, my own solution included.
 | 1   | Claude Fable 5.2 (`claude-fable-5-2`)   | xhigh  | Claude Code | [`prompt.md`](rust/day1/claude-fable-5-2/prompt.md)  |
 | 2   | Claude Haiku 5.5 (`claude-haiku-5-5`)   | xhigh  | Claude Code | [`prompt.md`](rust/day2/claude-haiku-5-5/prompt.md)  |
 | 2   | Claude Sonnet 5.6 (`claude-sonnet-5-6`) | xhigh  | Claude Code | [`prompt.md`](rust/day2/claude-sonnet-5-6/prompt.md) |
+| 2   | Claude Opus 5.6 (`claude-opus-5-6`)     | xhigh  | Claude Code | [`prompt.md`](rust/day2/claude-opus-5-6/prompt.md)   |
 
 ## Layout
 
@@ -59,6 +61,7 @@ exact model that wrote it, my own solution included.
     claude-opus-5-5/         (same as claude-haiku-5-5)
     claude-fable-5-2/        (same as claude-haiku-5-5, for day 1 only)
     claude-sonnet-5-6/       (same as claude-haiku-5-5, for day 2 only)
+    claude-opus-5-6/         (same as claude-haiku-5-5, for day 2 only)
 ```
 
 There are folders for days 1 to 12. Each folder name under `rust/dayN/` is the exact model name,

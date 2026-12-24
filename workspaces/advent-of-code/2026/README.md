@@ -20,7 +20,7 @@ This year I solve the puzzles with AI agents, in Rust.
    - Claude Haiku 5.5 (`claude-haiku-5-5`)
    - Claude Sonnet 5.5 (`claude-sonnet-5-5`)
    - Claude Opus 5.5 (`claude-opus-5-5`)
-   - Claude Fable 5.2 (`claude-fable-5-2`), for day 1
+   - Claude Fable 5.2 (`claude-fable-5-2`), for days 1 and 2
    - Claude Sonnet 5.6 (`claude-sonnet-5-6`), for day 2
    - Claude Opus 5.6 (`claude-opus-5-6`), for day 2
 3. Outside of Claude Code, I give the same prompt to some open models.
@@ -59,7 +59,7 @@ exact model that wrote it, my own solution included.
       solution/              the Cargo crate that the model writes
     claude-sonnet-5-5/       (same as claude-haiku-5-5)
     claude-opus-5-5/         (same as claude-haiku-5-5)
-    claude-fable-5-2/        (same as claude-haiku-5-5, for day 1 only)
+    claude-fable-5-2/        (same as claude-haiku-5-5, for days 1 and 2 only)
     claude-sonnet-5-6/       (same as claude-haiku-5-5, for day 2 only)
     claude-opus-5-6/         (same as claude-haiku-5-5, for day 2 only)
 ```

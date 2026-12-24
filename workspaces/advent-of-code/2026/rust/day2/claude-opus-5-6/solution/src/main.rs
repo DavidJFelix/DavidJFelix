@@ -13,6 +13,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         .parse()?;
 
     println!("Part one: {}", program.total_distance());
+    println!(
+        "Part two: {}",
+        program.rearrange_furthest_first().total_distance()
+    );
 
     Ok(())
 }

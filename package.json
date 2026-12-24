@@ -7,6 +7,7 @@
     "packages": [
       "workspaces/web-apps/apps/*",
       "workspaces/web-apps/packages/*",
+      "workspaces/services/*",
       "workspaces/joy-of-react/*",
       "workspaces/advent-of-code/2020/*/typescript"
     ],

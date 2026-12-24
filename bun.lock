@@ -160,6 +160,15 @@
         "rimraf": "catalog:",
       },
     },
+    "workspaces/services/github-login-egress": {
+      "name": "@davidjfelix/github-login-egress",
+      "devDependencies": {
+        "@davidjfelix/tsconfig": "workspace:*",
+        "@types/bun": "catalog:",
+        "tsrs": "catalog:",
+        "typescript": "catalog:typescript-7",
+      },
+    },
     "workspaces/web-apps/apps/alchemy-state-viewer": {
       "name": "@davidjfelix/alchemy-state-viewer",
       "dependencies": {
@@ -1467,6 +1476,8 @@
     "@davidjfelix/flags": ["@davidjfelix/flags@workspace:workspaces/web-apps/packages/flags"],
 
     "@davidjfelix/forzamonica.com": ["@davidjfelix/forzamonica.com@workspace:workspaces/web-apps/apps/forzamonica.com"],
+
+    "@davidjfelix/github-login-egress": ["@davidjfelix/github-login-egress@workspace:workspaces/services/github-login-egress"],
 
     "@davidjfelix/monicandavid.com": ["@davidjfelix/monicandavid.com@workspace:workspaces/web-apps/apps/monicandavid.com"],
 

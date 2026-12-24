@@ -129,12 +129,14 @@ The ownership map above covers quality tooling; this covers the rest of what age
 - **JS/TS package manager**: `bun` -- installer (`bun install`), script runner (`bun run`), and
   local-bin runner (`bun x`). Node stays the toolchain runtime: vitest, Playwright, cf, wrangler,
   and the framework CLIs all run on the mise-pinned node, and `bun test` does not replace vitest.
-  `npm` projects should be converted unless there's a good reason; `yarn` and `pnpm` are retired.
-  The repo root is one bun workspace: the web apps, their shared packages, and the exercise packages
-  under `workspaces/joy-of-react/` and `workspaces/advent-of-code/2020/` are its members, so a
-  single `bun install` at the root covers every project and shared code resolves through workspace
-  links -- no per-project install ordering, and no `file:` dependency to install first. The root
-  owns the settings that used to be copied per project: one `bunfig.toml` with
+  Code that runs on bun itself is the exception: the scripts in `bin/` and the services in
+  `workspaces/services/` test with `bun test`, so that the tests use the runtime of the code. `npm`
+  projects should be converted unless there's a good reason; `yarn` and `pnpm` are retired. The repo
+  root is one bun workspace: the web apps, their shared packages, the services, and the exercise
+  packages under `workspaces/joy-of-react/` and `workspaces/advent-of-code/2020/` are its members,
+  so a single `bun install` at the root covers every project and shared code resolves through
+  workspace links -- no per-project install ordering, and no `file:` dependency to install first.
+  The root owns the settings that used to be copied per project: one `bunfig.toml` with
   `minimumReleaseAge = 86400` (bun's release-age cooldown is off by default and the file is not
   inherited from parent directories), and one `trustedDependencies` allowlist for native build
   scripts -- note that declaring the field replaces bun's default trust list, so it must name

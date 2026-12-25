@@ -22,7 +22,7 @@ const CREDENTIALS = {clientId: 'Iv1.test-client', clientSecret: 'shh-secret'}
 // One memory store for the file. Each sign-in gets its own random session id.
 const accounts = await createTestAccounts()
 const readAccounts = async () => accounts
-const AUTH = {credentials: CREDENTIALS, readAccounts}
+const AUTH = {credentials: CREDENTIALS, readAccounts, readEgress: async () => ({})}
 const NO_ACCOUNTS = {credentials: CREDENTIALS, readAccounts: async () => undefined}
 
 // fetch by call signature only: lib.dom types `typeof fetch` with a required
@@ -313,6 +313,9 @@ test('callback surfaces a token-exchange error response as a 502 and logs its ca
   expect(consoleError).toHaveBeenCalledExactlyOnceWith({
     event: 'github auth failure',
     step: 'code exchange',
+    route: 'direct',
+    exchangeId: expect.any(String),
+    durationMs: expect.any(Number),
     status: 200,
     outcome: 'refused',
     error: 'bad_verification_code',
@@ -500,6 +503,9 @@ test('callback answers 502 and logs the cause when the code exchange request thr
   expect(consoleError).toHaveBeenCalledExactlyOnceWith({
     event: 'github auth failure',
     step: 'code exchange',
+    route: 'direct',
+    exchangeId: expect.any(String),
+    durationMs: expect.any(Number),
     outcome: 'unavailable',
     error: 'TypeError: fetch failed',
   })

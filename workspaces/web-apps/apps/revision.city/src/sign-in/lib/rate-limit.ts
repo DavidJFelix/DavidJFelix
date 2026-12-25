@@ -24,7 +24,7 @@ export function readSignInRateLimit(search: Record<string, unknown>): SignInRate
   }
 }
 
-export function readRetryAfterSeconds(value: unknown): number | undefined {
+function readRetryAfterSeconds(value: unknown): number | undefined {
   const seconds = Number(value)
   return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined
 }

@@ -10,11 +10,13 @@ import type {GitHubUser} from '@/accounts/lib/account-store'
 import {readSessionId} from '@/accounts/lib/session-id'
 import {openText, sealText, type TokenKeyring} from '@/accounts/lib/token-cipher'
 import {readWorkerAccounts} from '@/accounts/worker-accounts'
+import {readWorkerEgress} from '@/diffs/worker-egress'
 import {createGitHubApiUrl, createGitHubHeaders, type GitHubFetch} from '@/lib/github-http'
-import {isRecord, readOptionalString} from '@/lib/json-read'
-import {getSignInRateLimitedURL, readRetryAfterSeconds} from '@/sign-in/lib/rate-limit'
+import {isRecord, parseJSON, readOptionalString} from '@/lib/json-read'
+import {getSignInRateLimitedURL} from '@/sign-in/lib/rate-limit'
 
 import {resolveGitHubManageAccessURL} from './github-repo-access'
+import {type EgressBindings, requestGitHubTokenGrant} from './github-token-exchange'
 import {isNullish} from './nullish'
 import {
   decodeProxyState,
@@ -28,7 +30,6 @@ import {
 import {DEFAULT_RETURN_PATH, sanitizeReturnPath} from './return-path'
 
 const GITHUB_AUTHORIZE_URL = 'https://github.com/login/oauth/authorize'
-const GITHUB_TOKEN_URL = 'https://github.com/login/oauth/access_token'
 
 export const SESSION_COOKIE_NAME = 'revision-city-session'
 // The cookie that held the GitHub token before the account database.
@@ -52,6 +53,7 @@ export interface GitHubAuthOptions {
   fetch?: GitHubFetch
   previewConfig?: PreviewAuthConfig
   readAccounts?: () => Promise<Accounts | undefined>
+  readEgress?: () => Promise<EgressBindings>
 }
 
 export interface GitHubAuthSession {
@@ -217,8 +219,8 @@ export async function handleGitHubOAuthCallbackRequest(
   }
 
   const fetcher = options.fetch ?? fetch
-  const grant = await requestGitHubTokenGrant(
-    {
+  const grant = await requestGitHubTokenGrant({
+    form: {
       client_id: credentials.clientId,
       client_secret: credentials.clientSecret,
       code,
@@ -226,8 +228,9 @@ export async function handleGitHubOAuthCallbackRequest(
       // GitHub requires the exchange to present that same value.
       redirect_uri: stateCookie.exchangeRedirectURI ?? new URL(CALLBACK_PATH, requestURL).href,
     },
-    fetcher,
-  )
+    egress: await (options.readEgress ?? readWorkerEgress)(),
+    fetch: fetcher,
+  })
   // A redirect, so that a reload shows the page again and the code leaves the address bar.
   if (grant.kind === 'unavailable' && grant.status === 429) {
     return createRedirectResponse(
@@ -483,93 +486,6 @@ export function readGitHubAppCredentials(): GitHubAppCredentials | undefined {
   return {clientId, clientSecret}
 }
 
-interface GitHubTokenGrant {
-  accessToken: string
-  accessTokenExpiresAt: Date | undefined
-}
-
-type GitHubTokenGrantOutcome = 'refused' | 'unavailable'
-
-type GitHubTokenGrantResult =
-  | {kind: 'granted'; grant: GitHubTokenGrant}
-  | {kind: 'refused'}
-  | {kind: 'unavailable'; status?: number; retryAfterSeconds?: number}
-
-// github.com sometimes answers the exchange with 429 (three in a row on
-// 2026-11-12). Which layer sends it is not known yet, so the failure log keeps
-// the headers. A retry sends the same code. If the 429 used up the code, the
-// retry gets bad_verification_code and the sign-in fails as it did before.
-const TOKEN_GRANT_ATTEMPTS = 3
-
-// GitHub reports failures as 200s with an `error` field too. A body with an
-// `error` field is a refusal. Any other failure (a 5xx, a body that is not
-// JSON, a network error) is unavailable.
-async function requestGitHubTokenGrant(
-  body: Record<string, string>,
-  fetcher: GitHubFetch,
-  attemptsLeft = TOKEN_GRANT_ATTEMPTS,
-): Promise<GitHubTokenGrantResult> {
-  const result = await requestGitHubTokenGrantOnce(body, fetcher)
-  const isThrottled = result.kind === 'unavailable' && result.status === 429
-  return isThrottled && attemptsLeft > 1
-    ? requestGitHubTokenGrant(body, fetcher, attemptsLeft - 1)
-    : result
-}
-
-async function requestGitHubTokenGrantOnce(
-  body: Record<string, string>,
-  fetcher: GitHubFetch,
-): Promise<GitHubTokenGrantResult> {
-  try {
-    const response = await fetcher(GITHUB_TOKEN_URL, {
-      method: 'POST',
-      headers: {...createGitHubHeaders({}), Accept: 'application/json'},
-      body: new URLSearchParams(body),
-    })
-    const text = await response.text()
-    const data = parseJSON(text)
-    if (
-      !response.ok ||
-      !isRecord(data) ||
-      typeof data.access_token !== 'string' ||
-      data.access_token === ''
-    ) {
-      const error = isRecord(data) ? readOptionalString(data.error) : undefined
-      const outcome = isNullish(error) ? 'unavailable' : 'refused'
-      logGitHubAuthFailure({
-        step: 'code exchange',
-        status: response.status,
-        outcome,
-        error,
-        errorDescription: isRecord(data) ? readOptionalString(data.error_description) : undefined,
-        retryAfter: response.headers.get('retry-after') ?? undefined,
-        headers: readHeadersForLog(response.headers),
-        // Only a body that is not JSON, such as an HTML block page. A JSON body
-        // can hold a token, and its error fields are logged above.
-        bodyStart: isNullish(data) ? text.slice(0, BODY_LOG_LENGTH) : undefined,
-      })
-      return outcome === 'refused'
-        ? {kind: 'refused'}
-        : {
-            kind: 'unavailable',
-            status: response.status,
-            retryAfterSeconds: readRetryAfterSeconds(response.headers.get('retry-after')),
-          }
-    }
-
-    return {
-      kind: 'granted',
-      grant: {
-        accessToken: data.access_token,
-        accessTokenExpiresAt: readExpiry(new Date(), data.expires_in),
-      },
-    }
-  } catch (error) {
-    logGitHubAuthFailure({step: 'code exchange', outcome: 'unavailable', error: String(error)})
-    return {kind: 'unavailable'}
-  }
-}
-
 async function fetchGitHubUser(
   token: string,
   fetcher: GitHubFetch,
@@ -586,8 +502,7 @@ async function fetchGitHubUser(
       typeof data.login !== 'string' ||
       data.login === ''
     ) {
-      logGitHubAuthFailure({
-        step: 'user lookup',
+      logUserLookupFailure({
         status: response.status,
         error: isRecord(data) ? (readOptionalString(data.message) ?? 'no login') : 'no login',
       })
@@ -599,27 +514,21 @@ async function fetchGitHubUser(
       avatarUrl: readOptionalString(data.avatar_url) ?? '',
     }
   } catch (error) {
-    logGitHubAuthFailure({step: 'user lookup', error: String(error)})
+    logUserLookupFailure({error: String(error)})
     return undefined
   }
 }
 
-// Enough of a block page to name who sent it, short enough for one log line.
-const BODY_LOG_LENGTH = 500
-
-// Every response header except Set-Cookie, so a throttled answer shows which
-// layer sent it (Server, X-GitHub-Request-Id, CF-Ray and the rate limit headers).
-function readHeadersForLog(headers: Headers): Record<string, string> {
-  return Object.fromEntries([...headers].filter(([name]) => name !== 'set-cookie'))
+interface GitHubUserLookupFailure {
+  status?: number
+  // GitHub's message. Never a token.
+  error: string
 }
 
-function parseJSON(text: string): unknown {
-  try {
-    const data: unknown = JSON.parse(text)
-    return data
-  } catch {
-    return undefined
-  }
+// The sign-in answers a failed lookup with a generic message, so only the log
+// keeps the cause.
+function logUserLookupFailure(failure: GitHubUserLookupFailure): void {
+  console.error({event: 'github auth failure', step: 'user lookup', ...failure})
 }
 
 // GitHub also puts the cause of a 4xx or 5xx in a JSON body, so the body is
@@ -631,34 +540,6 @@ async function readJSONBody(response: Response): Promise<unknown> {
   } catch {
     return undefined
   }
-}
-
-type GitHubAuthStep = 'code exchange' | 'user lookup'
-
-interface GitHubAuthFailure {
-  step: GitHubAuthStep
-  status?: number
-  outcome?: GitHubTokenGrantOutcome
-  // GitHub's error name or message, such as bad_verification_code. Never the
-  // code or a token.
-  error?: string
-  errorDescription?: string
-  retryAfter?: string
-  headers?: Record<string, string>
-  bodyStart?: string
-}
-
-// The sign-in answers most failed GitHub calls with a generic message, so the
-// log is the only place that keeps the cause. Workers Logs keeps each field of
-// the object separate.
-function logGitHubAuthFailure(failure: GitHubAuthFailure): void {
-  console.error({event: 'github auth failure', ...failure})
-}
-
-function readExpiry(now: Date, expiresInSeconds: unknown): Date | undefined {
-  return typeof expiresInSeconds === 'number' && Number.isFinite(expiresInSeconds)
-    ? new Date(now.getTime() + expiresInSeconds * 1000)
-    : undefined
 }
 
 // Carries the borrowed-sign-in fields through as well: the callback needs to

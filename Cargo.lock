@@ -2167,6 +2167,13 @@ name = "claude-fable-5-2-aoc2026-day1"
 version = "0.1.0"
 
 [[package]]
+name = "claude-fable-5-2-aoc2026-day2"
+version = "0.1.0"
+dependencies = [
+ "test-case",
+]
+
+[[package]]
 name = "claude-haiku-5-5-aoc2026-day1"
 version = "0.1.0"
 
@@ -2182,7 +2189,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "claude-opus-5-6-aoc2026-day2"
+version = "0.1.0"
+dependencies = [
+ "test-case",
+]
+
+[[package]]
 name = "claude-sonnet-5-5-aoc2026-day1"
+version = "0.1.0"
+
+[[package]]
+name = "claude-sonnet-5-6-aoc2026-day2"
 version = "0.1.0"
 
 [[package]]

@@ -1,5 +1,6 @@
 import {assert, expect, test, vi} from 'vitest'
 import {isRetryable} from './ask-model'
+import {FINDINGS_ANSWER_SHAPE} from './findings'
 import {NO_USAGE} from './openrouter'
 import {createReviewAgentAsk, type ReviewAgent, ReviewAgentError} from './review-agent'
 import type {ReviewToolCall, ReviewTools, ToolOutput} from './review-tools'
@@ -883,6 +884,18 @@ test('createReviewAgentAsk keeps a submitted answer when the time limit passes a
       reason: expect.stringContaining('The review agent did not answer in 1 ms'),
       answerSource: 'submit',
       toolCalls: 2,
+    }),
+  )
+})
+
+test('createReviewAgentAsk shows the model the answer shape, and OpenCode keeps the open schema of submit_answer', async () => {
+  const {agent} = runningSteps([[submitCall(findings)]])
+
+  await ask(agent)({...params, answerShape: FINDINGS_ANSWER_SHAPE})
+
+  expect(agent.ask).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      tools: [{...SUBMIT_ANSWER_TOOL, modelParameters: FINDINGS_ANSWER_SHAPE}],
     }),
   )
 })

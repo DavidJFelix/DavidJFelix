@@ -5,12 +5,27 @@ import {ReviewAgentError} from './review-agent'
 import type {ReviewTools} from './review-tools'
 import {SUBMIT_ANSWER_TOOL} from './tool-loop'
 
+// Plain JSON Schema with the keywords of the read tools only, so that each
+// provider takes it.
+export type AnswerShape =
+  | {
+      readonly type: 'object'
+      readonly properties: Readonly<Record<string, AnswerShape>>
+      readonly required: readonly string[]
+    }
+  | {readonly type: 'array'; readonly items: AnswerShape}
+  | {readonly type: 'string'; readonly enum?: readonly string[]}
+  | {readonly type: 'integer' | 'boolean'}
+
 export interface AskModelParams {
   model: string
   system: string
   prompt: string
   // Without tools, the model answers in one call.
   tools?: ReviewTools
+  // The one answer form that the instructions ask for. Only the harness shows
+  // it to the model; the tool loop keeps the open schema as the control.
+  answerShape?: AnswerShape
   // Fields that tell which review asked. Only the logs use them; they are not
   // sent to the model.
   eventFields?: Readonly<Record<string, string | number | boolean>>

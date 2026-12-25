@@ -1,11 +1,17 @@
 import {array, assert, asyncProperty, jsonValue, record} from 'fast-check'
 import {expect, test, vi} from 'vitest'
+import type {AskModel} from './ask-model'
 import type {ModelFinding} from './findings'
 import {type Chat, OpenRouterError} from './openrouter'
 import type {RepositorySnapshot} from './repository-snapshot'
 import {createReviewTools} from './review-tools'
 import {createToolLoop} from './tool-loop'
-import {MAX_VERIFIED_FINDINGS, verifyFindings} from './verify-findings'
+import {
+  CHECK_ANSWER_SHAPE_WITH_TOOLS,
+  CHECK_ANSWER_SHAPE_WITHOUT_TOOLS,
+  MAX_VERIFIED_FINDINGS,
+  verifyFindings,
+} from './verify-findings'
 import type {LogWideEvent} from './wide-event'
 
 const usage = {promptTokens: 10, completionTokens: 5, costUsd: 0.01}
@@ -520,3 +526,38 @@ test.each([
 
   expect(verified).toMatchObject({error: 'Finding check 1 did not parse', retryable: false})
 })
+
+test.each([
+  ['without tools', undefined, CHECK_ANSWER_SHAPE_WITHOUT_TOOLS],
+  ['with tools', createReviewTools(helperSnapshot), CHECK_ANSWER_SHAPE_WITH_TOOLS],
+])(
+  'the check of a finding %s sends the answer shape of its instructions, and an answer in that shape confirms it',
+  async (_name, tools, answerShape) => {
+    const text = JSON.stringify({
+      confirmed: true,
+      proof: [
+        {
+          claim: 'Line 2 drops the value.',
+          path: 'src/a.ts',
+          line: 2,
+          endLine: 2,
+          quote: 'drop(value)',
+        },
+      ],
+      conclusion: 'The value is lost.',
+    })
+    const askModel = vi.fn<AskModel>(async () => ({text, usage, reads: []}))
+
+    const verified = await verifyFindings({
+      findings: [finding()],
+      prompt: 'File: src/a.ts',
+      chunkPath: 'src/a.ts',
+      askModel,
+      model: 'vendor/model',
+      tools,
+    })
+
+    expect(askModel).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({answerShape}))
+    expect(verified.findings[0]?.proof?.conclusion).toBe('The value is lost.')
+  },
+)

@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import type {AskModel, AskModelResult} from './ask-model'
+import type {AnswerShape, AskModel, AskModelResult} from './ask-model'
 import {type CompletionUsage, hasJsonObjectStart, NO_USAGE, type ToolDefinition} from './openrouter'
 import type {FileRead} from './repository-snapshot'
 import {cutText, type ReviewToolCall, type ReviewTools, type ToolOutput} from './review-tools'
@@ -20,7 +20,7 @@ export interface ReviewAgentRequest {
   system: string
   // An OpenRouter model id. Without it, the harness uses its own default.
   model?: string
-  tools?: readonly ToolDefinition[]
+  tools?: readonly AgentToolDefinition[]
   // The harness calls this function through Workers RPC for each tool call. A
   // rejection fails the turn, so a tool puts its errors in `content`.
   runTool?: (call: AgentToolCall) => Promise<ToolResult>
@@ -34,6 +34,13 @@ export interface ReviewAgentRequest {
   // the model call that runs, except the answer call, and the next model call
   // is the answer call. An older harness ignores it.
   answerDeadlineMs?: number
+}
+
+// OpenCode refuses a call whose arguments do not match `parameters`, and the
+// model then answers again. So OpenCode keeps the open schema of submit_answer,
+// and the model sees `modelParameters`. An older harness ignores it.
+interface AgentToolDefinition extends ToolDefinition {
+  modelParameters?: AnswerShape
 }
 
 interface AgentToolCall extends ReviewToolCall {
@@ -176,7 +183,7 @@ export function createReviewAgentAsk({
   sharedFields,
   timeoutMs = REVIEW_AGENT_TIMEOUT_MS,
 }: CreateReviewAgentAskParams): AskModel {
-  return async ({model, system, prompt, tools, eventFields = {}}) => {
+  return async ({model, system, prompt, tools, answerShape, eventFields = {}}) => {
     // On a deployed Worker the clock moves only at I/O, so this measures the
     // wait for the harness and not the CPU time.
     const startedAt = Date.now()
@@ -189,7 +196,12 @@ export function createReviewAgentAsk({
       prompt,
       system,
       model,
-      tools: [...(tools?.definitions ?? []), SUBMIT_ANSWER_TOOL],
+      tools: [
+        ...(tools?.definitions ?? []),
+        answerShape === undefined
+          ? SUBMIT_ANSWER_TOOL
+          : {...SUBMIT_ANSWER_TOOL, modelParameters: answerShape},
+      ],
       runTool: runner.runTool,
       maxSteps: MAX_STEPS,
       answerTool: ANSWER_TOOL,

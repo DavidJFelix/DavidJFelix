@@ -214,7 +214,7 @@
       "groupName": "testing library packages"
     },
     {
-      "description": "alchemy, its @alchemy.run provider packages, the @distilled.cloud packages, and effect with its @effect scope move together. alchemy 2.0.0-beta.84 moved the Cloudflare and GitHub providers into @alchemy.run/cloudflare and @alchemy.run/github. Each of these declares the exact alchemy version of its release as a peer dependency. The workspace overrides pin effect to the version that f311x uses, so the tree has one effect copy. An update on one side alone can break the other. For example, alchemy beta.78 needed the PascalCase Config constructors of effect rc.115, but the pinned rc.112 had only lowercase ones. Group every update type into a single PR",
+      "description": "alchemy, its @alchemy.run provider packages, the @distilled.cloud packages, and effect with its @effect scope move together. alchemy 2.0.0-beta.84 moved the Cloudflare and GitHub providers into @alchemy.run/cloudflare and @alchemy.run/github. Each of these declares the exact alchemy version of its release as a peer dependency. The workspace overrides pin effect to the version in the catalog, so the tree has one effect copy. An update on one side alone can break the other. For example, alchemy beta.78 needed the PascalCase Config constructors of effect rc.115, but the pinned rc.112 had only lowercase ones. Group every update type into a single PR",
       "matchPackageNames": [
         "alchemy",
         "@alchemy.run/**",

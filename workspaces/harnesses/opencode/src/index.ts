@@ -37,6 +37,15 @@ const STEPS_SYSTEM = 'You answer the smoke test. Call two tools at once.'
 
 const ONLY_TOOL_SYSTEM = 'You answer the smoke test. Read, then submit.'
 
+const MODEL_PARAMETERS_SYSTEM = 'You answer the smoke test. The model sees another schema.'
+
+// The arguments of the local model server do not match this schema.
+const ANSWER_SHAPE = {
+  type: 'object',
+  properties: {findings: {type: 'array', items: {type: 'object'}}},
+  required: ['findings'],
+}
+
 // The local model server cuts the first reply of the first request and the
 // first tool call of the second, and every reply of the third.
 const ANSWER_CALL_SYSTEMS = [
@@ -209,6 +218,21 @@ async function askWithOnlyTool(agent: Agent) {
   return {system: ONLY_TOOL_SYSTEM, calls, answer}
 }
 
+// OpenCode checks the arguments against `parameters`, so the callback gets the
+// call only if OpenCode does not use the schema that the model sees.
+const askWithModelParameters = (agent: Agent) =>
+  askAndRecordCalls({
+    agent,
+    request: {
+      prompt: 'Submit the answer.',
+      system: MODEL_PARAMETERS_SYSTEM,
+      tools: [{...smokeTool('submit_answer'), modelParameters: ANSWER_SHAPE}],
+      maxSteps: 4,
+    },
+    content: 'The answer is in.',
+    endTurn: true,
+  }).then((result) => ({...result, modelParameters: ANSWER_SHAPE}))
+
 // Each request gets at most one answer call.
 const askWithAnswerTool = (agent: Agent, systems: readonly string[]) =>
   Promise.all(
@@ -287,6 +311,8 @@ export default {
         return Response.json(await askWithDeadlines(agent))
       case '/smoke/only-tool':
         return Response.json(await askWithOnlyTool(agent))
+      case '/smoke/model-parameters':
+        return Response.json(await askWithModelParameters(agent))
       case '/smoke/steps':
         return Response.json(await askInSteps(agent))
       case '/smoke/concurrent':

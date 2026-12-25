@@ -278,6 +278,83 @@ test('a model call of a session without an only tool keeps its request', async (
   expect(await sendRequest(request)).toBe(request)
 })
 
+const ANSWER_SHAPE = {
+  type: 'object',
+  properties: {findings: {type: 'array', items: {type: 'object'}}},
+  required: ['findings'],
+}
+
+const SHAPED_ANSWER = {...SUBMIT_ANSWER, modelParameters: ANSWER_SHAPE}
+
+const toolOf = (name: string, parameters: object) => ({
+  type: 'function',
+  function: {name, description: `The ${name} tool.`, parameters},
+})
+
+const BODY_WITH_TWO_TOOLS = {
+  model: 'vendor/model',
+  tools: [
+    toolOf('list_directory', LIST_DIRECTORY.parameters),
+    toolOf('submit_answer', SUBMIT_ANSWER.parameters),
+  ],
+}
+
+test('the model sees the model parameters of a tool, and OpenCode keeps its parameters', async () => {
+  const {sendRequest, callerTool} = await setUpPlugin(
+    liveRequest({tools: [LIST_DIRECTORY, SHAPED_ANSWER]}),
+  )
+
+  const sent = await sendRequest(modelRequest(JSON.stringify(BODY_WITH_TWO_TOOLS)))
+
+  expect(await sent.json()).toEqual({
+    ...BODY_WITH_TWO_TOOLS,
+    tools: [
+      toolOf('list_directory', LIST_DIRECTORY.parameters),
+      toolOf('submit_answer', ANSWER_SHAPE),
+    ],
+  })
+  expect(sent.headers.get('content-length')).toBeNull()
+  expect(callerTool('submit_answer').input).toEqual(SUBMIT_ANSWER.parameters)
+})
+
+test('the model parameters stay in a model call that must call a tool', async () => {
+  const {sendRequest} = await setUpPlugin(
+    liveRequest({tools: [SHAPED_ANSWER], onlyTool: 'submit_answer'}),
+  )
+
+  const sent = await sendRequest(
+    modelRequest(JSON.stringify({...BODY_WITH_TWO_TOOLS, tools: [toolOf('submit_answer', {})]})),
+  )
+
+  expect(await sent.json()).toEqual({
+    ...BODY_WITH_TWO_TOOLS,
+    tools: [toolOf('submit_answer', ANSWER_SHAPE)],
+    tool_choice: 'required',
+  })
+})
+
+test('a tool that is not a function tool keeps its place in the model call', async () => {
+  const {sendRequest} = await setUpPlugin(liveRequest({tools: [SHAPED_ANSWER]}))
+  const tools = ['web_search', {type: 'web_search'}, toolOf('submit_answer', {})]
+
+  const sent = await sendRequest(modelRequest(JSON.stringify({model: 'vendor/model', tools})))
+
+  expect(await sent.json()).toEqual({
+    model: 'vendor/model',
+    tools: ['web_search', {type: 'web_search'}, toolOf('submit_answer', ANSWER_SHAPE)],
+  })
+})
+
+test.each([
+  ['no tools', JSON.stringify({model: 'vendor/model'})],
+  ['a body that is not JSON', 'not json'],
+])('a model call with %s keeps its request when a tool has model parameters', async (_name, body) => {
+  const {sendRequest} = await setUpPlugin(liveRequest({tools: [SHAPED_ANSWER]}))
+  const request = modelRequest(body)
+
+  expect(await sendRequest(request)).toBe(request)
+})
+
 test('the end of a turn does not bring back a request that a failed tool call removed', async () => {
   const requests = new Map<string, LiveRequest>()
   const {callerTool} = await setUpPlugin(

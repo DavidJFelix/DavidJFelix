@@ -92,10 +92,7 @@ export function withAnswerNote(messages: readonly HookMessage[], note: string): 
 // drops a `tool_choice` option of the `context` hook. So the tool choice goes
 // into the request body, and a tool choice of OpenCode stays.
 export async function requireToolCall(request: Request): Promise<Request> {
-  const body: unknown = await request
-    .clone()
-    .json()
-    .catch(() => undefined)
+  const body = await bodyOf(request)
   if (
     !isRecord(body) ||
     !Array.isArray(body.tools) ||
@@ -104,11 +101,43 @@ export async function requireToolCall(request: Request): Promise<Request> {
   ) {
     return request
   }
+  return withBody(request, {...body, tool_choice: 'required'})
+}
+
+export type JsonSchema = Readonly<Record<string, unknown>>
+
+// OpenCode checks the arguments of a tool call against the schema that it
+// sends, and refuses a call that does not match. So OpenCode keeps the open
+// schema, and only the request body shows the model the other schema.
+export async function withModelParameters(
+  request: Request,
+  modelParameters: ReadonlyMap<string, JsonSchema>,
+): Promise<Request> {
+  if (modelParameters.size === 0) {
+    return request
+  }
+  const body = await bodyOf(request)
+  if (!isRecord(body) || !Array.isArray(body.tools)) {
+    return request
+  }
+  const tools = body.tools.map((tool: unknown) => {
+    if (!isRecord(tool) || !isRecord(tool.function)) {
+      return tool
+    }
+    const parameters = modelParameters.get(String(tool.function.name))
+    return parameters === undefined ? tool : {...tool, function: {...tool.function, parameters}}
+  })
+  return withBody(request, {...body, tools})
+}
+
+const bodyOf = (request: Request): Promise<unknown> =>
+  request
+    .clone()
+    .json()
+    .catch(() => undefined)
+
+function withBody(request: Request, body: Record<string, unknown>): Request {
   const headers = new Headers(request.headers)
   headers.delete('content-length')
-  return new Request(request, {
-    method: request.method,
-    headers,
-    body: JSON.stringify({...body, tool_choice: 'required'}),
-  })
+  return new Request(request, {method: request.method, headers, body: JSON.stringify(body)})
 }

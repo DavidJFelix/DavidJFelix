@@ -10,6 +10,7 @@ import {
 const ORIGIN = 'https://site.example'
 const REPOSITORY_PATH = 'github.com/owner/private-repo/pull/7/files/src/secret.ts'
 const DIFF_API_QUERY = '?owner=owner&repo=private-repo&pull=7'
+const SIGN_IN_QUERY = `?returnTo=${encodeURIComponent(`/diffs/${REPOSITORY_PATH}`)}`
 const GITHUB_API = 'https://api.github.com'
 const GITHUB_PATCH_URL = `${GITHUB_API}/repos/owner/private-repo/pulls/7`
 
@@ -24,6 +25,12 @@ test.each([
   ['share-card path', `/og/diffs/${REPOSITORY_PATH}`, '/og/diffs/$path'],
   ['diff API URL', `${ORIGIN}/api/diffs/diff${DIFF_API_QUERY}`, `${ORIGIN}/api/diffs/diff`],
   ['diff API path with a hash', `/api/diffs/diff${DIFF_API_QUERY}#x`, '/api/diffs/diff'],
+  [
+    'sign-in URL',
+    `${ORIGIN}/api/auth/github/login${SIGN_IN_QUERY}`,
+    `${ORIGIN}/api/auth/github/login`,
+  ],
+  ['sign-in rate limit path', `/sign-in-rate-limited${SIGN_IN_QUERY}`, '/sign-in-rate-limited'],
   ['diffs index', '/diffs/', '/diffs/'],
   ['other path with a hash', '/index?tab=a#top', '/index?tab=a'],
   ['other site URL', `${ORIGIN}/bugs`, `${ORIGIN}/bugs`],
@@ -93,7 +100,27 @@ test('scrubSentrySpan drops the query of a diff API call and templates attribute
   })
 })
 
-test('scrubSentrySpan keeps the query of a call that is not to the diff API', () => {
+test('scrubSentrySpan drops the OAuth code and the return path of a sign-in callback', () => {
+  const callback = `${ORIGIN}/api/auth/github/callback`
+  const query = '?code=oauth-code&state=state'
+  const scrubbed = scrubSentrySpan({
+    span: span('GET', {
+      'url.full': `${callback}${query}`,
+      'url.query': query,
+      'http.response.header.location': {
+        value: [`/sign-in-rate-limited${SIGN_IN_QUERY}`],
+        type: 'array',
+      },
+    }),
+    origin: ORIGIN,
+  })
+  expect(scrubbed.attributes).toEqual({
+    'url.full': callback,
+    'http.response.header.location': {value: ['/sign-in-rate-limited'], type: 'array'},
+  })
+})
+
+test('scrubSentrySpan keeps the query of a call that is not to the diff API or to sign-in', () => {
   const scrubbed = scrubSentrySpan({
     span: span('GET github.com', {
       'url.full': 'https://github.com/login?next=a',
@@ -200,7 +227,16 @@ test('scrubSentryEvent on the server templates the transaction and drops a diff 
   })
 })
 
-test('scrubSentryEvent keeps the query of a request that is not to the diff API', () => {
+test('scrubSentryEvent drops the query of the sign-in rate limit page', () => {
+  const page = `${ORIGIN}/sign-in-rate-limited`
+  const event: ErrorEvent = {
+    type: undefined,
+    request: {url: `${page}${SIGN_IN_QUERY}`, query_string: SIGN_IN_QUERY},
+  }
+  expect(scrubSentryEvent({event, origin: ORIGIN})).toEqual({type: undefined, request: {url: page}})
+})
+
+test('scrubSentryEvent keeps the query of a request that is not to the diff API or to sign-in', () => {
   const event: ErrorEvent = {
     type: undefined,
     request: {url: `${ORIGIN}/index?tab=a`, query_string: 'tab=a'},

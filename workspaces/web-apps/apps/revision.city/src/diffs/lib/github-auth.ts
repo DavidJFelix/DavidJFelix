@@ -13,6 +13,7 @@ import {readWorkerAccounts} from '@/accounts/worker-accounts'
 import {readWorkerEgress} from '@/diffs/worker-egress'
 import {createGitHubApiUrl, createGitHubHeaders, type GitHubFetch} from '@/lib/github-http'
 import {isRecord, parseJSON, readOptionalString} from '@/lib/json-read'
+import {getSignInRateLimitedURL} from '@/sign-in/lib/rate-limit'
 
 import {resolveGitHubManageAccessURL} from './github-repo-access'
 import {type EgressBindings, requestGitHubTokenGrant} from './github-token-exchange'
@@ -26,6 +27,7 @@ import {
   readPreviewAuthConfig,
   shouldProxySignIn,
 } from './preview-auth'
+import {DEFAULT_RETURN_PATH, sanitizeReturnPath} from './return-path'
 
 const GITHUB_AUTHORIZE_URL = 'https://github.com/login/oauth/authorize'
 
@@ -35,7 +37,6 @@ const OLD_SESSION_COOKIE_NAME = 'diffs-github-auth'
 const STATE_COOKIE_NAME = 'diffs-github-oauth-state'
 const STATE_LIFETIME_MS = 10 * 60 * 1000
 const STATE_CONTEXT = 'oauth-state'
-const DEFAULT_RETURN_PATH = '/diffs'
 const CALLBACK_PATH = '/api/auth/github/callback'
 const LOGIN_PATH = '/api/auth/github/login'
 // The session is read under /api and set from redirects landing on /diffs, so
@@ -230,10 +231,10 @@ export async function handleGitHubOAuthCallbackRequest(
     egress: await (options.readEgress ?? readWorkerEgress)(),
     fetch: fetcher,
   })
+  // A redirect, so that a reload shows the page again and the code leaves the address bar.
   if (grant.kind === 'unavailable' && grant.status === 429) {
-    return createAuthTextResponse(
-      'GitHub is limiting sign-in requests from revision.city right now. Try again in a few minutes.',
-      503,
+    return createRedirectResponse(
+      getSignInRateLimitedURL({returnTo: returnPath, retryAfterSeconds: grant.retryAfterSeconds}),
       [clearStateCookie],
     )
   }
@@ -663,22 +664,6 @@ function serializeCookie({name, value, maxAgeSeconds, secure}: SerializeCookiePa
     attributes.push('Secure')
   }
   return attributes.join('; ')
-}
-
-const RETURN_PATH_BASE = new URL('https://return-path.invalid')
-
-// The browser resolves the Location header with the URL rules. This parses the
-// value with the same rules and sends only the parsed path, so the redirect
-// after sign-in or sign-out stays on this site.
-function sanitizeReturnPath(value: string | null): string {
-  if (isNullish(value) || !value.startsWith('/')) {
-    return DEFAULT_RETURN_PATH
-  }
-  const resolved = URL.parse(value, RETURN_PATH_BASE)
-  if (resolved?.origin !== RETURN_PATH_BASE.origin || resolved.pathname.startsWith('//')) {
-    return DEFAULT_RETURN_PATH
-  }
-  return `${resolved.pathname}${resolved.search}${resolved.hash}`
 }
 
 function isSecureRequest(url: URL): boolean {

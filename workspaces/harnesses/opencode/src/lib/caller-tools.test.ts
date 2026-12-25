@@ -348,12 +348,15 @@ test('a tool that is not a function tool keeps its place in the model call', asy
 test.each([
   ['no tools', JSON.stringify({model: 'vendor/model'})],
   ['a body that is not JSON', 'not json'],
-])('a model call with %s keeps its request when a tool has model parameters', async (_name, body) => {
-  const {sendRequest} = await setUpPlugin(liveRequest({tools: [SHAPED_ANSWER]}))
-  const request = modelRequest(body)
+])(
+  'a model call with %s keeps its request when a tool has model parameters',
+  async (_name, body) => {
+    const {sendRequest} = await setUpPlugin(liveRequest({tools: [SHAPED_ANSWER]}))
+    const request = modelRequest(body)
 
-  expect(await sendRequest(request)).toBe(request)
-})
+    expect(await sendRequest(request)).toBe(request)
+  },
+)
 
 test('the end of a turn does not bring back a request that a failed tool call removed', async () => {
   const requests = new Map<string, LiveRequest>()

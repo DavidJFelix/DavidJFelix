@@ -106,9 +106,9 @@ export async function requireToolCall(request: Request): Promise<Request> {
 
 export type JsonSchema = Readonly<Record<string, unknown>>
 
-// OpenCode checks the arguments of a tool call against the schema that it
-// sends, and refuses a call that does not match. So OpenCode keeps the open
-// schema, and only the request body shows the model the other schema.
+// OpenCode checks the arguments of a tool call against the schema of its tool,
+// and refuses a call that does not match. So OpenCode keeps `parameters`, and
+// only the request body shows the model `modelParameters`.
 export async function withModelParameters(
   request: Request,
   modelParameters: ReadonlyMap<string, JsonSchema>,

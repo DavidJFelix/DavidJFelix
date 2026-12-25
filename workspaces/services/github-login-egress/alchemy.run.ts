@@ -75,7 +75,24 @@ export default Alchemy.Stack(
       runtimePlatform: {cpuArchitecture: 'ARM64', operatingSystemFamily: 'LINUX'},
       executionRoleArn: executionRole.roleArn,
       containerDefinitions: [
-        {name: 'proxy', image: proxyImage.imageUri, essential: true, logConfiguration},
+        {
+          name: 'proxy',
+          image: proxyImage.imageUri,
+          essential: true,
+          healthCheck: {
+            command: [
+              'CMD',
+              'bun',
+              '-e',
+              "process.exit((await fetch('http://127.0.0.1:8080/healthz')).ok ? 0 : 1)",
+            ],
+            interval: 10,
+            timeout: 5,
+            retries: 3,
+            startPeriod: 30,
+          },
+          logConfiguration,
+        },
         {
           name: 'cloudflared',
           image: cloudflaredImage.imageUri,
@@ -84,7 +101,7 @@ export default Alchemy.Stack(
           command: ['tunnel', '--protocol', 'quic', 'run'],
           secrets: [{name: 'TUNNEL_TOKEN', valueFrom: tunnelToken.parameterArn}],
           // ECS stops containers in reverse order, so the proxy can finish the last requests.
-          dependsOn: [{containerName: 'proxy', condition: 'START'}],
+          dependsOn: [{containerName: 'proxy', condition: 'HEALTHY'}],
           logConfiguration,
         },
       ],

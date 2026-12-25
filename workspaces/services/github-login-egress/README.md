@@ -58,6 +58,9 @@ One task has two containers. `cloudflared` holds the tunnel open from the inside
 accepts no connection from the internet. The proxy sends its requests from the public address of the
 task. AWS gives each new task another address.
 
+`cloudflared` starts when the proxy answers `/healthz`. ECS replaces the task when the proxy is down
+for about 30 seconds.
+
 Both containers log to one CloudWatch log group, which keeps 30 days. The deploy prints its name as
 `logGroupName`.
 
@@ -80,8 +83,8 @@ depot ci dispatch --repo davidjfelix/davidjfelix --ref main \
 ### Remove
 
 Remove the binding from each Worker first, because a Worker that binds a deleted VPC Service cannot
-deploy. Then run this with AWS credentials and the Cloudflare token of the deploy job in the
-environment:
+deploy. Then run this with AWS credentials for `us-east-2` (`AWS_REGION`) and the
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` of the deploy job in the environment:
 
 ```sh
 node_modules/.bin/alchemy destroy --stage prod

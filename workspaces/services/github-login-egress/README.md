@@ -66,7 +66,8 @@ Both containers log to one CloudWatch log group, which keeps 30 days. The deploy
 
 ### Deploy
 
-A push to `main` that changes this directory deploys it
+A push to `main` deploys the service when it changes this directory or a root file that sets the
+versions of the deploy tools, such as `bun.lock`
 ([workflow](../../../.depot/workflows/cd-deploy-github-login-egress.yml)). The job gets its AWS
 rights from the role in the Depot variable `AWS_LOGIN_EGRESS_ROLE_ARN`. After the deploy,
 [`bin/check-live.ts`](bin/check-live.ts) calls the proxy through the VPC Service, as a Worker does.

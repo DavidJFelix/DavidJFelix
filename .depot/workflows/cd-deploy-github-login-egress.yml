@@ -1,14 +1,20 @@
 name: CD Deploy github-login-egress
 # Production deploy of the login egress service: Alchemy builds the images, then
 # creates or updates the ECS service on AWS and the tunnel on Cloudflare. The
-# root package.json and bun.lock stay out of paths, because they cannot change
-# what ships: the images hold only the files in src/ and the pinned base images.
+# root files in paths set the versions of the tools that deploy the service.
 on:
   push:
     branches: [main]
     paths:
       - 'workspaces/services/github-login-egress/**'
+      - '.config/mise.toml'
+      - '.config/mise.lock'
+      - 'package.json'
+      - 'bun.lock'
+      - 'patches/**'
+      - 'bunfig.toml'
       - '.depot/workflows/cd-deploy-github-login-egress.yml'
+      - '.depot/actions/setup-mise/**'
   workflow_dispatch:
     inputs:
       desired_count:

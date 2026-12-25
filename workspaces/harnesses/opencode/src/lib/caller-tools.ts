@@ -6,19 +6,22 @@ import {
   answerCallOptions,
   capModelCall,
   type HookMessage,
+  type JsonSchema,
   latestReplyCut,
   type ModelCallOptions,
   requireToolCall,
   withAnswerNote,
+  withModelParameters,
 } from './model-call'
 import {watchReply} from './watch-reply'
-
-type JsonSchema = Readonly<Record<string, unknown>>
 
 export interface ToolDefinition {
   name: string
   description: string
   parameters: JsonSchema
+  // The model sees this schema in place of `parameters`, and OpenCode still
+  // checks the arguments against `parameters`.
+  modelParameters?: JsonSchema
 }
 
 export interface ToolCall {
@@ -230,6 +233,11 @@ export function callerToolsPlugin({
   requests,
 }: CallerToolsPluginParams): CallerToolsPlugin {
   const {tools, maxSteps}: ToolSet = JSON.parse(toolSetKey)
+  const modelParameters = new Map(
+    tools.flatMap(({name, modelParameters: schema}) =>
+      schema === undefined ? [] : [[name, schema] as const],
+    ),
+  )
   const callerTool = ({name, description, parameters}: ToolDefinition): CallerTool => ({
     name,
     description,
@@ -331,6 +339,7 @@ export function callerToolsPlugin({
         }
       })
       await session.hook('http.request', async (event) => {
+        event.request = await withModelParameters(event.request, modelParameters)
         if (requests.get(event.sessionID)?.onlyTool !== undefined) {
           event.request = await requireToolCall(event.request)
         }

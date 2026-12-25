@@ -47,14 +47,17 @@
 // 9. `/smoke/steps` sends a request whose model makes two tool calls in its
 //    first model call and one in its second. The callback must get step 1
 //    with the first two calls and step 2 with the third.
-// 10. `/smoke/concurrent` sends many requests with the three read tools at the
+// 10. `/smoke/model-parameters` sends a request whose submit_answer tool has
+//    model parameters that the arguments of the model do not match. The model
+//    must get the model parameters, and the callback must get the call.
+// 11. `/smoke/concurrent` sends many requests with the three read tools at the
 //    same time. Each must answer, each callback must get only the tool call of
 //    its request, and the first model calls of all requests must be open on
 //    the model server at the same time.
-// 11. `/smoke/storage` reads the database of the object after the first request
+// 12. `/smoke/storage` reads the database of the object after the first request
 //    and after all requests. OpenCode must have the same number of rows, so no
 //    request leaves its prompt, tool results or answer behind.
-// 12. Each model call of all requests must have the caps of a model call of the
+// 13. Each model call of all requests must have the caps of a model call of the
 //    tool loop in revision.city. An answer call has them without reasoning.
 //
 // The model server sends each reply in small pieces, so each request with an
@@ -158,6 +161,7 @@ interface ModelCall {
   model: string
   system: string
   tools: string[]
+  toolParameters: Record<string, unknown>
   earlierReplies: number
   toolChoice: unknown
   last?: Record<string, unknown>
@@ -188,6 +192,12 @@ function toModelCall(body: unknown): ModelCall {
       .join('\n'),
     tools: records(request.tools).map((tool) =>
       isRecord(tool.function) ? String(tool.function.name) : '',
+    ),
+    toolParameters: Object.fromEntries(
+      records(request.tools)
+        .map((tool) => tool.function)
+        .filter(isRecord)
+        .map(({name, parameters}) => [String(name), parameters]),
     ),
     earlierReplies: messages.filter(({role}) => role === 'assistant').length,
     toolChoice: request.tool_choice,
@@ -723,6 +733,25 @@ async function checkOnlyTool(): Promise<string | null> {
     : `/smoke/only-tool -> the model call after the read was not answer-only: ${JSON.stringify({result, first, second, others})}`
 }
 
+// A swap that is lost, or OpenCode with the schema of the model, fails this.
+async function checkModelParameters(): Promise<string | null> {
+  const result = await get('/smoke/model-parameters')
+  const {system, calls, answer, modelParameters} = isRecord(result) ? result : {}
+  const [first, ...others] = callsWithSystem(system)
+  const [call, ...otherCalls] = records(calls)
+  const ended =
+    isRecord(answer) && answer.status === 'done' && answer.reason === 'ended by the caller'
+  return ended &&
+    others.length === 0 &&
+    otherCalls.length === 0 &&
+    modelParameters !== undefined &&
+    sameJson(first?.toolParameters, {submit_answer: modelParameters}) &&
+    call?.name === 'submit_answer' &&
+    call.arguments === toolArguments(String(system))
+    ? null
+    : `/smoke/model-parameters -> the model did not see the model parameters, or OpenCode refused the call: ${JSON.stringify({result, first, others})}`
+}
+
 // The calls of one model call can reach the callback in any order.
 async function checkSteps(): Promise<string | null> {
   const result = await get('/smoke/steps')
@@ -806,6 +835,7 @@ async function check(): Promise<string | null> {
     (await checkEmptyStop()) ??
     (await checkOnlyTool()) ??
     (await checkSteps()) ??
+    (await checkModelParameters()) ??
     (await checkConcurrent()) ??
     (await checkStorage(afterFirstRequest)) ??
     checkCaps()
@@ -818,7 +848,7 @@ try {
     const problem = await check()
     if (problem === null) {
       console.log(
-        'OK: the harness capped each model call, made one answer call after a cut, after an empty stop and at the deadline, answered with two models, ran the tools of many requests with their steps, limited a request to one tool, and kept no session',
+        'OK: the harness capped each model call, made one answer call after a cut, after an empty stop and at the deadline, answered with two models, ran the tools of many requests with their steps, limited a request to one tool, showed the model its own schema of a tool, and kept no session',
       )
     } else {
       console.error(`::error::smoke test failed — ${problem}`)

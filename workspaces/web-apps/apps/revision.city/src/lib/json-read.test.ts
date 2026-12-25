@@ -2,6 +2,7 @@ import {expect, test} from 'vitest'
 
 import {
   isRecord,
+  parseJSON,
   readOptionalDate,
   readOptionalNumber,
   readOptionalString,
@@ -17,6 +18,14 @@ test.each<[unknown, boolean]>([
   ['text', false],
 ])('isRecord(%j) is %s', (value, expected) => {
   expect(isRecord(value)).toBe(expected)
+})
+
+test.each<[string, unknown]>([
+  ['{"a":1}', {a: 1}],
+  ['null', null],
+  ['<html>', undefined],
+])('parseJSON(%j) is %j', (text, expected) => {
+  expect(parseJSON(text)).toEqual(expected)
 })
 
 test.each<[unknown, string | undefined]>([

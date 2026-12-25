@@ -12,3 +12,11 @@ interface ImportMetaEnv {
   // 'dev' when the build is for the dev worker, from the vite mode (vite.config.ts).
   readonly VITE_PUBLIC_DEPLOY_ENV?: string
 }
+
+// Optional while cloudflare.config.ts does not bind them.
+declare namespace Cloudflare {
+  interface Env {
+    LOGIN_EGRESS?: Fetcher
+    GATEWAY_EGRESS?: Fetcher
+  }
+}

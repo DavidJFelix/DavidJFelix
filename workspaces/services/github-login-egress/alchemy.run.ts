@@ -111,6 +111,7 @@ export default Alchemy.Stack(
     const securityGroup = yield* AWS.EC2.SecurityGroup('SecurityGroup', {
       vpcId: vpc.vpcId,
       description: 'No inbound rule, because cloudflared connects out',
+      // No rule for DNS, because security groups do not filter traffic to Amazon DNS.
       egress: [
         {ipProtocol: 'tcp', fromPort: 443, toPort: 443, cidrIpv4: '0.0.0.0/0'},
         {ipProtocol: 'udp', fromPort: 7844, toPort: 7844, cidrIpv4: '0.0.0.0/0'},

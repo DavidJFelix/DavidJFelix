@@ -1,18 +1,20 @@
 name: CI web-apps
 # One workflow for every member of the repo-root bun workspace: the web apps,
-# their shared packages, and the exercise packages (joy-of-react, Advent of
-# Code 2020 TypeScript). Turborepo decides what executes. Each task hashes its
-# package's files plus the hashes of the packages it depends on, so a change to
-# packages/theme re-runs only its consumers and everything else restores from
-# cache. A new app or package needs no edit here: the filter below has one glob
-# for each workspace tree, and the dependency graph does the rest. The root
-# files in the filter are turbo.jsonc, bun.lock, the globalDependencies that
-# turbo.jsonc lists, and the root files in its task inputs.
+# their shared packages, the services, and the exercise packages (joy-of-react,
+# Advent of Code 2020 TypeScript). Turborepo decides what executes. Each task
+# hashes its package's files plus the hashes of the packages it depends on, so
+# a change to packages/theme re-runs only its consumers and everything else
+# restores from cache. A new app or package needs no edit here: the filter
+# below has one glob for each workspace tree, and the dependency graph does the
+# rest. The root files in the filter are turbo.jsonc, bun.lock, the
+# globalDependencies that turbo.jsonc lists, and the root files in its task
+# inputs.
 on:
   push:
     branches: [main]
     paths:
       - 'workspaces/web-apps/**'
+      - 'workspaces/services/**'
       - 'workspaces/joy-of-react/**'
       - 'workspaces/advent-of-code/2020/*/typescript/**'
       - '.config/mise.toml'
@@ -36,6 +38,7 @@ on:
   pull_request:
     paths:
       - 'workspaces/web-apps/**'
+      - 'workspaces/services/**'
       - 'workspaces/joy-of-react/**'
       - 'workspaces/advent-of-code/2020/*/typescript/**'
       - '.config/mise.toml'

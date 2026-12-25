@@ -97,9 +97,9 @@
       "groupName": "mise patch/minor"
     },
     {
-      "description": "bun is pinned in three places with different datasources -- the mise tool (.config/mise.toml and mise.lock) and the catalog rule's bun constraint above read GitHub releases, while the packageManager fields (repo-root and harness package.json) read npm, which config:best-practices holds for 3 days -- so one bun release used to arrive as several PRs days apart, with the packageManager pins left behind. Group every bun pin into one PR and hold the whole group for the same 3 days so all pins move together. @types/bun publishes on its own schedule, so it stays in the weekly bun batch. Keep this rule below the per-manager batches so its groupName wins",
+      "description": "bun is pinned in four places with different datasources -- the mise tool (.config/mise.toml and mise.lock) and the catalog rule's bun constraint above read GitHub releases, while the packageManager fields (repo-root and harness package.json) read npm, which config:best-practices holds for 3 days, and each Dockerfile in workspaces/services/ reads Docker Hub (oven/bun) -- so one bun release used to arrive as several PRs days apart, with the packageManager pins left behind. Group every bun pin into one PR and hold the whole group for the same 3 days so all pins move together. @types/bun publishes on its own schedule, so it stays in the weekly bun batch. Keep this rule below the per-manager batches so its groupName wins",
       "matchUpdateTypes": ["patch", "minor"],
-      "matchPackageNames": ["bun"],
+      "matchPackageNames": ["bun", "oven/bun"],
       "minimumReleaseAge": "3 days",
       "groupName": "bun runtime"
     },
@@ -251,9 +251,9 @@
       "groupName": "node major"
     },
     {
-      "description": "the bun runtime (mise), the packageManager pins (repo-root and harness package.json), and @types/bun track the same major, so group major updates across both managers",
+      "description": "the bun runtime (mise), the packageManager pins (repo-root and harness package.json), each Dockerfile in workspaces/services/, and @types/bun track the same major, so group major updates across all managers",
       "matchUpdateTypes": ["major"],
-      "matchPackageNames": ["bun", "@types/bun"],
+      "matchPackageNames": ["bun", "oven/bun", "@types/bun"],
       "groupName": "bun major"
     }
   ]

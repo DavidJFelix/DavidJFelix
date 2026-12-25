@@ -9,12 +9,14 @@
 !*.md
 !*.mdx
 
-# Apps and shared packages own their markdown through their per-project format
-# gates (each runs prettier itself; djf.io excludes its semantic-line-break
-# blog content via its own .prettierignore, which a root-level run would not
-# honor). ci-docs does not trigger on these trees; their own workflows do.
+# Apps, shared packages, and services own their markdown through their
+# per-project format gates (each runs prettier itself; djf.io excludes its
+# semantic-line-break blog content via its own .prettierignore, which a
+# root-level run would not honor). ci-docs does not trigger on these trees;
+# their own workflows do.
 apps/
 packages/
+workspaces/services/
 
 # Out-of-scope trees: vendored skills whose content hashes are pinned in
 # skills-lock.json, and the .claude symlink surface into .agents.

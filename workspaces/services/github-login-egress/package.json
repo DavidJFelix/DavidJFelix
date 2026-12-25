@@ -1,0 +1,22 @@
+{
+  "name": "@davidjfelix/github-login-egress",
+  "private": true,
+  "license": "(MIT OR Apache-2.0)",
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/main.ts",
+    "smoke": "bun bin/smoke-local.ts",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "format": "oxfmt --check . && prettier --check --no-error-on-unmatched-pattern \"**/*.md\"",
+    "format:fix": "oxfmt . && prettier --write --no-error-on-unmatched-pattern \"**/*.md\"",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@davidjfelix/tsconfig": "workspace:*",
+    "@types/bun": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:typescript-7"
+  }
+}

@@ -7,23 +7,25 @@ from this file.
 
 Personal monorepo containing web applications, exercises, and configuration. The repo root is the
 one bun workspace, driven by Turborepo from the root `turbo.jsonc`: its members are the web apps and
-the packages they share (`workspaces/web-apps/`) and the JavaScript and TypeScript exercises
-(`workspaces/joy-of-react/`, `workspaces/advent-of-code/2020/*/typescript`), all on one `bun.lock`.
-Every Rust crate is a member of the root Cargo workspace. The harnesses under
-`workspaces/harnesses/` keep their own install roots. Two trees stay outside every workspace on
-purpose, as non-compiling one-offs: `workspaces/daily-ui/` and the Zig day of Advent of Code 2023.
-Shared dev tooling is managed via mise (`.config/mise.toml`).
+the packages they share (`workspaces/web-apps/`), the services that run outside Cloudflare
+(`workspaces/services/`), and the JavaScript and TypeScript exercises (`workspaces/joy-of-react/`,
+`workspaces/advent-of-code/2020/*/typescript`), all on one `bun.lock`. Every Rust crate is a member
+of the root Cargo workspace. The harnesses under `workspaces/harnesses/` keep their own install
+roots. Two trees stay outside every workspace on purpose, as non-compiling one-offs:
+`workspaces/daily-ui/` and the Zig day of Advent of Code 2023. Shared dev tooling is managed via
+mise (`.config/mise.toml`).
 
 ## Key paths
 
 | Path                   | Description                                                                                                                                                                             |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `workspaces/web-apps/` | The web apps, all members of the root bun workspace: `apps/` (one directory per app, see [docs/projects.md](docs/projects.md)), `packages/` (shared code apps import as workspace deps) |
+| `workspaces/services/` | Services that run in containers, not on Cloudflare Workers (one directory per service)                                                                                                  |
 | `docs/contributing/`   | Style mini guides -- naming, testing, linting, config, scripting, tooling, CI, project docs                                                                                             |
 | `docs/agents/`         | Agent workflow docs -- issue tracker, triage labels, domain docs, Depot CI triage                                                                                                       |
 | `docs/projects/`       | Active project plans and progress notes (ephemeral working notes)                                                                                                                       |
 | `docs/changelog/`      | Monthly change history (the durable record); PRs add fragments in `fragments/`                                                                                                          |
-| `workspaces/`          | Project trees: the web apps and the exercises (root workspace members), and the harnesses (each its own install root)                                                                   |
+| `workspaces/`          | Project trees: the web apps, the services, and the exercises (root workspace members), and the harnesses (each its own install root)                                                    |
 | `.agents/agents/`      | Agent personas -- the author-side team and the review bench (solid copies)                                                                                                              |
 | `.agents/skills/`      | Claude Code skills (solid copies)                                                                                                                                                       |
 | `.config/`             | Shared tooling config (mise, cspell)                                                                                                                                                    |
@@ -78,7 +80,8 @@ The non-negotiable rules, one line each. Follow the link before working in that 
   [spelling.md](docs/contributing/spelling.md)
 - **Project docs are ephemeral**: plans and progress live in `docs/projects/<name>/`; when done,
   capture in the changelog and delete -- [project-docs.md](docs/contributing/project-docs.md)
-- **Deployment**: Cloudflare. Vercel has been dropped -- remove references when encountered
+- **Deployment**: Cloudflare, except the services in `workspaces/services/`, which run on AWS.
+  Vercel has been dropped -- remove references when encountered
 
 ## Where things are documented
 

@@ -1,0 +1,30 @@
+# Canonical check tasks for this service. CI runs the package scripts through
+# turbo. Tasks delegate to package.json scripts. Assumes `bun install` has run.
+
+[tasks.typecheck]
+description = "Type-check with tsc"
+run = "bun run typecheck"
+
+[tasks.lint]
+description = "Lint with Oxlint"
+run = "bun run lint"
+
+[tasks.format]
+description = "Check formatting (oxfmt; Prettier for md)"
+run = "bun run format"
+
+[tasks."format:fix"]
+description = "Apply formatting fixes"
+run = "bun run format:fix"
+
+[tasks.test]
+description = "Unit tests with bun test, on the runtime of the service"
+run = "bun run test"
+
+[tasks.smoke]
+description = "Smoke-test a local boot of the proxy"
+run = "bun run smoke"
+
+[tasks.check]
+description = "Run all checks"
+depends = ["typecheck", "lint", "format", "test"]

@@ -5,8 +5,8 @@ Bevy in it, so its tests run in seconds. `../tree-demo` shows it in 3D.
 
 ## The tree
 
-- A node holds the material that it is mostly made of (its summary), and it can hold 8 child nodes.
-  Eight children filled with the same material become one filled node.
+- A node holds the material that it shows when it is drawn whole (its summary), and it can hold 8
+  child nodes. Eight children filled with the same material become one filled node.
 - The tree stores the level of its top node only. A block at level 0 is 1 m wide. Each level up
   doubles the width, and each level down halves it.
 - The summary comes from a vote of the 8 children. Each child votes for its own material, with a

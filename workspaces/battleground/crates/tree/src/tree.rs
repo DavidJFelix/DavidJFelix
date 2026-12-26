@@ -41,7 +41,7 @@ impl Node {
         }
     }
 
-    /// The material that the block is mostly made of at its size.
+    /// The material that the block shows when it is drawn whole: the winner of its children's vote.
     #[must_use]
     pub const fn summary(&self) -> Material {
         self.summary

@@ -1,4 +1,4 @@
-// Vector math on `f64` numbers. Every position is a whole number of units, so it is exact.
+// Vector math on `f64` numbers. Every position is a whole number times a power of 2, so it is exact.
 
 // A place or a direction, as x, y, and z.
 pub type Vector = [f64; 3];

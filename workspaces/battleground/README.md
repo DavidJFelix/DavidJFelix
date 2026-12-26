@@ -13,6 +13,7 @@ Trunk comes from `mise.toml`:
 mise install
 mise run dev    # web build with live reload on http://127.0.0.1:8080
 mise run run    # native desktop window
+mise run tree   # the tree demo, in a native desktop window
 mise run test   # Worker and deploy script tests (bun)
 mise run build  # release web bundle in dist/
 ```
@@ -21,6 +22,17 @@ The Rust lints and tests run with the rest of the workspace: `mise run lint:rust
 `mise run lint:bevy` (Bevy's own lints), and `mise run test:rust` from the repo root. On Linux, the
 native build uses X11 only, without Wayland and gamepads, so it needs no system development
 packages.
+
+## Tree demo
+
+`mise run tree` opens a window with a small scene that does not move: a dirt hill, a stone wall with
+a doorway, and a thin stone post. It shows how the [tree](crates/tree/README.md) draws each
+material, and how blocks are bigger farther away. The first build takes several minutes, because it
+compiles Bevy's 3D parts. The web game does not use the tree yet.
+
+- W, A, S, D fly. E goes up, Q goes down, and Shift is faster.
+- Hold the right mouse button to look around.
+- O shows the block outlines.
 
 ## Contributing
 

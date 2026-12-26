@@ -13,6 +13,10 @@ run = "trunk serve --open"
 description = "Run the game as a native desktop app"
 run = "cargo run -p battleground"
 
+[tasks.tree]
+description = "Fly around the tree demo as a native desktop app"
+run = "cargo run -p battleground-tree-demo"
+
 [tasks.build]
 description = "Build the release web bundle into dist/"
 run = ["trunk build --release", "bun bin/fix-wasm-size.ts"]

@@ -1,0 +1,50 @@
+[package]
+name = "battleground-tree-demo"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+battleground-tree = { path = "../tree" }
+# Only the Bevy features that the demo uses, so a cold build stays short.
+# cSpell:words tonemapping luts
+bevy = { version = "0.20.1", default-features = false, features = [
+  "async_executor",
+  "bevy_asset",
+  "bevy_camera",
+  "bevy_camera_controller",
+  "bevy_color",
+  "bevy_core_pipeline",
+  "bevy_light",
+  "bevy_log",
+  "bevy_mesh",
+  "bevy_pbr",
+  "bevy_render",
+  "bevy_text",
+  "bevy_ui",
+  "bevy_ui_render",
+  "bevy_window",
+  "bevy_winit",
+  "default_font",
+  "free_camera",
+  "keyboard",
+  "ktx2",
+  "mouse",
+  "png",
+  "std",
+  "tonemapping_luts",
+  "zstd_rust",
+] }
+
+# macOS and Windows get Bevy's full desktop platform.
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+bevy = { version = "0.20.1", default-features = false, features = ["default_platform"] }
+
+# On Linux, X11 only, without Wayland: Wayland links system libraries at build
+# time, and the workspace CI builds every crate without them.
+[target.'cfg(target_os = "linux")'.dependencies]
+bevy = { version = "0.20.1", default-features = false, features = ["multi_threaded", "x11"] }
+
+[lints]
+workspace = true

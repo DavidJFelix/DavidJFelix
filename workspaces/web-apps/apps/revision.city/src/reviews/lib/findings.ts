@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import type {AnswerShape} from './ask-model'
 import {findQuoteLines} from './quote-lines'
 import type {RenderedChunk, ReviewChunk} from './review-chunks'
 
@@ -56,6 +57,30 @@ export const modelFindingSchema = z.object({
 export type ModelFinding = z.infer<typeof modelFindingSchema>
 
 export const reviewerFindingSchema = modelFindingSchema.omit({proof: true})
+
+export const FINDINGS_ANSWER_SHAPE: AnswerShape = {
+  type: 'object',
+  properties: {
+    findings: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          severity: {type: 'string', enum: SEVERITIES},
+          title: {type: 'string'},
+          body: {type: 'string'},
+          checked: {type: 'boolean'},
+          path: {type: 'string'},
+          label: {type: 'integer'},
+          endLabel: {type: 'integer'},
+          suggestion: {type: 'string'},
+        },
+        required: ['severity', 'title', 'body', 'checked', 'path', 'label'],
+      },
+    },
+  },
+  required: ['findings'],
+}
 
 // The items stay plain JSON here, so that the caller can check each finding on
 // its own. Then one malformed finding does not hide the valid ones.

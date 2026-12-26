@@ -1,4 +1,5 @@
 import {expect, test, vi} from 'vitest'
+import {FINDINGS_ANSWER_SHAPE} from './findings'
 import {
   type Chat,
   type ChatReply,
@@ -565,4 +566,13 @@ test('the tool loop fails a submit_answer call that the token limit also cuts wi
     error: new OpenRouterError('Answer cut at the output token limit: 5 output tokens', false),
     usage: {promptTokens: 20, completionTokens: 10, costUsd: 0.02},
   })
+})
+
+test('the tool loop keeps the open schema of submit_answer when the ask has an answer shape', async () => {
+  const chat = vi.fn<Chat>(async () => callTools(readCall('1', 'a.ts')))
+
+  await createToolLoop({chat})({...params, tools: fakeTools(), answerShape: FINDINGS_ANSWER_SHAPE})
+
+  expect(chat.mock.calls.at(-1)?.[0].tools).toEqual([SUBMIT_ANSWER_TOOL])
+  expect(JSON.stringify(chat.mock.calls)).not.toContain('modelParameters')
 })

@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import {type AskModel, isRetryable, readWrappedAnswer} from './ask-model'
+import {type AnswerShape, type AskModel, isRetryable, readWrappedAnswer} from './ask-model'
 import {
   bySeverity,
   type FindingProof,
@@ -33,6 +33,35 @@ Answer with JSON only, in this shape:
 const VERIFY_WITH_TOOLS = `${verifyInstructions('"line": 12, "endLine": 14, ')}
 
 The tools read files of the repository at the pull request's head commit. Read the code that the finding depends on, such as a called function, a caller, or the type of a value, before you answer. Read only what the finding needs. Lines in tool results start with "L" and a file line number. In a proof item, "line" and "endLine" are the "L" numbers of the first and the last quoted line, only when the lines come from a tool result. Leave both out for lines of the diff piece, because the numbers in the diff piece are labels, not file line numbers.`
+
+const checkAnswerShape = (lineFields: Readonly<Record<string, AnswerShape>>): AnswerShape => ({
+  type: 'object',
+  properties: {
+    confirmed: {type: 'boolean'},
+    proof: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          claim: {type: 'string'},
+          path: {type: 'string'},
+          ...lineFields,
+          quote: {type: 'string'},
+        },
+        required: ['claim', 'path', 'quote'],
+      },
+    },
+    conclusion: {type: 'string'},
+  },
+  required: ['confirmed', 'proof', 'conclusion'],
+})
+
+export const CHECK_ANSWER_SHAPE_WITH_TOOLS = checkAnswerShape({
+  line: {type: 'integer'},
+  endLine: {type: 'integer'},
+})
+
+export const CHECK_ANSWER_SHAPE_WITHOUT_TOOLS = checkAnswerShape({})
 
 const VERIFY_WITHOUT_TOOLS = `${verifyInstructions('')}
 
@@ -139,6 +168,8 @@ export async function verifyFindings({
     findings.filter(wouldPost).toSorted(bySeverity).slice(0, MAX_VERIFIED_FINDINGS),
   )
   const system = tools === undefined ? VERIFY_WITHOUT_TOOLS : VERIFY_WITH_TOOLS
+  const answerShape =
+    tools === undefined ? CHECK_ANSWER_SHAPE_WITHOUT_TOOLS : CHECK_ANSWER_SHAPE_WITH_TOOLS
   const checks = await Promise.all(
     findings.map(async (finding, index) =>
       toCheck.has(finding)
@@ -147,6 +178,7 @@ export async function verifyFindings({
             system,
             prompt: `${prompt}\n\nFinding to check:\n${JSON.stringify(findingForPrompt(finding))}`,
             tools,
+            answerShape,
             eventFields: {...eventFields, pass: 'verify', finding: index + 1},
           })
         : undefined,

@@ -8,6 +8,7 @@ import {
 import {type ChunkReviewStore, chunkReviewKey} from './chunk-review-store'
 import {
   anchorFindings,
+  FINDINGS_ANSWER_SHAPE,
   type Finding,
   type ModelFinding,
   modelAnswerSchema,
@@ -122,7 +123,14 @@ export async function reviewChunk({
   }
   // The review and the checks of its findings ask through it, for each engine.
   const askModel = withSubmitCallTextUnwrapped(engine.askModel)
-  const result = await askModel({model, system, prompt, tools, eventFields})
+  const result = await askModel({
+    model,
+    system,
+    prompt,
+    tools,
+    answerShape: FINDINGS_ANSWER_SHAPE,
+    eventFields,
+  })
   // reviewChunk saves only an answer that fully parses and whose checks did not
   // fail, so the next run asks again after a failure. It still returns the usage
   // of each model call before the failure, because the provider bills those calls.

@@ -1,6 +1,7 @@
 import {expect, test, vi} from 'vitest'
 import type {AskModel, ReviewEngine} from './ask-model'
 import {createMemoryChunkReviewStore} from './chunk-review-store'
+import {FINDINGS_ANSWER_SHAPE} from './findings'
 import {type Chat, OpenRouterError} from './openrouter'
 import type {RepositoryEntry, RepositorySnapshot} from './repository-snapshot'
 import type {PullRequestFile} from './review-chunks'
@@ -225,6 +226,10 @@ test('reviewPullRequest tells a reviewer of either engine to answer with submit_
     'When you are done, call submit_answer with your JSON answer as its arguments.',
   )
   expect(harnessAsk.system).toBe(toolLoopAsk.system)
+  expect([toolLoopAsk.answerShape, harnessAsk.answerShape]).toEqual([
+    FINDINGS_ANSWER_SHAPE,
+    FINDINGS_ANSWER_SHAPE,
+  ])
 })
 
 test('reviewPullRequest sends the list of changed files before the chunk', async () => {

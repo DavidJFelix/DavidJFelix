@@ -97,9 +97,9 @@
   },
   "overrides": {
     "rolldown": "1.5.1",
-    "@effect/platform-node-shared": "4.2.1",
-    "@effect/sql-d1": "4.2.1",
-    "effect": "4.2.1"
+    "@effect/platform-node-shared": "4.2.2",
+    "@effect/sql-d1": "4.2.2",
+    "effect": "4.2.2"
   },
   "packageExtensions": {
     "eslint-plugin-drizzle": {

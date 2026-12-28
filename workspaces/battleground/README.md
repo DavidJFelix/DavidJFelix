@@ -33,10 +33,10 @@ shape, and blocks are bigger farther away. The web page and the desktop window a
 - O shows the block outlines.
 
 `src/drawing.rs` is a Bevy plugin that shows a tree. An entity with a `DrawnTree` gets one child
-entity for each section of the drawing, so Bevy hides the sections that the camera does not see.
-When the camera moves, the plugin draws the sections that changed in Bevy's background tasks. In a
-browser, those tasks run between two frames, so each task stops after 4 ms. The old sections stay
-until all the new ones are ready.
+entity for each section of the drawing, which holds the meshes of that section. Bevy does not draw
+the meshes that the camera does not see. When the camera moves, the plugin draws the sections that
+changed in Bevy's background tasks. In a browser, those tasks run between two frames, so each task
+stops after 4 ms. The old sections stay until all the new ones are ready.
 
 ## Contributing
 

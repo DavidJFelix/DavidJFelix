@@ -13,7 +13,6 @@ Trunk comes from `mise.toml`:
 mise install
 mise run dev    # web build with live reload on http://127.0.0.1:8080
 mise run run    # native desktop window
-mise run tree   # the tree demo, in a native desktop window
 mise run test   # Worker and deploy script tests (bun)
 mise run build  # release web bundle in dist/
 ```
@@ -23,16 +22,21 @@ The Rust lints and tests run with the rest of the workspace: `mise run lint:rust
 native build uses X11 only, without Wayland and gamepads, so it needs no system development
 packages.
 
-## Tree demo
+## What it shows
 
-`mise run tree` opens a window with a small scene that does not move: a dirt hill, a stone wall with
-a doorway, and a thin stone post. It shows how the [tree](crates/tree/README.md) draws each
-material, and how blocks are bigger farther away. The first build takes several minutes, because it
-compiles Bevy's 3D parts. The web game does not use the tree yet.
+The game is a demo of the [world tree](crates/tree/README.md). It shows a small scene that does not
+move: a dirt hill, a stone wall with a doorway, and a thin stone post. Each material has its own
+shape, and blocks are bigger farther away. The web page and the desktop window are the same program.
 
 - W, A, S, D fly. E goes up, Q goes down, and Shift is faster.
-- Hold the right mouse button to look around.
+- Hold the left mouse button to look around.
 - O shows the block outlines.
+
+`src/drawing.rs` is a Bevy plugin that shows a tree. An entity with a `DrawnTree` gets one child
+entity for each section of the drawing, so Bevy hides the sections that the camera does not see.
+When the camera moves, the plugin draws the sections that changed in Bevy's background tasks. In a
+browser, those tasks run between two frames, so each task stops after 4 ms. The old sections stay
+until all the new ones are ready.
 
 ## Contributing
 

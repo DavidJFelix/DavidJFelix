@@ -5,7 +5,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::math::{BVec3, DVec3, Vec3};
 use bevy::mesh::{Mesh, PrimitiveTopology};
 
-pub fn surface_mesh(drawing: &Drawing, material: Material) -> Mesh {
+pub fn surface_mesh(drawing: &Drawing, material: Material) -> Option<Mesh> {
     let corners: Vec<Vec3> = drawing
         .triangles
         .iter()
@@ -13,18 +13,22 @@ pub fn surface_mesh(drawing: &Drawing, material: Material) -> Mesh {
         .flat_map(|triangle| triangle.corners)
         .map(|corner| DVec3::from_array(corner).as_vec3())
         .collect();
-    Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::RENDER_WORLD,
-    )
-    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners)
-    .with_computed_flat_normals()
+    mesh(PrimitiveTopology::TriangleList, corners).map(Mesh::with_computed_flat_normals)
 }
 
-pub fn outline_mesh(blocks: &[DrawnBlock]) -> Mesh {
-    let ends: Vec<Vec3> = blocks.iter().flat_map(block_edges).collect();
-    Mesh::new(PrimitiveTopology::LineList, RenderAssetUsages::RENDER_WORLD)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, ends)
+pub fn outline_mesh(blocks: &[DrawnBlock]) -> Option<Mesh> {
+    let ends = blocks.iter().flat_map(block_edges).collect();
+    mesh(PrimitiveTopology::LineList, ends)
+}
+
+fn mesh(topology: PrimitiveTopology, places: Vec<Vec3>) -> Option<Mesh> {
+    if places.is_empty() {
+        return None;
+    }
+    Some(
+        Mesh::new(topology, RenderAssetUsages::RENDER_WORLD)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, places),
+    )
 }
 
 // Without a gap, the block hides parts of its outline.

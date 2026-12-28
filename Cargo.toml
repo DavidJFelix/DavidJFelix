@@ -32,6 +32,10 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 
+# A browser draws the tree between two frames, so here speed matters more than size.
+[profile.wasm-release.package.battleground-tree]
+opt-level = 3
+
 [workspace.package]
 edition = "2024"
 license = "MIT OR Apache-2.0"

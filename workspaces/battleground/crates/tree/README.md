@@ -1,7 +1,7 @@
 # Battleground tree
 
 The world is a tree of blocks. This crate builds the tree and turns it into triangles. It has no
-Bevy in it, so its tests run in seconds. `../tree-demo` shows it in 3D.
+Bevy in it, so its tests run in seconds. The game in `../..` shows it in 3D.
 
 ## The tree
 
@@ -16,19 +16,26 @@ Bevy in it, so its tests run in seconds. `../tree-demo` shows it in 3D.
 ## The drawing
 
 - Dirt slopes at 45 degrees where the ground drops by one block. Smooth stone stays square.
-- The drawing shows a block whole when it is `reach` times its own width away from the eye, or more.
-  Thus blocks are bigger farther away.
+- The drawing is split into sections. A section is a cube of space in which all blocks have the same
+  size. The game uses sections that are 16 blocks wide.
+- A section has small blocks when it is close to the eye, and bigger blocks farther away. The limit
+  is `reach` times the width of a block.
+- Each section can be drawn without the others, and all of them fit together without holes. Thus a
+  small move of the eye changes only a few sections, and the game draws only those again.
 - Where small blocks touch a bigger block, the small side closes the hole. Dirt slopes across the
   last small block to the edge of the bigger block. Stone makes an upright step.
 - One solid child makes a node solid, so bigger blocks make a hill a little higher. Thus the last
   small block on a hill can be steeper than 45 degrees.
-- Flat parts that touch become one part, and each part has as few triangles as its outline allows.
+- Flat parts that touch become one part inside a section, and each part has as few triangles as its
+  outline allows.
 
-| File          | What it does                                                            |
-| ------------- | ----------------------------------------------------------------------- |
-| `material.rs` | The materials and the vote                                              |
-| `tree.rs`     | The nodes, the levels, and how a tree is built                          |
-| `drawing.rs`  | Picks the size of each block, and holds the tests of the drawn surface  |
-| `shape.rs`    | How much dirt there is at the 27 points of a block, and the border rule |
-| `pieces.rs`   | Cuts the surface of one block from those 27 values                      |
-| `flat.rs`     | Joins the flat parts and splits them into triangles                     |
+| File          | What it does                                                               |
+| ------------- | -------------------------------------------------------------------------- |
+| `material.rs` | The materials and the vote                                                 |
+| `tree.rs`     | The nodes, the levels, and how a tree is built                             |
+| `section.rs`  | Splits the drawing into sections, and picks the block size of each         |
+| `drawing.rs`  | Draws one section, and holds the tests of the drawn surface                |
+| `frame.rs`    | Tells a block which section it is in, and how big the blocks beside it are |
+| `shape.rs`    | How much dirt there is at the 27 points of a block, and the border rule    |
+| `pieces.rs`   | Cuts the surface of one block from those 27 values                         |
+| `flat.rs`     | Joins the flat parts and splits them into triangles                        |

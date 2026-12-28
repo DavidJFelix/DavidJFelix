@@ -1,28 +1,18 @@
-//! Draws the tree: small blocks close to the eye, and bigger blocks farther away.
+//! Draws one section of the tree.
 
+use rustc_hash::FxHashMap;
 use spade::InsertionError;
 
 use crate::cube::{CENTER, Cube, Offset, Step};
 pub use crate::flat::Triangle;
-use crate::flat::join_flat;
+use crate::flat::{End, join_flat, outline_ends};
+use crate::frame::Frame;
 use crate::material::Material;
-use crate::pieces::{Piece, UNITS_PER_METER, block_pieces};
+use crate::pieces::{STEPS, block_pieces};
+use crate::section::Section;
 use crate::shape::{Drawn, Seen, Surroundings};
 use crate::tree::{Node, OCTANTS, Tree, block_size, child_low};
-use crate::vector::{Vector, dot};
-
-/// Where the drawing is seen from, and how much detail it has.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct View {
-    /// The place of the eye in meters.
-    pub eye: Vector,
-    /// The level of the smallest blocks to draw.
-    pub smallest: i8,
-    /// The drawing shows a block whole when it is this many times its own width away, or more.
-    ///
-    /// Below 2, the drawing uses 2, so that blocks that touch are at most 1 level apart.
-    pub reach: f64,
-}
+use crate::vector::{Vector, plus, times};
 
 /// A solid block that the drawing shows whole.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -32,7 +22,7 @@ pub struct DrawnBlock {
     pub level: i8,
 }
 
-/// The surface of the tree, and the solid blocks at the surface.
+/// The surface of the tree in one section, and the solid blocks at the surface.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Drawing {
     /// The corners are in meters.
@@ -40,22 +30,28 @@ pub struct Drawing {
     pub blocks: Vec<DrawnBlock>,
 }
 
-/// Draws the surface of the tree for one view. Outside the tree there is only air.
+/// Draws the surface of the tree in one section. Outside the tree there is only air.
+///
+/// The drawings of all the sections of one view fit together without holes.
 ///
 /// # Errors
 ///
 /// Returns an error when a position is too big to split a flat part into triangles.
-pub fn draw(tree: &Tree, view: &View) -> Result<Drawing, InsertionError> {
-    let mut found = Found::default();
-    // Dirt also slopes into the air blocks around the tree.
+pub fn draw(tree: &Tree, section: &Section) -> Result<Drawing, InsertionError> {
+    let mut sketch = Sketch {
+        frame: Frame::new(section),
+        shapes: FxHashMap::default(),
+        ends: Vec::new(),
+        blocks: Vec::new(),
+    };
     for x in Step::ALL {
         for y in Step::ALL {
             for z in Step::ALL {
-                visit(&top_block(tree, view, [x, y, z]), view, &mut found);
+                sketch.visit(&top_block(tree, &sketch.frame, [x, y, z]));
             }
         }
     }
-    let triangles = join_flat(&found.pieces)?
+    let triangles = join_flat(sketch.ends, sketch.frame.name())?
         .into_iter()
         .map(|triangle| Triangle {
             corners: triangle
@@ -66,104 +62,163 @@ pub fn draw(tree: &Tree, view: &View) -> Result<Drawing, InsertionError> {
         .collect();
     Ok(Drawing {
         triangles,
-        blocks: found.blocks,
+        blocks: sketch.blocks,
     })
 }
 
-#[derive(Default)]
-struct Found {
-    pieces: Vec<Piece>,
+// Positions count in these units, so that they are exact and two blocks agree on them.
+const UNITS_PER_METER: f64 = STEPS * 2.0;
+
+struct Sketch {
+    frame: Frame,
+    // Most blocks have the same shape as a block before them.
+    shapes: FxHashMap<Surroundings, Vec<End>>,
+    ends: Vec<([u64; 3], End)>,
     blocks: Vec<DrawnBlock>,
+}
+
+#[derive(Clone, Copy)]
+struct Near<'tree> {
+    node: &'tree Node,
+    drawn: Drawn,
 }
 
 struct Block<'tree> {
     level: i8,
+    size: f64,
     low: Vector,
-    surroundings: Surroundings<'tree>,
+    around: Cube<Near<'tree>>,
+    around_parent: Cube<Material>,
+    side_in_parent: [bool; 3],
 }
 
-fn visit(block: &Block<'_>, view: &View, found: &mut Found) {
-    let around = &block.surroundings.around;
-    let own = around.at(CENTER);
-    let is_hidden =
-        around.all(|seen| seen.node.is_filled() && seen.node.summary() == own.node.summary());
-    if is_hidden {
-        return;
-    }
-    if own.drawn == Drawn::Smaller {
-        for side in OCTANTS {
-            visit(&child_block(block, side, view), view, found);
-        }
-        return;
-    }
-    found
-        .pieces
-        .extend(block_pieces(&block.surroundings, block.level, block.low));
-    let is_shown = own.node.summary() != Material::Air
-        && !around.all(|seen| seen.node.summary() != Material::Air);
-    if is_shown {
-        found.blocks.push(DrawnBlock {
-            low: block.low,
-            level: block.level,
+impl Block<'_> {
+    fn surroundings(&self) -> Surroundings {
+        let around = self.around.map(|near| Seen {
+            material: near.node.summary(),
+            drawn: near.drawn,
         });
+        if around.all(|seen| seen.drawn != Drawn::Bigger) {
+            // Only a border with a bigger block uses the parent.
+            Surroundings {
+                around,
+                around_parent: Cube::from_fn(|_| Material::Air),
+                side_in_parent: [false; 3],
+            }
+        } else {
+            Surroundings {
+                around,
+                around_parent: self.around_parent,
+                side_in_parent: self.side_in_parent,
+            }
+        }
     }
 }
 
-fn top_block<'tree>(tree: &'tree Tree, view: &View, offset: Offset) -> Block<'tree> {
+impl Sketch {
+    fn visit(&mut self, block: &Block<'_>) {
+        let own = block.around.at(CENTER);
+        let is_hidden = block
+            .around
+            .all(|near| near.node.is_filled() && near.node.summary() == own.node.summary());
+        if is_hidden {
+            return;
+        }
+        if own.drawn == Drawn::Smaller {
+            let size = block.size / 2.0;
+            for side in OCTANTS {
+                if self.frame.touches(child_low(block.low, side, size), size) {
+                    self.visit(&child_block(block, side, &self.frame));
+                }
+            }
+            return;
+        }
+        self.add(block);
+    }
+
+    // The blocks around the section show where its flat parts must have corners.
+    fn add(&mut self, block: &Block<'_>) {
+        let section = self.frame.section_of(block.low, block.size);
+        let center = plus(block.low, [block.size / 2.0; 3]).map(|place| place * UNITS_PER_METER);
+        let ends = self
+            .shapes
+            .entry(block.surroundings())
+            .or_insert_with_key(|surroundings| outline_ends(&block_pieces(surroundings)))
+            .iter()
+            .map(|end| end.scaled_and_moved(block.size, center));
+        if section == self.frame.name() {
+            self.ends.extend(ends.map(|end| (section, end)));
+        } else {
+            let is_near = |end: &End| {
+                self.frame
+                    .touches(end.place().map(|units| units / UNITS_PER_METER), 0.0)
+            };
+            self.ends
+                .extend(ends.filter(is_near).map(|end| (section, end)));
+            return;
+        }
+        let is_solid = |near: Near<'_>| near.node.summary() != Material::Air;
+        if is_solid(block.around.at(CENTER)) && !block.around.all(is_solid) {
+            self.blocks.push(DrawnBlock {
+                low: block.low,
+                level: block.level,
+            });
+        }
+    }
+}
+
+fn top_block<'tree>(tree: &'tree Tree, frame: &Frame, offset: Offset) -> Block<'tree> {
     const AIR: &Node = &Node::AIR;
     let size = block_size(tree.level);
-    let low = moved([0.0; 3], offset, size);
-    let around = Cube::from_fn(|step| Seen {
-        node: if step == offset.map(Step::opposite) {
-            &tree.top
-        } else {
-            AIR
-        },
-        drawn: drawn_as(view, tree.level, moved(low, step, size)),
-    });
+    let low = times(offset.map(Step::sign), [size; 3]);
+    let [along_x, along_y, along_z] = frame.sections_along(low, size);
     Block {
         level: tree.level,
+        size,
         low,
-        surroundings: Surroundings {
-            around,
-            around_parent: Cube::from_fn(|_| Material::Air),
-            side_in_parent: [false; 3],
-        },
+        around: Cube::from_fn(|step @ [x, y, z]| Near {
+            node: if step == offset.map(Step::opposite) {
+                &tree.top
+            } else {
+                AIR
+            },
+            drawn: frame.drawn_as(tree.level, [*along_x.at(x), *along_y.at(y), *along_z.at(z)]),
+        }),
+        around_parent: Cube::from_fn(|_| Material::Air),
+        side_in_parent: [false; 3],
     }
 }
 
-fn child_block<'tree>(parent: &Block<'tree>, side: [bool; 3], view: &View) -> Block<'tree> {
+fn child_block<'tree>(parent: &Block<'tree>, side: [bool; 3], frame: &Frame) -> Block<'tree> {
     let level = parent.level.saturating_sub(1);
-    let width = block_size(level);
+    let width = parent.size / 2.0;
     let low = child_low(parent.low, side, width);
-    let parent_around = &parent.surroundings.around;
     let [side_x, side_y, side_z] = side;
-    let around = Cube::from_fn(|step| {
-        let [x, y, z] = step;
+    let [along_x, along_y, along_z] = frame.sections_along(low, width);
+    let around = Cube::from_fn(|[x, y, z]| {
         let (parent_x, child_x) = parent_step_and_side(side_x, x);
         let (parent_y, child_y) = parent_step_and_side(side_y, y);
         let (parent_z, child_z) = parent_step_and_side(side_z, z);
-        let seen = parent_around.at([parent_x, parent_y, parent_z]);
-        if seen.drawn == Drawn::Smaller {
-            Seen {
-                node: seen.node.child([child_x, child_y, child_z]),
-                drawn: drawn_as(view, level, moved(low, step, width)),
+        let near = parent.around.at([parent_x, parent_y, parent_z]);
+        if near.drawn == Drawn::Smaller {
+            Near {
+                node: near.node.child([child_x, child_y, child_z]),
+                drawn: frame.drawn_as(level, [*along_x.at(x), *along_y.at(y), *along_z.at(z)]),
             }
         } else {
-            Seen {
+            Near {
                 drawn: Drawn::Bigger,
-                ..seen
+                ..near
             }
         }
     });
     Block {
         level,
+        size: width,
         low,
-        surroundings: Surroundings {
-            around,
-            around_parent: parent_around.map(|seen| seen.node.summary()),
-            side_in_parent: side,
-        },
+        around,
+        around_parent: parent.around.map(|near| near.node.summary()),
+        side_in_parent: side,
     }
 }
 
@@ -176,36 +231,14 @@ const fn parent_step_and_side(is_high: bool, step: Step) -> (Step, bool) {
     }
 }
 
-fn moved([x, y, z]: Vector, offset: Offset, size: f64) -> Vector {
-    let [step_x, step_y, step_z] = offset.map(Step::sign);
-    [
-        size.mul_add(step_x, x),
-        size.mul_add(step_y, y),
-        size.mul_add(step_z, z),
-    ]
-}
-
-fn drawn_as(view: &View, level: i8, low: Vector) -> Drawn {
-    let size = block_size(level);
-    let limit = size * view.reach.max(2.0);
-    let [eye_x, eye_y, eye_z] = view.eye;
-    let [low_x, low_y, low_z] = low;
-    let gap = |eye: f64, start: f64| (start - eye).max(eye - (start + size)).max(0.0);
-    let gaps = [gap(eye_x, low_x), gap(eye_y, low_y), gap(eye_z, low_z)];
-    if level > view.smallest && dot(gaps, gaps) < limit * limit {
-        Drawn::Smaller
-    } else {
-        Drawn::Same
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
-    use super::{Drawing, View, draw};
+    use super::{Drawing, draw};
     use crate::cube::{CORNERS, Step};
     use crate::material::Material::{self, Air, Dirt, SmoothStone};
+    use crate::section::{View, sections};
     use crate::tree::{Levels, Node, Tree, block_size};
     use crate::vector::{Vector, cross, dot, doubled_area, key, minus};
 
@@ -268,13 +301,31 @@ mod tests {
             .collect()
     }
 
+    fn draw_all_sections(tree: &Tree, view: &View) -> Drawing {
+        let drawings: Vec<Drawing> = sections(tree, view)
+            .iter()
+            .map(|section| draw(tree, section).unwrap_or_default())
+            .collect();
+        Drawing {
+            triangles: drawings
+                .iter()
+                .flat_map(|drawing| drawing.triangles.iter().copied())
+                .collect(),
+            blocks: drawings
+                .iter()
+                .flat_map(|drawing| drawing.blocks.iter().copied())
+                .collect(),
+        }
+    }
+
     fn draw_all_small(tree: &Tree, smallest: i8) -> Drawing {
         let view = View {
             eye: [0.0; 3],
             smallest,
             reach: 1e6,
+            section_levels: 4,
         };
-        draw(tree, &view).unwrap_or_default()
+        draw_all_sections(tree, &view)
     }
 
     fn draw_layout(layout: Layout) -> Drawing {
@@ -396,7 +447,7 @@ mod tests {
     }
 
     fn eyes() -> impl Iterator<Item = Vector> {
-        const PLACES: [f64; 4] = [-3.0, 2.3, 8.0, 15.1];
+        const PLACES: [f64; 4] = [-7.0, 2.3, 8.0, 21.1];
         PLACES.iter().flat_map(|&x| {
             PLACES
                 .iter()
@@ -408,7 +459,8 @@ mod tests {
         View {
             eye,
             smallest: WORLD.smallest,
-            reach: 2.0,
+            reach: 7.0,
+            section_levels: 2,
         }
     }
 
@@ -563,16 +615,14 @@ mod tests {
     fn no_border_between_near_and_far_has_a_hole() {
         let hill = hill_world();
         for eye in eyes() {
-            let drawing = draw(&hill, &near_view(eye));
-            assert!(
-                drawing.is_ok_and(|drawing| open_side_count(&drawing) == 0),
-                "the hill from {eye:?}"
-            );
+            let drawing = draw_all_sections(&hill, &near_view(eye));
+            assert_eq!(open_side_count(&drawing), 0, "the hill from {eye:?}");
         }
         for (eye, seed) in eyes().zip(1..) {
-            let drawing = draw(&random_world(seed), &near_view(eye));
-            assert!(
-                drawing.is_ok_and(|drawing| open_side_count(&drawing) == 0),
+            let drawing = draw_all_sections(&random_world(seed), &near_view(eye));
+            assert_eq!(
+                open_side_count(&drawing),
+                0,
                 "random world {seed} from {eye:?}"
             );
         }
@@ -581,53 +631,62 @@ mod tests {
     #[test]
     fn small_dirt_slopes_up_to_the_edge_of_a_big_block() {
         let ground = Tree::build(WORLD, &|[_, y, _]| if y < 3.0 { Dirt } else { Air });
-        let drawing = draw(&ground, &near_view([0.0, 3.0, 8.0])).unwrap_or_default();
-        // The blocks are 1 m up to x = 4, and the 2 m blocks round the ground up to 4 m.
+        let drawing = draw_all_sections(&ground, &near_view([-10.0, 3.0, 8.0]));
+        // The blocks are 1 m up to x = 8, and the 2 m blocks round the ground up to 4 m.
         assert_heights(
             &drawing,
             8.0,
-            &[(2.0, 3.0), (3.0, 3.0), (3.5, 3.5), (4.0, 4.0), (6.0, 4.0)],
+            &[(6.0, 3.0), (7.0, 3.0), (7.5, 3.5), (8.0, 4.0), (10.0, 4.0)],
         );
     }
 
     #[test]
     fn small_stone_makes_an_upright_step_at_the_edge_of_a_big_block() {
         let ground = Tree::build(WORLD, &|[_, y, _]| if y < 3.0 { SmoothStone } else { Air });
-        let drawing = draw(&ground, &near_view([0.0, 3.0, 8.0])).unwrap_or_default();
+        let drawing = draw_all_sections(&ground, &near_view([-10.0, 3.0, 8.0]));
         assert_heights(
             &drawing,
             8.0,
-            &[(2.0, 3.0), (3.99, 3.0), (4.01, 4.0), (6.0, 4.0)],
+            &[(6.0, 3.0), (7.99, 3.0), (8.01, 4.0), (10.0, 4.0)],
         );
     }
 
     #[test]
     fn blocks_are_bigger_farther_away() {
+        let mut views_with_two_sizes: usize = 0;
         for eye in eyes() {
             let view = near_view(eye);
-            let drawing = draw(&hill_world(), &view).unwrap_or_default();
-            assert!(!drawing.blocks.is_empty(), "it shows blocks from {eye:?}");
+            let drawing = draw_all_sections(&hill_world(), &view);
+            let levels: BTreeSet<i8> = drawing.blocks.iter().map(|block| block.level).collect();
+            assert!(!levels.is_empty(), "it shows blocks from {eye:?}");
+            views_with_two_sizes = views_with_two_sizes.saturating_add(levels.len() / 2);
             for block in &drawing.blocks {
                 let size = block_size(block.level);
-                let corners = CORNERS.map(|corner| {
-                    let [x, y, z] = corner.map(|step| if step == Step::High { size } else { 0.0 });
-                    let [low_x, low_y, low_z] = block.low;
-                    minus([low_x + x, low_y + y, low_z + z], eye)
-                });
-                let farthest = corners
+                let farthest = CORNERS
                     .iter()
-                    .map(|&corner| dot(corner, corner).sqrt())
+                    .map(|corner| {
+                        let [x, y, z] =
+                            corner.map(|step| if step == Step::High { size } else { 0.0 });
+                        let [low_x, low_y, low_z] = block.low;
+                        minus([low_x + x, low_y + y, low_z + z], eye)
+                    })
+                    .map(|corner| dot(corner, corner).sqrt())
                     .fold(0.0, f64::max);
                 assert!(
                     block.level == view.smallest || farthest >= size * view.reach,
                     "{block:?} is too big for its distance from {eye:?}"
                 );
+                // A section is 4 blocks wide, and its parent is 8 of its blocks from side to side.
                 assert!(
-                    farthest < size * view.reach.mul_add(2.0, 4.0),
+                    farthest < size * view.reach.mul_add(2.0, 8.0 * 3.0_f64.sqrt()),
                     "{block:?} is too small for its distance from {eye:?}"
                 );
             }
         }
+        assert!(
+            views_with_two_sizes > 20,
+            "only {views_with_two_sizes} views show a border"
+        );
     }
 
     #[test]
@@ -639,7 +698,7 @@ mod tests {
                 Air
             }
         });
-        let drawing = draw(&post, &near_view([40.0, 0.0, 40.0])).unwrap_or_default();
+        let drawing = draw_all_sections(&post, &near_view([40.0, 0.0, 40.0]));
         assert!(
             highest_surface_at(&drawing, [0.5, 0.5]) >= 7.0,
             "at least as tall"

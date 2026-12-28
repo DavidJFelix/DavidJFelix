@@ -7,7 +7,7 @@ use spade::{ConstrainedDelaunayTriangulation, HasPosition, InsertionError, Point
 
 use crate::material::Material;
 use crate::pieces::Piece;
-use crate::vector::{Vector, cross, dot, doubled_area, key, minus, shortest_whole};
+use crate::vector::{Vector, cross, dot, doubled_area, key, minus, plus, shortest_whole, times};
 
 /// A flat triangle of surface. From its open side, the corners turn counterclockwise.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -16,49 +16,135 @@ pub struct Triangle {
     pub corners: [Vector; 3],
 }
 
-type Key = [u64; 3];
+pub type Key = [u64; 3];
 
+// One end of a side of a flat part. `change` is 1 where an outline starts to follow the side, and -1
+// where it stops.
+#[derive(Clone, Copy, Debug)]
+pub struct End {
+    material: Material,
+    normal: Vector,
+    direction: Vector,
+    place: Vector,
+    change: f64,
+}
+
+impl End {
+    pub const fn place(&self) -> Vector {
+        self.place
+    }
+
+    pub fn scaled_and_moved(self, scale: f64, by: Vector) -> Self {
+        Self {
+            place: plus(times(self.place, [scale; 3]), by),
+            ..self
+        }
+    }
+}
+
+// The parts of two sections do not join, so each section can be drawn without the other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct PlaneKey {
+    section: Key,
     material: Material,
     normal: Key,
     height: u64,
 }
 
-// `change` is 1 where an outline starts to follow a line, and -1 where it stops.
 #[derive(Clone, Copy, Debug)]
 struct Turn {
     line: [Key; 2],
     plane: PlaneKey,
     along: f64,
-    place: Vector,
-    change: f64,
+    end: End,
 }
 
-// Two flat parts that touch share all the corners on the line between them, so there are no gaps.
-pub fn join_flat(pieces: &[Piece]) -> Result<Vec<Triangle>, InsertionError> {
-    let mut turns: Vec<Turn> = pieces.iter().flat_map(piece_turns).collect();
+impl Turn {
+    fn new(section: Key, end: End) -> Self {
+        let End {
+            material,
+            normal,
+            direction,
+            place,
+            ..
+        } = end;
+        Self {
+            line: [key(direction), key(cross(place, direction))],
+            plane: PlaneKey {
+                section,
+                material,
+                normal: key(normal),
+                height: (dot(normal, place) + 0.0).to_bits(),
+            },
+            along: dot(place, direction),
+            end,
+        }
+    }
+}
+
+fn sorted(mut turns: Vec<Turn>) -> Vec<Turn> {
     turns.sort_unstable_by(|left, right| {
         (left.line, left.plane)
             .cmp(&(right.line, right.plane))
             .then(left.along.total_cmp(&right.along))
     });
+    turns
+}
+
+// The ends that are left when the pieces of one block join.
+pub fn outline_ends(pieces: &[Piece]) -> Vec<End> {
+    let turns = sorted(
+        pieces
+            .iter()
+            .flat_map(piece_ends)
+            .map(|end| Turn::new([0; 3], end))
+            .collect(),
+    );
+    turns
+        .chunk_by(is_same_outline)
+        .flat_map(|outline| {
+            let mut depth = 0.0;
+            outline
+                .chunk_by(is_same_place)
+                .filter_map(|here| {
+                    let before = depth;
+                    let change: f64 = here.iter().map(|turn| turn.end.change).sum();
+                    depth += change;
+                    let is_on_outline = before.abs() > 0.0 || depth.abs() > 0.0;
+                    let end = here.first().map(|turn| turn.end)?;
+                    is_on_outline.then_some(End { change, ..end })
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+// Two flat parts that touch share all the corners on the line between them, so there are no gaps.
+pub fn join_flat(ends: Vec<(Key, End)>, own_section: Key) -> Result<Vec<Triangle>, InsertionError> {
+    let turns = sorted(
+        ends.into_iter()
+            .map(|(section, end)| Turn::new(section, end))
+            .collect(),
+    );
     let corners: BTreeSet<Key> = turns
         .chunk_by(is_same_outline)
         .flat_map(net_turns)
-        .map(|turn| key(turn.place))
+        .map(|turn| key(turn.end.place))
         .collect();
     let mut outlines: BTreeMap<PlaneKey, Vec<[Vector; 2]>> = BTreeMap::new();
     for on_line in turns.chunk_by(|left, right| left.line == right.line) {
         let mut stops: Vec<Turn> = on_line
             .iter()
-            .filter(|turn| corners.contains(&key(turn.place)))
+            .filter(|turn| corners.contains(&key(turn.end.place)))
             .copied()
             .collect();
         stops.sort_unstable_by(|left, right| left.along.total_cmp(&right.along));
-        stops.dedup_by_key(|stop| key(stop.place));
+        stops.dedup_by_key(|stop| key(stop.end.place));
         for in_plane in on_line.chunk_by(is_same_outline) {
-            if let Some(first) = in_plane.first() {
+            if let Some(first) = in_plane
+                .first()
+                .filter(|turn| turn.plane.section == own_section)
+            {
                 outlines
                     .entry(first.plane)
                     .or_default()
@@ -77,34 +163,24 @@ fn is_same_outline(left: &Turn, right: &Turn) -> bool {
     left.line == right.line && left.plane == right.plane
 }
 
-fn piece_turns(piece: &Piece) -> Vec<Turn> {
+fn is_same_place(left: &Turn, right: &Turn) -> bool {
+    key(left.end.place) == key(right.end.place)
+}
+
+fn piece_ends(piece: &Piece) -> impl Iterator<Item = End> {
     let normal = shortest_whole(doubled_area(&piece.points));
-    let Some(&first) = piece.points.first() else {
-        return Vec::new();
-    };
-    let plane = PlaneKey {
-        material: piece.material,
-        normal: key(normal),
-        height: (dot(normal, first) + 0.0).to_bits(),
-    };
     let next = piece.points.iter().cycle().skip(1);
-    piece
-        .points
-        .iter()
-        .zip(next)
-        .flat_map(|(&from, &to)| {
-            let direction = forward(shortest_whole(minus(to, from)));
-            let line = [key(direction), key(cross(from, direction))];
-            let turn = |place, change| Turn {
-                line,
-                plane,
-                along: dot(place, direction),
-                place,
-                change,
-            };
-            [turn(from, 1.0), turn(to, -1.0)]
-        })
-        .collect()
+    piece.points.iter().zip(next).flat_map(move |(&from, &to)| {
+        let direction = forward(shortest_whole(minus(to, from)));
+        let end = |place, change| End {
+            material: piece.material,
+            normal,
+            direction,
+            place,
+            change,
+        };
+        [end(from, 1.0), end(to, -1.0)]
+    })
 }
 
 // A direction and its opposite give the same result, so both sides of a line get one key.
@@ -123,11 +199,17 @@ fn forward(direction: Vector) -> Vector {
 // Pieces that touch cancel the side between them.
 fn net_turns(turns: &[Turn]) -> Vec<Turn> {
     turns
-        .chunk_by(|left, right| key(left.place) == key(right.place))
+        .chunk_by(is_same_place)
         .filter_map(|here| {
-            let change: f64 = here.iter().map(|turn| turn.change).sum();
+            let change: f64 = here.iter().map(|turn| turn.end.change).sum();
             let first = here.first().copied()?;
-            (change.abs() > 0.0).then_some(Turn { change, ..first })
+            (change.abs() > 0.0).then_some(Turn {
+                end: End {
+                    change,
+                    ..first.end
+                },
+                ..first
+            })
         })
         .collect()
 }
@@ -139,12 +221,12 @@ fn sides_between(stops: &[Turn], turns: &[Turn]) -> Vec<[Vector; 2]> {
     let mut sides = Vec::new();
     for (from, to) in stops.iter().zip(stops.iter().skip(1)) {
         while let Some(turn) = changes.next_if(|turn| turn.along <= from.along) {
-            depth += turn.change;
+            depth += turn.end.change;
         }
         if depth > 0.0 {
-            sides.push([from.place, to.place]);
+            sides.push([from.end.place, to.end.place]);
         } else if depth < 0.0 {
-            sides.push([to.place, from.place]);
+            sides.push([to.end.place, from.end.place]);
         }
     }
     sides

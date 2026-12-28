@@ -1,6 +1,6 @@
 // A block and what touches it: 3 steps along each axis, with the block in the middle.
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Step {
     Low,
     Middle,
@@ -93,15 +93,15 @@ pub fn blocks_at(point: Offset) -> impl Iterator<Item = Offset> {
         .map(move |corner| keep(point, corner.map(|step| step == Step::High)))
 }
 
-#[derive(Clone, Copy, Debug)]
-struct Three<T> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Three<T> {
     low: T,
     middle: T,
     high: T,
 }
 
 impl<T> Three<T> {
-    fn from_fn(make: impl Fn(Step) -> T) -> Self {
+    pub fn from_fn(make: impl Fn(Step) -> T) -> Self {
         Self {
             low: make(Step::Low),
             middle: make(Step::Middle),
@@ -109,7 +109,7 @@ impl<T> Three<T> {
         }
     }
 
-    const fn at(&self, step: Step) -> &T {
+    pub const fn at(&self, step: Step) -> &T {
         match step {
             Step::Low => &self.low,
             Step::Middle => &self.middle,
@@ -118,7 +118,7 @@ impl<T> Three<T> {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Cube<T>(Three<Three<Three<T>>>);
 
 impl<T: Copy> Cube<T> {

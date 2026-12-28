@@ -3,7 +3,7 @@
 /// What a block is made of.
 ///
 /// The order settles an even split of the vote: the later material wins.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Material {
     #[default]
     Air,

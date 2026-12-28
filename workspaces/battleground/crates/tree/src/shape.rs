@@ -8,38 +8,38 @@ use crate::cube::{
     AXES, CENTER, CORNERS, Cube, FACES, Offset, Step, blocks_at, edge_sides, join, keep, without,
 };
 use crate::material::Material;
-use crate::tree::Node;
 
 // Compared with the block that looks at the place.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Drawn {
     Smaller,
     Same,
     Bigger,
 }
 
-// When `drawn` is `Bigger`, `node` is the whole bigger block.
-#[derive(Clone, Copy, Debug)]
-pub struct Seen<'tree> {
-    pub node: &'tree Node,
+// When `drawn` is `Bigger`, `material` is that of the whole bigger block.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Seen {
+    pub material: Material,
     pub drawn: Drawn,
 }
 
-impl Seen<'_> {
+impl Seen {
     fn is_bigger_slope(self) -> bool {
-        self.drawn == Drawn::Bigger && self.node.summary() != Material::SmoothStone
+        self.drawn == Drawn::Bigger && self.material != Material::SmoothStone
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct Surroundings<'tree> {
-    pub around: Cube<Seen<'tree>>,
+// Blocks with the same surroundings have the same shape.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Surroundings {
+    pub around: Cube<Seen>,
     pub around_parent: Cube<Material>,
     pub side_in_parent: [bool; 3],
 }
 
-pub fn block_values(surroundings: &Surroundings<'_>) -> Cube<f64> {
-    let materials = surroundings.around.map(|seen| seen.node.summary());
+pub fn block_values(surroundings: &Surroundings) -> Cube<f64> {
+    let materials = surroundings.around.map(|seen| seen.material);
     if surroundings.around.all(|seen| !seen.is_bigger_slope()) {
         return Cube::from_fn(|point| {
             if is_lone_corner(&materials, point) {
@@ -67,7 +67,7 @@ pub fn block_values(surroundings: &Surroundings<'_>) -> Cube<f64> {
 
 // Values count in half blocks, so a value of the bigger block counts double here. Double the average
 // of the two nearest points of the parent is their sum.
-pub fn bigger_value(surroundings: &Surroundings<'_>, point: Offset) -> f64 {
+pub fn bigger_value(surroundings: &Surroundings, point: Offset) -> f64 {
     let [x, y, z] = point;
     let [side_x, side_y, side_z] = surroundings.side_in_parent;
     let ends = [
@@ -183,7 +183,7 @@ fn corner_value(materials: &Cube<Material>, corner: Offset) -> f64 {
 
 // Both sides must have the same values where they touch, or the surface has a hole. In trials, the
 // lowest average gave the smoothest slope.
-fn border_value(surroundings: &Surroundings<'_>, materials: &Cube<Material>, point: Offset) -> f64 {
+fn border_value(surroundings: &Surroundings, materials: &Cube<Material>, point: Offset) -> f64 {
     if is_on_bigger(surroundings, point) {
         return bigger_value(surroundings, point);
     }
@@ -202,7 +202,7 @@ fn border_value(surroundings: &Surroundings<'_>, materials: &Cube<Material>, poi
         .unwrap_or_else(|| plain_value(materials, point))
 }
 
-fn is_on_bigger(surroundings: &Surroundings<'_>, point: Offset) -> bool {
+fn is_on_bigger(surroundings: &Surroundings, point: Offset) -> bool {
     blocks_at(point).any(|block| surroundings.around.at(block).is_bigger_slope())
 }
 

@@ -5,13 +5,11 @@ first, then to macOS and Windows as native apps.
 
 ## Status
 
-**Placeholder** (2026-12-05). One square moves inside an arena with the W, A, S, D keys or the arrow
-keys. The web build deploys to battleground.davidjfelix.com, and shows a loading screen while the
-wasm module downloads.
-
-**Tree demo** (2026-12-26). `mise run tree` shows the world tree in 3D: a dirt hill, a stone wall
-with a doorway, and a post. It is a native window, apart from the web game. The
-[tree README](../../../workspaces/battleground/crates/tree/README.md) has the rules.
+**Tree demo** (2026-12-27). The game shows the world tree in 3D: a dirt hill, a stone wall with a
+doorway, and a post. You fly around it. The web build deploys to battleground.davidjfelix.com, and
+shows a loading screen while the wasm module downloads. `mise run run` opens the same demo in a
+native window. The [tree README](../../../workspaces/battleground/crates/tree/README.md) has the
+rules of the drawing.
 
 ## Stack
 

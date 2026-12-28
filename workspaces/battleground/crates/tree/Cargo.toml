@@ -6,6 +6,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Finds a block shape again much faster than the standard hash map does.
+rustc-hash = "2.1.1"
 # Splits each merged flat piece, which can have holes, into triangles.
 spade = "2.15.1"
 

@@ -1,5 +1,7 @@
 //! The tree: a node has a summary, and it can have 8 children.
 
+use core::ops::Range;
+
 use crate::material::{Material, vote};
 
 /// One block of the world, at any size.
@@ -62,6 +64,52 @@ impl Node {
     }
 }
 
+// Looks for one material in every place of a part of the world.
+struct Search<'range> {
+    material: Material,
+    within: &'range Range<[f64; 3]>,
+}
+
+impl Search<'_> {
+    fn is_true_for(&self, node: &Node, space: &Space) -> bool {
+        if space.is_apart_from(self.within) {
+            return true;
+        }
+        node.children
+            .as_ref()
+            .map_or(node.summary == self.material, |children| {
+                OCTANTS
+                    .iter()
+                    .zip(children.iter())
+                    .all(|(&side, child)| self.is_true_for(child, &space.half(side)))
+            })
+    }
+}
+
+struct Space {
+    low: [f64; 3],
+    size: f64,
+}
+
+impl Space {
+    fn half(&self, side: [bool; 3]) -> Self {
+        let half = self.size / 2.0;
+        Self {
+            low: child_low(self.low, side, half),
+            size: half,
+        }
+    }
+
+    fn is_apart_from(&self, other: &Range<[f64; 3]>) -> bool {
+        let starts = self.low.iter().zip(&other.end);
+        let ends = self.low.iter().zip(&other.start);
+        starts.into_iter().any(|(&own, &end)| own >= end)
+            || ends
+                .into_iter()
+                .any(|(&own, &start)| own + self.size <= start)
+    }
+}
+
 /// The index of a child. A side is true for the high half of that axis (x, y, z).
 #[must_use]
 pub fn octant([high_x, high_y, high_z]: [bool; 3]) -> usize {
@@ -83,7 +131,10 @@ pub const OCTANTS: [[bool; 3]; 8] = [
 /// The width in meters of a block at a level: 1 m at level 0, and double for each level up.
 #[must_use]
 pub fn block_size(level: i8) -> f64 {
-    f64::from(level).exp2()
+    // A power of 2 as an `f64` is only its exponent, so this is much faster than `exp2`.
+    const EXPONENT_OF_ONE: u64 = 1023;
+    const EXPONENT_START: u32 = 52;
+    f64::from_bits(EXPONENT_OF_ONE.saturating_add_signed(i64::from(level)) << EXPONENT_START)
 }
 
 /// A tree with the level of its top node. Each step down is one level less.
@@ -103,6 +154,19 @@ impl Tree {
             level: levels.top,
             top: build_node(levels, [0.0; 3], material_at),
         }
+    }
+
+    // Outside the tree there is only air.
+    pub(crate) fn has_one_material(&self, within: &Range<[f64; 3]>) -> bool {
+        let space = Space {
+            low: [0.0; 3],
+            size: block_size(self.level),
+        };
+        let is_inside = within.start.iter().all(|&start| start >= 0.0)
+            && within.end.iter().all(|&end| end <= space.size);
+        let has_only = |material| Search { material, within }.is_true_for(&self.top, &space);
+        has_only(Material::Air)
+            || (is_inside && (has_only(Material::Dirt) || has_only(Material::SmoothStone)))
     }
 }
 

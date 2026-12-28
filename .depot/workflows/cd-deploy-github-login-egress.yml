@@ -1,0 +1,92 @@
+name: CD Deploy github-login-egress
+# Production deploy of the login egress service: Alchemy builds the images, then
+# creates or updates the ECS service on AWS and the tunnel on Cloudflare. The
+# root files in paths set the versions of the tools that deploy the service.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'workspaces/services/github-login-egress/**'
+      - '.config/mise.toml'
+      - '.config/mise.lock'
+      - 'package.json'
+      - 'bun.lock'
+      - 'patches/**'
+      - 'bunfig.toml'
+      - '.depot/workflows/cd-deploy-github-login-egress.yml'
+      - '.depot/actions/setup-mise/**'
+  workflow_dispatch:
+    inputs:
+      desired_count:
+        description: >-
+          How many copies of the service to run. 0 stops it, to test the fallback routes of the sign-in. The next deploy from a push sets it back to 1.
+        type: choice
+        options: ['1', '0']
+        default: '1'
+jobs:
+  no-role:
+    name: skip the deploy, no AWS role yet
+    if: vars.AWS_LOGIN_EGRESS_ROLE_ARN == ''
+    runs-on: depot-ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: explain
+        run: echo "::notice::Nothing was deployed. The Depot variable AWS_LOGIN_EGRESS_ROLE_ARN is not set."
+
+  deploy:
+    name: alchemy deploy
+    if: vars.AWS_LOGIN_EGRESS_ROLE_ARN != ''
+    concurrency:
+      group: cd-deploy-github-login-egress
+      cancel-in-progress: false
+    runs-on: depot-ubuntu-latest
+    # ECS gets 10 minutes to replace the running task, the live check 2.
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    defaults:
+      run:
+        working-directory: workspaces/services/github-login-egress
+    env:
+      DESIRED_COUNT: ${{ inputs.desired_count || '1' }}
+    steps:
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: mise
+        uses: ./.depot/actions/setup-mise
+      - name: bun install
+        run: bun install --frozen-lockfile
+      # The role trusts only runs on main, so no AWS key is stored.
+      - name: assume the AWS role
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_LOGIN_EGRESS_ROLE_ARN }}
+          aws-region: us-east-2
+      # The binary directly, not `bun x`: its shebang starts it on Node, which
+      # its @effect/platform-node adapter needs. The f311x secrets are for the
+      # Cloudflare account that has the shared Alchemy state store.
+      - name: alchemy deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.F311X_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.F311X_CLOUDFLARE_ACCOUNT_ID }}
+          ALCHEMY_NO_TUI: '1'
+          ALCHEMY_TELEMETRY_DISABLED: '1'
+        run: node_modules/.bin/alchemy deploy --stage prod --yes
+      - name: check that a Worker reaches GitHub through the service
+        if: env.DESIRED_COUNT != '0'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.F311X_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.F311X_CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: node bin/check-live.ts
+      - name: comment-deploy-failure
+        if: failure() && github.event_name == 'push'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPLOY_NAME: github-login-egress
+        run: bun "$GITHUB_WORKSPACE/bin/comment-deploy-failure.ts"

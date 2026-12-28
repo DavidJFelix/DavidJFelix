@@ -14,9 +14,16 @@
     "test": "bun test"
   },
   "devDependencies": {
+    "@alchemy.run/aws": "2.0.0-beta.88",
+    "@alchemy.run/cloudflare": "catalog:",
     "@davidjfelix/tsconfig": "workspace:*",
+    "@effect/platform-node": "catalog:",
     "@types/bun": "catalog:",
+    "alchemy": "catalog:",
+    "effect": "catalog:",
     "tsrs": "catalog:",
-    "typescript": "catalog:typescript-7"
+    "typescript": "catalog:typescript-7",
+    "wrangler": "catalog:",
+    "zod": "catalog:"
   }
 }

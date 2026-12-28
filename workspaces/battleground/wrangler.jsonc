@@ -9,8 +9,18 @@
   "assets": {
     "directory": "./dist",
   },
-  // bin/deploy.ts creates the bucket if it does not exist.
+  // The deploy scripts create each bucket if it does not exist.
   "r2_buckets": [{"binding": "GAME_FILES", "bucket_name": "battleground-game-files"}],
   // Cloudflare creates the DNS record and the certificate on the first deploy.
   "routes": [{"pattern": "battleground.davidjfelix.com", "custom_domain": true}],
+  // The Worker of one pull request. bin/deploy-preview.ts gives it its name.
+  "env": {
+    "preview": {
+      // Without the empty list, a preview inherits the live domain and takes it over.
+      "routes": [],
+      "workers_dev": true,
+      "preview_urls": false,
+      "r2_buckets": [{"binding": "GAME_FILES", "bucket_name": "battleground-preview-files"}],
+    },
+  },
 }

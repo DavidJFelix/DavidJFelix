@@ -19,6 +19,7 @@ static assets. The crate is a member of the root Cargo workspace. Its release we
 ## Roadmap
 
 1. Web deploy (this setup): `ci-battleground` and `cd-deploy-battleground` in `.depot/workflows/`.
+   `cd-preview-battleground` gives each pull request its own preview link.
 2. Gameplay: Felix decides the rules of the battleground.
 3. Native release builds for macOS and Windows: CI jobs on macOS and Windows runners that attach the
    binaries to a GitHub release.

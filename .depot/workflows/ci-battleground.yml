@@ -46,4 +46,6 @@ jobs:
         run: mise run build
       # Bundles the Worker and checks wrangler.jsonc without a deploy.
       - name: worker dry run
-        run: bun x wrangler@4.169.0 deploy --dry-run
+        run: bun x wrangler@4.169.0 deploy --dry-run --env=
+      - name: preview worker dry run
+        run: bun x wrangler@4.169.0 deploy --dry-run --env=preview

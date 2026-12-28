@@ -22,6 +22,22 @@ The Rust lints and tests run with the rest of the workspace: `mise run lint:rust
 native build uses X11 only, without Wayland and gamepads, so it needs no system development
 packages.
 
+## What it shows
+
+The game is a demo of the [world tree](crates/tree/README.md). It shows a small scene that does not
+move: a dirt hill, a stone wall with a doorway, and a thin stone post. Each material has its own
+shape, and blocks are bigger farther away. The web page and the desktop window are the same program.
+
+- W, A, S, D fly. E goes up, Q goes down, and Shift is faster.
+- Hold the left mouse button to look around.
+- O shows the block outlines.
+
+`src/drawing.rs` is a Bevy plugin that shows a tree. An entity with a `DrawnTree` gets one child
+entity for each section of the drawing, which holds the meshes of that section. Bevy does not draw
+the meshes that the camera does not see. When the camera moves, the plugin draws the sections that
+changed in Bevy's background tasks. In a browser, those tasks run between two frames, so each task
+stops after 4 ms. The old sections stay until all the new ones are ready.
+
 ## Contributing
 
 bevy_lint (`mise run lint:bevy`) denies its lints for the whole workspace, except two that apply to

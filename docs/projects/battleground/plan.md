@@ -5,9 +5,11 @@ first, then to macOS and Windows as native apps.
 
 ## Status
 
-**Placeholder** (2026-12-05). One square moves inside an arena with the W, A, S, D keys or the arrow
-keys. The web build deploys to battleground.davidjfelix.com, and shows a loading screen while the
-wasm module downloads.
+**Tree demo** (2026-12-27). The game shows the world tree in 3D: a dirt hill, a stone wall with a
+doorway, and a post. You fly around it. The web build deploys to battleground.davidjfelix.com, and
+shows a loading screen while the wasm module downloads. `mise run run` opens the same demo in a
+native window. The [tree README](../../../workspaces/battleground/crates/tree/README.md) has the
+rules of the drawing.
 
 ## Stack
 
@@ -19,6 +21,8 @@ static assets. The crate is a member of the root Cargo workspace. Its release we
 ## Roadmap
 
 1. Web deploy (this setup): `ci-battleground` and `cd-deploy-battleground` in `.depot/workflows/`.
-2. Gameplay: Felix decides the rules of the battleground.
-3. Native release builds for macOS and Windows: CI jobs on macOS and Windows runners that attach the
+2. The world tree, with a different shape for each material: the tree demo.
+3. Entity trees and physics.
+4. Multiplayer and gameplay: Felix decides the rules of the battleground.
+5. Native release builds for macOS and Windows: CI jobs on macOS and Windows runners that attach the
    binaries to a GitHub release.

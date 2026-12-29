@@ -90,7 +90,7 @@
     "@playwright/test": "catalog:",
     "@sentry/vite-plugin": "11.28.0",
     "@tanstack/devtools-vite": "catalog:",
-    "@tanstack/eslint-plugin-query": "5.108.9",
+    "@tanstack/eslint-plugin-query": "5.108.10",
     "@tanstack/eslint-plugin-router": "catalog:",
     "@testing-library/dom": "catalog:",
     "@testing-library/jest-dom": "8.0.0",

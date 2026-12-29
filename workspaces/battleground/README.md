@@ -54,6 +54,19 @@ raises a level and does not lower it, so the rule against inline lint overrides 
 2. `wrangler deploy` uploads `index.html`, the scripts, and the Worker in `worker/index.ts`. The
    Worker serves the R2 files.
 
+### Pull request previews
+
+`cd-preview-battleground` gives each pull request that changes the game its own Worker,
+`battleground-pr-<N>`, and posts the link in a comment. Each push updates the same link. Anyone with
+the link can open it. The game files go to the folder `pr-<N>/` in the R2 bucket
+`battleground-preview-files`, so a preview never touches the files of the live game.
+
+When the pull request closes, the workflow deletes the Worker and the folder. If that run fails, run
+it again, or run `PR_NUMBER=<N> mise run preview:destroy` with `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID` set.
+
+### Loading screen and assets
+
 While the wasm module downloads, `index.html` shows a loading screen with a progress bar
 (`loader.js`, a trunk initializer). To add game assets, put them in an `assets/` folder and copy it
 into `dist/` with a `<link data-trunk rel="copy-dir" href="assets" />` in `index.html`.

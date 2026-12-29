@@ -24,3 +24,11 @@ run = "bun test"
 [tasks.deploy]
 description = "Upload the release build to R2 and deploy the Worker (run build first)"
 run = "bun bin/deploy.ts"
+
+[tasks."preview:deploy"]
+description = "Deploy the release build to the Worker of pull request PR_NUMBER (run build first)"
+run = "bun bin/deploy-preview.ts"
+
+[tasks."preview:destroy"]
+description = "Delete the Worker and the R2 files of pull request PR_NUMBER"
+run = "bun bin/destroy-preview.ts"

@@ -46,6 +46,17 @@ test('an encoded path finds the object with the decoded key', async () => {
   expect(await response.text()).toBe('png')
 })
 
+test('a preview serves only the files in its own folder', async () => {
+  const preview = {
+    GAME_FILES: fakeGameFiles({'pr-1/game.wasm': 'one', 'pr-2/game.wasm': 'two', 'live.wasm': 'x'}),
+    GAME_FILES_PREFIX: 'pr-1/',
+  }
+  const own = await handleRequest(new Request('https://game.test/game.wasm'), preview)
+  expect(await own.text()).toBe('one')
+  const other = await handleRequest(new Request('https://game.test/live.wasm'), preview)
+  expect(other.status).toBe(404)
+})
+
 test('other methods are refused', async () => {
   const request = new Request(`https://game.test/${wasmPath}`, {method: 'PUT', body: 'x'})
   const response = await handleRequest(request, env)

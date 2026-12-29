@@ -174,8 +174,8 @@ The ownership map above covers quality tooling; this covers the rest of what age
   not move it. The steps:
   1. Pick a date that is not later than the oldest workerd that a Worker uses. Look in the root
      `bun.lock` (wrangler, `cf`, and `@cloudflare/vite-plugin`), the harness `bun.lock`, and the
-     `wrangler@` pin in `workspaces/battleground/bin/deploy.ts`. A workerd version `1.YYYYMMDD.x`
-     supports dates up to `YYYY-MM-DD`. Read the
+     `wrangler@` pin in `workspaces/battleground/bin/upload-game-files.ts`. A workerd version
+     `1.YYYYMMDD.x` supports dates up to `YYYY-MM-DD`. Read the
      [compatibility flags](https://developers.cloudflare.com/workers/configuration/compatibility-flags/)
      that become default between the old and the new date.
   2. Set `COMPATIBILITY_DATE`, then run `mise run check:runtime-pins:fix`. It writes the date into

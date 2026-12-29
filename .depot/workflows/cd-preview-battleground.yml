@@ -1,0 +1,99 @@
+name: CD Preview battleground
+# Per-PR preview of the Bevy game: builds the web bundle, deploys it to the
+# PR's own Worker (battleground-pr-<N>), checks that the page and the wasm
+# module load, and posts the URL. On close, deletes the Worker and its R2 files.
+# Forks have no secrets and will fail the deploy step -- acceptable for a
+# personal monorepo; do NOT switch to pull_request_target.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    paths:
+      - 'workspaces/battleground/**'
+      - '.depot/workflows/cd-preview-battleground.yml'
+      - '.depot/actions/setup-battleground/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+# A close cancels a deploy that still runs, so the deploy cannot put the
+# preview back after the cleanup.
+concurrency:
+  group: preview-battleground-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+env:
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+jobs:
+  preview:
+    name: deploy + smoke
+    if: github.event.action != 'closed'
+    runs-on: depot-ubuntu-latest
+    # A cold wasm build of Bevy takes about 10 minutes; a warm cache takes a few.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: setup battleground
+        uses: ./.depot/actions/setup-battleground
+      - name: web build
+        working-directory: workspaces/battleground
+        run: mise run build
+      - name: deploy preview
+        id: deploy
+        working-directory: workspaces/battleground
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: mise run preview:deploy
+      - name: find the wasm path
+        id: wasm
+        working-directory: workspaces/battleground/dist
+        run: echo "path=/$(ls -- *.wasm)" >> "$GITHUB_OUTPUT"
+      - name: await preview ready
+        env:
+          READY_URL: ${{ steps.deploy.outputs.url }}
+          READY_UPLOAD_ID: ${{ steps.deploy.outputs.upload-id }}
+        run: bun bin/await-url-ready.ts
+      - name: smoke test
+        id: smoke
+        env:
+          SMOKE_URL: ${{ steps.deploy.outputs.url }}
+          SMOKE_PROBES: '[{"method": "HEAD", "path": "${{ steps.wasm.outputs.path }}", "status": 200}]'
+        run: bun bin/smoke-url.ts
+      - name: comment preview url
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+          PREVIEW_MARKER: '<!-- preview-battleground -->'
+          PREVIEW_TITLE: battleground preview
+          PREVIEW_FOOTER: 'Worker `battleground-pr-${{ github.event.pull_request.number }}`; updated on each push, deleted when this PR closes.'
+          PREVIEW_DEPLOY_OUTCOME: ${{ steps.deploy.outcome }}
+          PREVIEW_SMOKE_OUTCOME: ${{ steps.smoke.outcome }}
+        run: bun bin/comment-preview.ts
+  teardown:
+    name: destroy preview
+    if: github.event.action == 'closed'
+    runs-on: depot-ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: mise
+        uses: ./.depot/actions/setup-mise
+      # Not a mise task: mise would first install the game's build tool.
+      - name: destroy preview
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bun workspaces/battleground/bin/destroy-preview.ts

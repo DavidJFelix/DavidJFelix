@@ -19,13 +19,16 @@ export interface GameFiles {
 
 export interface Env {
   readonly GAME_FILES: GameFiles
+  // The bucket folder of a pull request preview. The live Worker does not set it.
+  readonly GAME_FILES_PREFIX?: string
 }
 
 export async function handleRequest(request: Request, env: Env): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response('Method not allowed', {status: 405, headers: {allow: 'GET, HEAD'}})
   }
-  const key = decodeURIComponent(new URL(request.url).pathname.slice(1))
+  const path = decodeURIComponent(new URL(request.url).pathname.slice(1))
+  const key = `${env.GAME_FILES_PREFIX ?? ''}${path}`
   const file: (GameFileHead & {readonly body?: ReadableStream}) | null =
     request.method === 'HEAD' ? await env.GAME_FILES.head(key) : await env.GAME_FILES.get(key)
   if (file === null) {

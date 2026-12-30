@@ -1,3 +1,5 @@
+use std::str::FromStr;
+
 use color_eyre::eyre::{OptionExt, eyre};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -8,10 +10,10 @@ pub enum Direction {
     Right,
 }
 
-impl TryFrom<&str> for Direction {
-    type Error = color_eyre::Report;
+impl FromStr for Direction {
+    type Err = color_eyre::Report;
 
-    fn try_from(text: &str) -> Result<Self, Self::Error> {
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
         match text {
             "L" => Ok(Self::Left),
             "U" => Ok(Self::Up),
@@ -42,7 +44,7 @@ pub fn parse_movements(input: &str) -> color_eyre::Result<Vec<Movement>> {
                 .split_once(' ')
                 .ok_or_eyre(format!("not a movement: {line:?}"))?;
             Ok(Movement {
-                direction: Direction::try_from(direction)?,
+                direction: direction.parse()?,
                 distance: distance.parse()?,
             })
         })

@@ -20,12 +20,10 @@ test.each([
   expect(canDrawText(text)).toBe(drawable)
 })
 
-// The font package does not export unicode.json, so the test reads it from
-// disk beside the package's own package.json.
+// The test reads latin.css from disk beside the package's own package.json.
 test('the ranges are the latin subset of the installed Inter package', async () => {
   const manifest = createRequire(import.meta.url).resolve('@fontsource/inter/package.json')
-  const subsets: Record<string, string> = JSON.parse(
-    await readFile(join(dirname(manifest), 'unicode.json'), 'utf8'),
-  )
-  expect(INTER_LATIN_RANGES).toBe(subsets.latin)
+  const css = await readFile(join(dirname(manifest), 'latin.css'), 'utf8')
+  const ranges = /unicode-range:([^;]+);/.exec(css)?.[1]?.replaceAll(' ', '')
+  expect(INTER_LATIN_RANGES).toBe(ranges)
 })

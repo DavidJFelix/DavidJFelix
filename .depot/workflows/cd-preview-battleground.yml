@@ -2,8 +2,8 @@ name: CD Preview battleground
 # Per-PR preview of the Bevy game: builds the web bundle, deploys it to the
 # PR's own Worker (battleground-pr-<N>), checks that the page and the wasm
 # module load, and posts the URL. On close, deletes the Worker and its R2 files.
-# Forks have no secrets and will fail the deploy step -- acceptable for a
-# personal monorepo; do NOT switch to pull_request_target.
+# A fork PR gets no secrets, so both jobs skip it; do NOT switch to
+# pull_request_target.
 on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
@@ -24,7 +24,7 @@ env:
 jobs:
   preview:
     name: deploy + smoke
-    if: github.event.action != 'closed'
+    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: depot-ubuntu-latest
     # A cold wasm build of Bevy takes about 10 minutes; a warm cache takes a few.
     timeout-minutes: 45
@@ -78,7 +78,7 @@ jobs:
         run: bun bin/comment-preview.ts
   teardown:
     name: destroy preview
-    if: github.event.action == 'closed'
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: depot-ubuntu-latest
     timeout-minutes: 10
     permissions:

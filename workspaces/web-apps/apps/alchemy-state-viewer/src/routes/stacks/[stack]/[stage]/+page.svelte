@@ -112,7 +112,9 @@
     <tbody>
       {#each data.resources as resource (resource.fqn)}
         <tr>
-          <td><a href={resourceHref(resource.fqn)}><code>{resource.fqn}</code></a></td>
+          <td>
+            <a href={resourceHref(resource.fqn)}><code>{resource.fqn}</code></a>
+          </td>
           <td>
             <code>{resource.state === undefined ? '?' : typeOf(resource.state)}</code>
             {#if resource.state !== undefined && isAction(resource.state)}

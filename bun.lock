@@ -278,9 +278,9 @@
         "@davidjfelix/observability-astro": "workspace:*",
         "@davidjfelix/og": "workspace:*",
         "@davidjfelix/theme": "workspace:*",
-        "@fontsource-variable/inter": "^5.2.8",
+        "@fontsource-variable/inter": "^6.0.0",
         "@fontsource-variable/jetbrains-mono": "catalog:",
-        "@fontsource-variable/schibsted-grotesk": "^5.2.8",
+        "@fontsource-variable/schibsted-grotesk": "^6.0.0",
         "@fontsource/inter": "catalog:",
         "@fortawesome/free-brands-svg-icons": "^7.3.0",
         "@radix-ui/colors": "^3.0.0",
@@ -393,8 +393,8 @@
         "@davidjfelix/observability-tanstack-start": "workspace:*",
         "@davidjfelix/og": "workspace:*",
         "@davidjfelix/theme": "workspace:*",
-        "@fontsource-variable/karla": "~5.3.0",
-        "@fontsource-variable/newsreader": "~5.3.0",
+        "@fontsource-variable/karla": "~6.0.0",
+        "@fontsource-variable/newsreader": "~6.0.0",
         "@sentry/cloudflare": "catalog:",
         "@sentry/react": "catalog:",
         "@tanstack/react-devtools": "catalog:",
@@ -939,9 +939,9 @@
     "@astrojs/react": "7.1.11",
     "@cloudflare/vite-plugin": "2.2.3",
     "@cloudflare/workers-types": "5.20261223.1",
-    "@fontsource-variable/geist": "5.3.1",
-    "@fontsource-variable/jetbrains-mono": "5.3.1",
-    "@fontsource/inter": "5.3.2",
+    "@fontsource-variable/geist": "6.0.1",
+    "@fontsource-variable/jetbrains-mono": "6.0.1",
+    "@fontsource/inter": "6.0.1",
     "@pandacss/dev": "2.8.0",
     "@pandacss/eslint-plugin": "2.8.0",
     "@pandacss/preset-base": "2.8.0",
@@ -1661,19 +1661,19 @@
 
     "@floating-ui/utils": ["@floating-ui/utils@0.2.13", "", {}, "sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg=="],
 
-    "@fontsource-variable/geist": ["@fontsource-variable/geist@5.3.1", "", {}, "sha512-s87HOQJ5W0CjbcUleorSPFCZHs/P8i/a3Pl/OWU6U0LAKJAY01HuwVe2JRshu0agZCQnuf8SYDZDp0RuBWN38w=="],
+    "@fontsource-variable/geist": ["@fontsource-variable/geist@6.0.1", "", {}, "sha512-4/ativG71vj54y7bqfHT6PvSzTmKAIQSg8h9ESi0PeSIdCzwrlrcGW/H9P3yE9UkJ3V1ef6U5XSqrZyKzYzgYw=="],
 
-    "@fontsource-variable/inter": ["@fontsource-variable/inter@5.3.2", "", {}, "sha512-uCZvVMkXSHx/ZIfx4ahVFFH1iyI+Lm2utPI5X12NXXfoAjWBm50tC6N9clm5vBrAl0Fm0sa5Vrnr1qYGcEs67A=="],
+    "@fontsource-variable/inter": ["@fontsource-variable/inter@6.0.1", "", {}, "sha512-VFakf7imBMTVCdtuReS2pq/Bg7oD+aN6iEl50LgA9Xtw8+IiI94JDRfTNhzbtSrOB5a30GddSB0xLOxqvaa8Hw=="],
 
-    "@fontsource-variable/jetbrains-mono": ["@fontsource-variable/jetbrains-mono@5.3.1", "", {}, "sha512-vMT6GZLekHGSS+WxmiIcIiA7rStudDPKVMNezDVonS/8cVB12vyF0bhGAHWWBJuTq4c8VYf36/N+eMLhlPsQBg=="],
+    "@fontsource-variable/jetbrains-mono": ["@fontsource-variable/jetbrains-mono@6.0.1", "", {}, "sha512-pEUszzkFWBr/FrxImOcZTdfCiTFD1iZZzgQUfz78UpTJdCBpvJvixxseHjzBzlwPRW31JtKlJ8xT7jCurnUqOg=="],
 
-    "@fontsource-variable/karla": ["@fontsource-variable/karla@5.3.1", "", {}, "sha512-reS3z+36H38CD5XPT/n/KYe/M0Zp059q/3BQss81GTGsG0jT3ipM4+9DwjOiQyP9vCn4XklbPfHgco1DqHHk7w=="],
+    "@fontsource-variable/karla": ["@fontsource-variable/karla@6.0.0", "", {}, "sha512-+hJBmtY+ZUENIyzf0/F6FKSi/qSA5zKV6f1IN+T63RFPpdv4bQsg5u60RTnJdp2gFJb2RsRLV5HU6NUcACfKyw=="],
 
-    "@fontsource-variable/newsreader": ["@fontsource-variable/newsreader@5.3.1", "", {}, "sha512-4Q0C5ZKVhL2s6H89ZGsbqdSkA7mc4mcbjw1281TLggSU5ukNrCmF4Ut+4FQmirV/uXzqJ8bw68oe6xRs+tDf3A=="],
+    "@fontsource-variable/newsreader": ["@fontsource-variable/newsreader@6.0.2", "", {}, "sha512-J/tEijqr59CT1pYd9BJm9T4//7VwRXf9xJWiJGX+6UNB4NFwPFhygn+LNa39tUslAWvBQKbL4AELk/3fY1NL5w=="],
 
-    "@fontsource-variable/schibsted-grotesk": ["@fontsource-variable/schibsted-grotesk@5.3.1", "", {}, "sha512-DGwLap+tg8ssTRMU7ih/qbg9HKKWTe9AXGTbrJS9ikk/6YWUpSSiWPhTK0DpaQoTAuMlPoJEmn9RKP7fioBgSQ=="],
+    "@fontsource-variable/schibsted-grotesk": ["@fontsource-variable/schibsted-grotesk@6.0.1", "", {}, "sha512-zFRV+tYg8CNX9I22UvAG/RGOj+oeobfH2DeyVcyoDWvsiXXjpPx/hs0glx5LDWc3kAB99RvncrB5gG2yJfv+pw=="],
 
-    "@fontsource/inter": ["@fontsource/inter@5.3.2", "", {}, "sha512-I+pXQo1WKffhFiryhbijhnUhoTYAy5WXaAXrRWe7VzMFEKUyQEnSrbNB3IogsYpw1rD0RUNm5SzrV5CCuBMQ7w=="],
+    "@fontsource/inter": ["@fontsource/inter@6.0.1", "", {}, "sha512-OEfXjNhEHDwkhyLHPWjk3ru0vV65JPP8eL5ga9n28bENQk7YPkkSOzcHwOkuFECruvrKhT1j0a7ezGOVhdIGwg=="],
 
     "@fortawesome/fontawesome-common-types": ["@fortawesome/fontawesome-common-types@7.3.1", "", {}, "sha512-k0C0sdHmZtAo6dRDtd1Z/qcpyHbL0CKsjV8seMY/21xGhY5Wsv0XRmiI/xEEH4y2c9b1+jvgNs/3EqhV27yUEA=="],
 

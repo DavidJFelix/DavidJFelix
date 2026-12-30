@@ -20,7 +20,7 @@ node = "26"
 bun = "1.5.0"
 actionlint = "1"
 ghalint = "1"
-zizmor = "1.33.1"
+zizmor = "1.34.0"
 pinact = "5.0.2"
 depot = { version = "latest" }
 # worktrunk (`wt`): git-worktree manager backing the one-workspace-per-agent

@@ -49,6 +49,18 @@
       "datasourceTemplate": "git-tags",
       "extractVersionTemplate": "^lint-v(?<version>.+)$",
       "versioningTemplate": "semver"
+    },
+    {
+      "description": "mise installs Rust from rust-toolchain.toml, and CI installs mise tools with --locked. If the rust entry in .config/mise.lock does not move with the toolchain pin, every Rust job fails with \"not in the lockfile\" (PR 1476). The entry has no URLs or checksums. This manager reads it as the same rust dependency and writes the new version into both fields",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.config/mise\\.lock$/"],
+      "matchStrings": [
+        "\\[\\[tools\\.rust\\]\\]\\nversion = \"(?<currentValue>[^\"]+)\"\\nbackend = \"core:rust\"\\nspecifiers = \\[\"[^\"]+\"\\]"
+      ],
+      "depNameTemplate": "rust",
+      "datasourceTemplate": "rust-version",
+      "versioningTemplate": "rust-release-channel",
+      "autoReplaceStringTemplate": "[[tools.rust]]\nversion = \"{{{newValue}}}\"\nbackend = \"core:rust\"\nspecifiers = [\"{{{newValue}}}\"]"
     }
   ],
   "packageRules": [
@@ -80,6 +92,12 @@
       "description": "each harness in workspaces/harnesses/ is its own install root, so that its versions do not move together with the web apps or with another harness. This rule puts every update of the OpenCode harness in a PR of its own; the tool groups below still take the packages that they name. Add one rule for each new harness",
       "matchFileNames": ["workspaces/harnesses/opencode/**"],
       "groupName": "harness opencode"
+    },
+    {
+      "description": "the rust-toolchain manager moves rust-toolchain.toml, and the regex manager above moves the mise.lock entry. Group every update type into one PR, so the two pins always land together",
+      "matchPackageNames": ["rust"],
+      "matchManagers": ["rust-toolchain", "custom.regex"],
+      "groupName": "rust toolchain"
     },
     {
       "matchUpdateTypes": ["patch", "minor"],

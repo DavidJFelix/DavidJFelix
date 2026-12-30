@@ -20,12 +20,12 @@
     "agents": "0.38.1"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "2.2.0",
-    "@cloudflare/workers-types": "5.20261217.1",
+    "@cloudflare/vite-plugin": "2.2.3",
+    "@cloudflare/workers-types": "5.20261223.1",
     "@types/bun": "1.5.0",
     "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.1.2",
-    "cf": "1.1.0",
+    "cf": "1.4.0",
     "tsrs": "7.1.0",
     "typescript": "7.1.2",
     "vite": "8.4.6",

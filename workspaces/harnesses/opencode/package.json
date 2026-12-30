@@ -3,7 +3,7 @@
   "private": true,
   "license": "(MIT OR Apache-2.0)",
   "type": "module",
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "scripts": {
     "build": "vite build",
     "smoke": "vite build --mode smoke && bun bin/smoke.ts",

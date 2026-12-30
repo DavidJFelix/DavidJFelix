@@ -54,7 +54,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "catalog:",
-    "@atproto/api": "0.34.2",
+    "@atproto/api": "0.34.3",
     "@davidjfelix/smoke": "workspace:*",
     "@pandacss/dev": "catalog:",
     "@pandacss/eslint-plugin": "catalog:",

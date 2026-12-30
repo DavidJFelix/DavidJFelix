@@ -121,7 +121,7 @@
     "@biomejs/biome": "2.6.12",
     "@cspell/cspell-junit-reporter": "10.7.0",
     "@davidjfelix/smoke": "workspace:*",
-    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@earendil-works/pi-coding-agent": "1.12.0",
     "@types/bun": "catalog:",
     "cf": "catalog:",
     "cspell": "10.7.0",

@@ -10,8 +10,8 @@ name: CD Preview f311x
 # When bin/plan-affected-apps.ts plans f311x for the PR, by the rules of the
 # web-apps matrix: deploy an isolated Alchemy stage (pr-<N>), smoke it,
 # screenshot-diff it against committed baselines, and post the URL.
-# On close: tear the stage down. Forks have no secrets and will fail the deploy
-# step -- acceptable for a personal monorepo; do NOT switch to pull_request_target.
+# On close: tear the stage down. A fork PR gets no secrets, so every job skips
+# it; do NOT switch to pull_request_target.
 on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
@@ -48,7 +48,7 @@ defaults:
 jobs:
   plan:
     name: plan affected apps
-    if: github.event.action != 'closed'
+    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: depot-ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -175,7 +175,7 @@ jobs:
     # On every close, not only a planned one: a later push can take f311x out
     # of the plan after its stage exists. The destroy of a missing stage
     # deletes nothing.
-    if: github.event.action == 'closed'
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: depot-ubuntu-latest # was: ubuntu-latest. Mapped standard GitHub runner to Depot equivalent.
     timeout-minutes: 10
     permissions:
